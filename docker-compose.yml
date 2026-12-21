@@ -1,0 +1,33 @@
+# GRC Automator — single-service deployment (TrueNAS SCALE or any Docker host).
+#
+# Before starting:
+#   1. Create a dataset on the NAS (e.g. tank/grc-automator) and set its path
+#      in the volumes section below. An empty directory is fine — the container
+#      seeds templates and creates the SQLite database on first start.
+#   2. Make it writable by UID 1000 (the container runs as non-root):
+#        sudo chown 1000:1000 /mnt/<pool>/grc-automator
+#   3. If Basalt runs on another machine (e.g. your PC over Tailscale), set
+#      GRC_BASALT_HOST/PORT below. Until then the AI Chat tab degrades with a
+#      clear "Basalt unreachable" message — everything else works offline.
+services:
+  grc-automator:
+    build: .
+    container_name: grc-automator
+    restart: unless-stopped
+    ports:
+      # LAN access on port 8090; remote access goes through Tailscale to the
+      # NAS itself (see README "Deployment"). If you change GRC_WEB_PORT below,
+      # change the host-side port and the healthcheck URL to match.
+      - "8090:8090"
+    environment:
+      # GRC_BASALT_HOST: "100.x.y.z"   # your PC's Tailscale IP (Basalt is NOT on the NAS)
+      # GRC_BASALT_PORT: "18081"
+      # GRC_WEB_PORT: "8090"           # container-side port override
+    volumes:
+      - /mnt/tank/grc-automator:/app/data   # CHANGE ME: your dataset path
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/api/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s

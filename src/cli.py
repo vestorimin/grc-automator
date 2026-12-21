@@ -54,7 +54,8 @@ def init_db_command() -> None:
 def list_frameworks_command() -> None:
     """List available framework catalogs with verification metadata."""
     table = Table(title="Framework catalogs")
-    for column in ("Key", "Name", "Version", "Unit", "Entries", "Verified"):
+    table.add_column("Key", no_wrap=True)  # identifiers must never split across lines
+    for column in ("Name", "Version", "Unit", "Entries", "Verified"):
         table.add_column(column)
     for key, catalog in load_all().items():
         table.add_row(
@@ -245,6 +246,17 @@ def ask_command(question: str, no_context: bool, framework: str | None) -> None:
     console.print(result["answer"])
     if result["context_used"]:
         console.print(f"[dim]Grounded in catalog excerpts: {', '.join(result['sources'])}[/dim]")
+
+
+@cli.command("serve")
+@click.option("--host", default=None, help="Bind address (default: web.host in config/settings.yaml).")
+@click.option("--port", default=None, type=int, help="Port (default: web.port in config/settings.yaml).")
+@click.option("--reload", "reload_code", is_flag=True, help="Auto-reload on code changes (development only).")
+def serve_command(host: str | None, port: int | None, reload_code: bool) -> None:
+    """Start the web dashboard and JSON API server."""
+    from .web.run import run_server
+
+    run_server(host=host, port=port, reload=reload_code)
 
 
 if __name__ == "__main__":

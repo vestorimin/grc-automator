@@ -1,0 +1,335 @@
+"""End-to-end API tests for the web dashboard (FastAPI TestClient).
+
+The app initialises lazily on first request, so GRC_DB_PATH must be set before
+the first call. We point it at a throwaway database and force the Basalt probe
+to fail (port 1 is never listening) so chat behaviour is deterministic.
+"""
+
+import os
+import tempfile
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from src.web.app import app
+
+EXPECTED_FRAMEWORKS = {"iso27001", "nist-csf", "cis-controls", "bnm-rmit"}
+EXPECTED_COUNTS = {"iso27001": 93, "nist-csf": 106, "cis-controls": 153, "bnm-rmit": 121}
+
+_ENV_KEYS = ("GRC_DB_PATH", "GRC_BASALT_HOST", "GRC_BASALT_PORT")
+
+
+@pytest.fixture(scope="module")
+def api():
+    """Isolated environment for this module: throwaway DB + forced-unreachable Basalt.
+
+    The app's lazy initialiser runs on first request, so the overrides only need
+    to be in place before the first call - not at import time. They are restored
+    afterwards so other test modules (e.g. the assistant settings test) always
+    see the real configuration.
+    """
+    tmp_dir = tempfile.mkdtemp(prefix="grc_web_test_")
+    saved = {key: os.environ.get(key) for key in _ENV_KEYS}
+    os.environ["GRC_DB_PATH"] = str(Path(tmp_dir) / "web_test.db")
+    os.environ["GRC_BASALT_HOST"] = "127.0.0.1"
+    os.environ["GRC_BASALT_PORT"] = "1"  # closed port -> deterministic 503 on chat
+    try:
+        yield TestClient(app)
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+# ---------------------------------------------------------------------------
+# Meta endpoints
+# ---------------------------------------------------------------------------
+
+def test_health(api):
+    body = api.get("/api/health").json()
+    assert body["status"] == "ok"
+    assert set(body["frameworks"]) == EXPECTED_FRAMEWORKS
+    # Port 1 is forced closed by the env override above.
+    assert body["basalt"]["reachable"] is False
+
+
+def test_list_frameworks(api):
+    body = api.get("/api/frameworks").json()
+    assert {f["key"] for f in body} == EXPECTED_FRAMEWORKS
+    for entry in body:
+        assert entry["control_count"] == EXPECTED_COUNTS[entry["key"]]
+        assert entry["name"] and entry["version"]
+
+
+def test_browse_controls(api):
+    items = api.get("/api/frameworks/iso27001/controls").json()
+    assert len(items) == 93
+    assert all({"id", "title", "statement", "group"} <= set(i) for i in items)
+
+    filtered = api.get("/api/frameworks/iso27001/controls", params={"q": "access control"}).json()
+    assert 0 < len(filtered) < len(items)
+
+    group = items[0]["group"]
+    grouped = api.get(
+        "/api/frameworks/iso27001/controls", params={"group": group}
+    ).json()
+    assert grouped and all(i["group"] == group for i in grouped)
+
+    # Unknown framework is a client error, not a crash.
+    assert api.get("/api/frameworks/not-a-framework/controls").status_code == 400
+
+
+def test_example_endpoints(api):
+    states = api.get("/api/example/states").json()
+    assert states["framework"] == "iso27001"
+    assert states["states"]["A.5.1"]["status"] == "implemented"
+
+    responses = api.get("/api/example/tpsa-answers").json()["responses"]
+    assert len(responses) == 15
+    assert all(isinstance(v, dict) and "score" in v for v in responses.values())
+
+
+# ---------------------------------------------------------------------------
+# Assessments + control states
+# ---------------------------------------------------------------------------
+
+def _create_assessment(api, name, framework="iso27001"):
+    resp = api.post("/api/assessments", json={"name": name, "framework": framework})
+    assert resp.status_code == 201
+    return resp.json()
+
+
+def test_assessment_crud(api):
+    created = _create_assessment(api, "CRUD smoke assessment")
+    assert created["id"] and created["framework_name"]
+
+    listed = api.get("/api/assessments").json()
+    assert any(a["id"] == created["id"] for a in listed)
+
+    patched = api.patch(f"/api/assessments/{created['id']}", json={"name": "Renamed"}).json()
+    assert patched["name"] == "Renamed"
+
+    assert api.delete(f"/api/assessments/{created['id']}").status_code == 204
+    assert api.get(f"/api/assessments/{created['id']}").status_code == 404
+
+
+def test_create_assessment_rejects_unknown_framework(api):
+    resp = api.post("/api/assessments", json={"name": "x", "framework": "pci-dss"})
+    assert resp.status_code == 400
+
+
+def test_states_upsert_and_delete(api):
+    assessment = _create_assessment(api, "States workflow")
+    aid = assessment["id"]
+
+    # Unknown control IDs are rejected.
+    bad = api.put(f"/api/assessments/{aid}/states", json=[
+        {"control_id": "A.9.9.9", "status": "implemented"}
+    ])
+    assert bad.status_code == 400
+
+    # Invalid statuses are rejected.
+    bad = api.put(f"/api/assessments/{aid}/states", json=[
+        {"control_id": "A.5.1", "status": "sort-of"}
+    ])
+    assert bad.status_code == 400
+
+    # Valid bulk upsert using the shipped example states.
+    example = api.get("/api/example/states").json()["states"]
+    items = [
+        {"control_id": cid, "status": v["status"], "evidence": v.get("evidence")}
+        for cid, v in example.items()
+    ]
+    result = api.put(f"/api/assessments/{aid}/states", json=items).json()
+    assert result["updated"] == len(items)
+    assert result["states"]["A.5.1"]["status"] == "implemented"
+
+    # Delete one state, then confirm it is gone and re-delete 404s.
+    assert api.delete(f"/api/assessments/{aid}/states/A.5.1").status_code == 204
+    assert api.delete(f"/api/assessments/{aid}/states/A.5.1").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Gap analysis + maturity
+# ---------------------------------------------------------------------------
+
+def test_gap_report(api):
+    assessment = _create_assessment(api, "Gap report check")
+    aid = assessment["id"]
+    example = api.get("/api/example/states").json()["states"]
+    api.put(
+        f"/api/assessments/{aid}/states",
+        json=[{"control_id": c, "status": v["status"], "evidence": v.get("evidence")}
+              for c, v in example.items()],
+    )
+
+    report = api.get(f"/api/assessments/{aid}/gap").json()
+    assert report["summary"]["total_controls"] == 93
+    assert report["summary"]["declared"] == len(example)
+    gap_ids = {g["id"] for g in report["gaps"]}
+    assert "A.6.5" in gap_ids  # not_implemented example entry
+
+    md = api.get(f"/api/assessments/{aid}/gap/report.md")
+    assert md.status_code == 200
+    assert md.headers["content-type"].startswith("text/markdown")
+    assert len(md.text) > 100
+
+
+def test_maturity_reports(api):
+    assessment = _create_assessment(api, "Maturity check")
+    aid = assessment["id"]
+    example = api.get("/api/example/states").json()["states"]
+    api.put(
+        f"/api/assessments/{aid}/states",
+        json=[{"control_id": c, "status": v["status"], "evidence": v.get("evidence")}
+              for c, v in example.items()],
+    )
+
+    report = api.get(f"/api/assessments/{aid}/maturity").json()
+    assert report["framework"] == "iso27001"
+    assert "score" in report["overall"] and "level" in report["overall"]
+    assert report["domains"]  # at least one native domain scored
+
+    unified = api.get("/api/maturity/unified").json()
+    assert "themes" in unified and "overall" in unified
+    assert "iso27001" in unified["frameworks"]
+
+
+# ---------------------------------------------------------------------------
+# Risk register
+# ---------------------------------------------------------------------------
+
+def test_risk_crud(api):
+    created = api.post("/api/risks", json={
+        "title": "Unpatched edge firewall",
+        "inherent_likelihood": 4,
+        "inherent_impact": 3,
+        "residual_likelihood": 2,
+        "residual_impact": 2,
+        "owner": "IT Ops",
+    }).json()
+    assert created["inherent"]["band"] == "Medium"   # 4x3 = 12
+    assert created["residual"]["band"] == "Low"      # 2x2 = 4
+    assert created["comparison"]["score_delta"] == -8
+    assert created["comparison"]["band_move"] == -1  # Medium -> Low
+
+    # Out-of-scale likelihood is rejected.
+    bad = api.post("/api/risks", json={
+        "title": "bad", "inherent_likelihood": 9, "inherent_impact": 3
+    })
+    assert bad.status_code == 400
+
+    # Residual needs both halves.
+    bad = api.post("/api/risks", json={
+        "title": "bad", "inherent_likelihood": 3, "inherent_impact": 3,
+        "residual_likelihood": 2,
+    })
+    assert bad.status_code == 400
+
+    patched = api.patch(f"/api/risks/{created['id']}", json={
+        "title": "Unpatched edge firewall (remediating)",
+        "inherent_likelihood": 4, "inherent_impact": 3,
+    }).json()
+    assert "remediating" in patched["title"]
+    assert patched["residual"] is None
+
+    assert api.delete(f"/api/risks/{created['id']}").status_code == 204
+    assert all(r["id"] != created["id"] for r in api.get("/api/risks").json())
+
+
+# ---------------------------------------------------------------------------
+# TPSA workflow
+# ---------------------------------------------------------------------------
+
+def test_tpsa_workflow(api):
+    questionnaire = api.get("/api/tpsa/questionnaire").json()
+    questions = questionnaire["questions"]
+    assert len(questions) == 15
+    assert all({"id", "class", "text"} <= set(q) for q in questions)
+
+    vendor = api.post("/api/tpsa/vendors", json={
+        "name": "Test Vendor Sdn Bhd", "service": "Hosted SIEM", "criticality": "high"
+    }).json()
+    vid = vendor["id"]
+
+    # Duplicate vendor name is a conflict, not a 500.
+    dup = api.post("/api/tpsa/vendors", json={"name": "Test Vendor Sdn Bhd"})
+    assert dup.status_code == 409
+
+    # Partial answers are fine; scoring is not possible yet.
+    partial = api.put(f"/api/tpsa/vendors/{vid}/responses", json=[
+        {"question_id": "T-01", "score": 4},
+        {"question_id": "T-02", "score": 5},
+    ]).json()
+    assert partial["answered"] == 2
+    assert api.post(f"/api/tpsa/vendors/{vid}/score").status_code == 400
+
+    # Unknown question IDs and out-of-range scores are rejected.
+    assert api.put(f"/api/tpsa/vendors/{vid}/responses", json=[
+        {"question_id": "X-99", "score": 3}
+    ]).status_code == 400
+    assert api.put(f"/api/tpsa/vendors/{vid}/responses", json=[
+        {"question_id": "T-01", "score": 7}
+    ]).status_code == 400
+
+    # Complete the questionnaire from the shipped example answers.
+    example = api.get("/api/example/tpsa-answers").json()["responses"]
+    items = [
+        {"question_id": qid, "score": v["score"], "notes": v.get("notes")}
+        for qid, v in example.items()
+    ]
+    done = api.put(f"/api/tpsa/vendors/{vid}/responses", json=items).json()
+    assert done["answered"] == 15
+
+    result = api.post(f"/api/tpsa/vendors/{vid}/score").json()
+    assert isinstance(result["overall_score"], float)
+    assert "label" in result["rating"]
+    assert isinstance(result["concerns"], list)
+    assert set(result["class_averages"]) == {"technical", "organizational", "compliance"}
+
+    md = api.get(f"/api/tpsa/vendors/{vid}/report.md")
+    assert md.status_code == 200
+    assert md.headers["content-type"].startswith("text/markdown")
+
+    assert api.delete(f"/api/tpsa/vendors/{vid}").status_code == 204
+
+
+# ---------------------------------------------------------------------------
+# Mapping + AI chat degradation
+# ---------------------------------------------------------------------------
+
+def test_map_endpoint(api):
+    body = api.get("/api/map", params={"framework": "iso27001", "control_id": "A.5.1"}).json()
+    assert body["source"]["id"] == "A.5.1"
+    assert isinstance(body["suggestions"], list)
+    assert "not an authoritative crosswalk" in body["note"]
+
+    assert api.get("/api/map", params={
+        "framework": "iso27001", "control_id": "A.9.9.9"
+    }).status_code == 404
+
+
+def test_chat_degrades_without_basalt(api):
+    empty = api.post("/api/chat", json={"question": "   "})
+    assert empty.status_code == 400
+
+    resp = api.post("/api/chat", json={"question": "What is ISO 27001?"})
+    assert resp.status_code == 503
+    assert "GRC_BASALT_HOST" in resp.json()["detail"]
+
+
+# ---------------------------------------------------------------------------
+# Static frontend
+# ---------------------------------------------------------------------------
+
+def test_static_frontend_served(api):
+    page = api.get("/")
+    assert page.status_code == 200
+    assert page.headers["content-type"].startswith("text/html")
+    assert "<title>" in page.text
+
+    for asset in ("/styles.css", "/app.js", "/vendor/chart.umd.js"):
+        assert api.get(asset).status_code == 200

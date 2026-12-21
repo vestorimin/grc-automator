@@ -1,0 +1,14 @@
+# Keep the build context small; never bake local state into the image.
+.git
+.gitignore
+.github
+__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+data/grc.db
+data/reports/
+docker-compose.yml
+.dockerignore
+README.md

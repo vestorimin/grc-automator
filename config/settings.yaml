@@ -30,3 +30,8 @@ tpsa:
 reporting:
   output_dir: data/reports
   formats: [markdown, json]
+
+web:
+  # Web dashboard + JSON API (python -m src.cli serve, or the Docker image).
+  host: 0.0.0.0        # listen on all interfaces; set GRC_WEB_HOST to restrict
+  port: 8090           # override at runtime with GRC_WEB_PORT

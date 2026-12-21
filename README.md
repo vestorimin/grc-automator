@@ -20,6 +20,7 @@ Senior GRC professionals juggle multiple frameworks (ISO 27001, NIST CSF, BNM RM
 | `risk_scorer` | Inherent/residual risk calculation with configurable matrices |
 | `tpsa` | Third-party security assessment workflow with vendor scoring |
 | `ai_assistant` | Local LLM integration for policy drafting, control explanations, Q&A |
+| `web` | Dashboard + JSON API: assessments, gap/maturity visualizations, risk register, TPSA, AI chat |
 
 ## Quick Start
 
@@ -47,6 +48,9 @@ python -m src.cli tpsa --vendor "Acme Cloud Sdn Bhd" --answers data/example_tpsa
 
 # Start the AI assistant (requires Basalt running on localhost:18081)
 python -m src.cli ask "What are the key differences between NIST CSF and ISO 27001?"
+
+# Start the web dashboard, then open http://localhost:8090
+python -m src.cli serve
 ```
 
 ## Architecture
@@ -58,11 +62,15 @@ grc-automator/
 ├── src/
 │   ├── cli.py                 # CLI entry point
 │   ├── models/                # Data models (Control, Assessment, Vendor)
-│   ├── engines/               # Core logic (gap analysis, risk scoring, TPSA)
+│   ├── engines/               # Core logic (gap analysis, risk scoring, TPSA, maturity)
 │   ├── ai/                    # LLM integration (Basalt client, assistant)
+│   ├── web/                   # FastAPI backend + single-page dashboard frontend
 │   └── utils/                 # Report generation, export utilities
 ├── data/                      # SQLite database + assessment outputs
-└── tests/                     # Unit tests
+├── docker/                    # Container entrypoint
+├── Dockerfile                 # Web dashboard image (python:3.12-slim, non-root)
+├── docker-compose.yml         # Single-service deployment (TrueNAS-friendly)
+└── tests/                     # Unit tests + API smoke tests
 ```
 
 ## Framework Coverage
@@ -88,6 +96,32 @@ The AI assistant connects to a local LLM via the OpenAI-compatible API (e.g., Ba
 
 **Privacy:** All AI processing happens locally. No data is sent to external APIs.
 
+## Web Dashboard
+
+`python -m src.cli serve` starts a FastAPI backend plus a single-page frontend
+(no build step, no external CDNs — Chart.js is vendored, so it works fully
+offline on a LAN). Default address: **http://localhost:8090**.
+
+What you can do in the browser:
+
+- **Pick a standard** (ISO 27001:2022, NIST CSF 2.0, BNM RMiT, CIS Controls v8)
+  and browse/search its controls; mark each one implemented / partial / planned /
+  not implemented with evidence notes.
+- **Run multiple named assessments** — each is an independent workspace stored in
+  SQLite, so you can track ISO now and RMiT later without mixing data.
+- **See compliance at a glance**: coverage donut, per-group gap bars, maturity
+  radar (current vs target level, 0–5 scale) with drill-down, plus a unified
+  cross-framework theme view (clearly labelled as heuristic, not an authoritative
+  crosswalk).
+- **Risk register** with inherent/residual scoring and band movement.
+- **TPSA workflow**: vendors, the 15-question questionnaire, weighted scoring and
+  a markdown report export.
+- **AI chat** against your local Basalt model; if Basalt is unreachable the app
+  says so plainly instead of failing silently.
+
+"Load example" buttons pre-fill an ISO 27001 assessment and TPSA answers so you
+can see every visualization working in two clicks.
+
 ## Configuration
 
 Edit `config/settings.yaml`:
@@ -105,6 +139,64 @@ risk_matrix:
   likelihood_scale: [1, 2, 3, 4, 5]
   impact_scale: [1, 2, 3, 4, 5]
 ```
+
+Every deployment-relevant setting can be overridden with environment variables —
+no file edits needed when moving between machines:
+
+| Variable | Overrides | Default |
+|----------|-----------|---------|
+| `GRC_DB_PATH` | SQLite database location | `data/grc.db` |
+| `GRC_BASALT_HOST` / `GRC_BASALT_PORT` | Local LLM endpoint | `127.0.0.1:18081` |
+| `GRC_WEB_HOST` / `GRC_WEB_PORT` | Dashboard bind address | `0.0.0.0:8090` |
+
+## Deployment on TrueNAS (Docker Compose)
+
+The repo ships a `Dockerfile` and `docker-compose.yml` for running the dashboard
+as a single container on a NAS (tested target: TrueNAS SCALE on a UGREEN unit).
+
+### What privileges does it need?
+
+**None beyond ordinary container rights.** The app only reads its own files,
+writes SQLite into one mounted directory, and listens on one TCP port — no
+`NET_ADMIN`, no `privileged: true`, no host devices, no Docker socket. It runs
+as an unprivileged user (UID 1000) inside the image.
+
+The one thing to avoid: running **Tailscale as a sidecar container** next to the
+app. That variant needs `NET_ADMIN` plus `/dev/net/tun`, which is exactly the
+kind of privilege escalation you don't want for a dashboard. TrueNAS SCALE has a
+**native Tailscale app** in its catalog that handles the mesh at the system
+level — use that instead, and the GRC container stays privilege-free.
+
+### Steps
+
+1. **Create a dataset** for persistent data, e.g. `tank/grc-automator`
+   (Storage → Create Dataset). An empty directory is fine: the container seeds
+   its template files and creates the database on first start.
+2. **Make it writable by UID 1000** (the container's non-root user):
+   ```bash
+   sudo chown 1000:1000 /mnt/tank/grc-automator
+   ```
+3. **Get the repo onto the NAS** (`git clone` over SSH, or upload the zip).
+4. **Edit `docker-compose.yml`**: set the volume path to your dataset, and if
+   Basalt runs on another machine (e.g. your PC), uncomment and set
+   `GRC_BASALT_HOST` to that machine's Tailscale IP.
+5. **Start it** — either from an SSH shell:
+   ```bash
+   cd /mnt/tank/grc-automator-src && docker compose up -d --build
+   ```
+   or in the TrueNAS UI (Apps → your compose project, depending on SCALE
+   version), then check the container shows *healthy*.
+6. **Access it**:
+   - LAN: `http://<nas-lan-ip>:8090`
+   - Anywhere: install the TrueNAS **Tailscale** app, join your tailnet, then
+     `http://<nas-tailscale-ip>:8090`. No port forwarding, nothing exposed to
+     the internet — the dashboard is only reachable from your devices.
+
+### Upgrades and backups
+
+- **Upgrade:** `git pull`, then `docker compose up -d --build`. Your database
+  lives on the host dataset, so it survives rebuilds untouched.
+- **Backup:** copy the dataset directory (one SQLite file + a few YAML files).
 
 ## License
 

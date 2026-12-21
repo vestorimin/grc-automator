@@ -1,5 +1,6 @@
 """Application configuration loading (config/settings.yaml)."""
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -10,11 +11,30 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = PROJECT_ROOT / "config" / "settings.yaml"
 FRAMEWORKS_DIR = PROJECT_ROOT / "frameworks"
 
+# Environment overrides let deployments (e.g. the Docker image on a NAS) retune
+# the app without editing config/settings.yaml. The value type follows the YAML
+# default, so ports stay integers when overridden.
+_ENV_OVERRIDES = {
+    "GRC_DB_PATH": ("database", "path"),
+    "GRC_BASALT_HOST": ("basalt_api", "host"),
+    "GRC_BASALT_PORT": ("basalt_api", "port"),
+    "GRC_WEB_HOST": ("web", "host"),
+    "GRC_WEB_PORT": ("web", "port"),
+}
+
 
 def load_settings(path: Path = CONFIG_PATH) -> dict[str, Any]:
-    """Load the YAML configuration file."""
+    """Load the YAML configuration file, applying GRC_* environment overrides."""
     with path.open(encoding="utf-8") as fh:
-        return yaml.safe_load(fh)
+        settings = yaml.safe_load(fh)
+    for env_name, (section, key) in _ENV_OVERRIDES.items():
+        value = os.environ.get(env_name)
+        if not value:
+            continue
+        section_data = settings.setdefault(section, {})
+        current = section_data.get(key)
+        section_data[key] = int(value) if isinstance(current, int) else value
+    return settings
 
 
 def resolve_path(value: str | Path) -> Path:

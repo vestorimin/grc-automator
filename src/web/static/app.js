@@ -1,0 +1,1288 @@
+/* GRC Automator dashboard — vanilla JS, no build step. */
+"use strict";
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+const STATUS_COLORS = {
+  implemented: "#2fbf71",
+  partial: "#f0a72e",
+  planned: "#4f8ef7",
+  not_implemented: "#e5484d",
+  not_applicable: "#6b7690",
+};
+
+const BAND_COLORS = { low: "#2fbf71", medium: "#f0a72e", high: "#f0782e", critical: "#e5484d" };
+
+async function api(path, options = {}) {
+  const init = { headers: { "Content-Type": "application/json" }, ...options };
+  if (init.body && typeof init.body !== "string") init.body = JSON.stringify(init.body);
+  const res = await fetch(path, init);
+  if (res.status === 204) return null;
+  let data = null;
+  try { data = await res.json(); } catch { /* non-JSON */ }
+  if (!res.ok) {
+    const detail = data && data.detail ? data.detail : `HTTP ${res.status}`;
+    throw new Error(detail);
+  }
+  return data;
+}
+
+let toastTimer = null;
+function toast(message, kind = "info") {
+  const el = $("#toast");
+  el.textContent = message;
+  el.className = kind === "error" ? "error" : "";
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 4000);
+}
+
+function badge(text, cls) {
+  const span = document.createElement("span");
+  span.className = `badge ${cls}`;
+  span.textContent = text;
+  return span;
+}
+
+function statusBadge(status) { return badge(status.replace(/_/g, " "), status); }
+
+function cell(text) {
+  const td = document.createElement("td");
+  td.textContent = text == null ? "" : String(text);
+  return td;
+}
+
+// Chart.js instances keyed by canvas id; always destroy before recreating.
+const charts = {};
+function makeChart(id, config) {
+  if (charts[id]) { charts[id].destroy(); delete charts[id]; }
+  const ctx = document.getElementById(id);
+  if (!ctx) return null;
+  charts[id] = new Chart(ctx, config);
+  return charts[id];
+}
+
+const CHART_DEFAULTS = {
+  color: "#93a0b8",
+  borderColor: "rgba(42,53,80,0.9)",
+  font: { family: "'Segoe UI', system-ui, sans-serif" },
+};
+Chart.defaults.color = CHART_DEFAULTS.color;
+Chart.defaults.borderColor = CHART_DEFAULTS.borderColor;
+Chart.defaults.font.family = CHART_DEFAULTS.font.family;
+
+// ---------------------------------------------------------------------------
+// Global state
+// ---------------------------------------------------------------------------
+
+const state = {
+  frameworks: [],          // from /api/frameworks
+  assessments: [],         // from /api/assessments
+  currentAssessmentId: null,
+  currentVendorId: null,
+};
+
+// ---------------------------------------------------------------------------
+// Tabs
+// ---------------------------------------------------------------------------
+
+$("#tabs").addEventListener("click", (event) => {
+  const btn = event.target.closest(".tab");
+  if (!btn) return;
+  $$(".tab").forEach((t) => t.classList.toggle("active", t === btn));
+  $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${btn.dataset.tab}`));
+});
+
+// ---------------------------------------------------------------------------
+// Health / boot
+// ---------------------------------------------------------------------------
+
+async function boot() {
+  try {
+    const health = await api("/api/health");
+    $("#version-chip").textContent = `v${health.version}`;
+    const chip = $("#health-chip");
+    if (health.basalt.reachable) {
+      chip.textContent = `AI: online (${health.basalt.host}:${health.basalt.port})`;
+      chip.className = "chip ok";
+    } else {
+      chip.textContent = `AI: offline (${health.basalt.host}:${health.basalt.port})`;
+      chip.className = "chip warn";
+    }
+  } catch (err) {
+    $("#health-chip").textContent = "server error";
+    $("#health-chip").className = "chip warn";
+  }
+
+  await loadFrameworks();
+  await loadAssessments();
+  renderDashboardKpis();
+  refreshDashboard();
+}
+
+async function loadFrameworks() {
+  state.frameworks = await api("/api/frameworks");
+  for (const select of [$("#assess-framework"), $("#browse-framework"), $("#map-framework"), $("#chat-framework")]) {
+    const placeholder = select.querySelector("option"); // keep first option if present
+    select.innerHTML = "";
+    if (placeholder && placeholder.value === "") select.appendChild(placeholder);
+    for (const fw of state.frameworks) {
+      const opt = document.createElement("option");
+      opt.value = fw.key;
+      opt.textContent = `${fw.name} (${fw.control_count})`;
+      select.appendChild(opt);
+    }
+  }
+  renderFrameworkCards();
+}
+
+async function loadAssessments() {
+  state.assessments = await api("/api/assessments");
+  renderAssessmentTable();
+  renderAssessmentSelect();
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard
+// ---------------------------------------------------------------------------
+
+function renderDashboardKpis() {
+  const row = $("#kpi-row");
+  row.innerHTML = "";
+  const declared = state.assessments.reduce((sum, a) => sum + a.declared, 0);
+  const kpis = [
+    { label: "Frameworks loaded", value: state.frameworks.length, cls: "blue" },
+    { label: "Assessments", value: state.assessments.length, cls: "" },
+    { label: "Declared control states", value: declared, cls: "" },
+  ];
+  for (const kpi of kpis) {
+    const div = document.createElement("div");
+    div.className = `kpi ${kpi.cls}`;
+    div.innerHTML = `<div class="value"></div><div class="label"></div>`;
+    $(".value", div).textContent = kpi.value;
+    $(".label", div).textContent = kpi.label;
+    row.appendChild(div);
+  }
+}
+
+function renderAssessmentSelect() {
+  const select = $("#dash-assessment-select");
+  const previous = state.currentAssessmentId;
+  select.innerHTML = '<option value="">— none —</option>';
+  for (const a of state.assessments) {
+    const opt = document.createElement("option");
+    opt.value = String(a.id);
+    opt.textContent = `${a.name} — ${a.framework_name}`;
+    select.appendChild(opt);
+  }
+  if (previous && state.assessments.some((a) => a.id === previous)) {
+    select.value = String(previous);
+  } else {
+    select.value = "";
+    state.currentAssessmentId = null;
+  }
+}
+
+$("#dash-assessment-select").addEventListener("change", (event) => {
+  state.currentAssessmentId = event.target.value ? Number(event.target.value) : null;
+  refreshDashboard();
+});
+
+async function refreshDashboard() {
+  renderPerStandardBars();
+  renderUnifiedMaturity();
+  if (!state.currentAssessmentId) {
+    showDashboardEmpty();
+    return;
+  }
+  try {
+    const [gap, maturity] = await Promise.all([
+      api(`/api/assessments/${state.currentAssessmentId}/gap`),
+      api(`/api/assessments/${state.currentAssessmentId}/maturity`),
+    ]);
+    renderStatusDonut(gap);
+    renderGroupBars(gap);
+    renderMaturityRadar(maturity);
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+function showDashboardEmpty() {
+  $("#donut-empty").hidden = false;
+  $("#bars-empty").hidden = false;
+  $("#radar-empty").hidden = false;
+  $("#maturity-domain-table tbody").innerHTML = "";
+  $("#radar-drilldown").hidden = true;
+  if (charts["chart-status-donut"]) { charts["chart-status-donut"].destroy(); delete charts["chart-status-donut"]; }
+  if (charts["chart-group-bars"]) { charts["chart-group-bars"].destroy(); delete charts["chart-group-bars"]; }
+  if (charts["chart-maturity-radar"]) { charts["chart-maturity-radar"].destroy(); delete charts["chart-maturity-radar"]; }
+}
+
+function renderStatusDonut(gap) {
+  const by = gap.summary.by_status;
+  const labels = Object.keys(by).filter((k) => by[k] > 0);
+  $("#donut-empty").hidden = labels.length > 0;
+  if (!labels.length) return;
+  makeChart("chart-status-donut", {
+    type: "doughnut",
+    data: {
+      labels: labels.map((k) => k.replace(/_/g, " ")),
+      datasets: [{
+        data: labels.map((k) => by[k]),
+        backgroundColor: labels.map((k) => STATUS_COLORS[k]),
+        borderWidth: 0,
+      }],
+    },
+    options: {
+      plugins: { legend: { position: "bottom" } },
+      cutout: "62%",
+    },
+  });
+}
+
+function renderGroupBars(gap) {
+  const groups = gap.groups.filter((g) => g.coverage_pct !== null);
+  $("#bars-empty").hidden = groups.length > 0;
+  if (!groups.length) return;
+  makeChart("chart-group-bars", {
+    type: "bar",
+    data: {
+      labels: groups.map((g) => g.group),
+      datasets: [{
+        label: "Coverage %",
+        data: groups.map((g) => g.coverage_pct),
+        backgroundColor: "#4f8ef7",
+        borderRadius: 3,
+      }],
+    },
+    options: {
+      indexAxis: "y",
+      scales: { x: { min: 0, max: 100, title: { display: true, text: "weighted coverage %" } } },
+      plugins: { legend: { display: false } },
+    },
+  });
+}
+
+function renderMaturityRadar(maturity) {
+  const domains = maturity.domains.filter((d) => d.score !== null);
+  $("#radar-empty").hidden = domains.length > 0;
+  $("#radar-title").textContent = `Maturity by domain — ${maturity.framework_name} (current vs target)`;
+
+  // Domain table (also the drill-down entry point).
+  const tbody = $("#maturity-domain-table tbody");
+  tbody.innerHTML = "";
+  for (const d of maturity.domains) {
+    const tr = document.createElement("tr");
+    tr.appendChild(cell(d.domain));
+    tr.appendChild(cell(`${d.assessed}/${d.total}`));
+    tr.appendChild(cell(d.score === null ? "—" : d.score.toFixed(2)));
+    const levelTd = document.createElement("td");
+    if (d.level !== null) levelTd.appendChild(badge(`L${d.level} ${d.label}`, d.level >= 3 ? "implemented" : d.level >= 1 ? "partial" : "not_implemented"));
+    else levelTd.textContent = "—";
+    tr.appendChild(levelTd);
+    if (d.score !== null) {
+      tr.classList.add("clickable");
+      tr.addEventListener("click", () => drillDownDomain(d.domain));
+    }
+    tbody.appendChild(tr);
+  }
+
+  if (!domains.length) return;
+  makeChart("chart-maturity-radar", {
+    type: "radar",
+    data: {
+      labels: domains.map((d) => d.domain),
+      datasets: [
+        {
+          label: "Current",
+          data: domains.map((d) => d.score * 5), // score is 0-1; radar axis is 0-5 levels
+          borderColor: "#4f8ef7",
+          backgroundColor: "rgba(79,142,247,0.25)",
+          pointBackgroundColor: "#4f8ef7",
+        },
+        {
+          label: "Target (level 4)",
+          data: domains.map(() => 4),
+          borderColor: "#2fbf71",
+          backgroundColor: "transparent",
+          borderDash: [6, 4],
+          pointRadius: 0,
+        },
+      ],
+    },
+    options: {
+      scales: { r: { min: 0, max: 5, ticks: { stepSize: 1 } } },
+      plugins: { legend: { position: "bottom" } },
+    },
+  });
+}
+
+async function drillDownDomain(domain) {
+  const assessment = state.assessments.find((a) => a.id === state.currentAssessmentId);
+  if (!assessment) return;
+  try {
+    const controls = await api(
+      `/api/frameworks/${assessment.framework}/controls?group=${encodeURIComponent(domain)}`
+    );
+    // Fetch declared states for the assessment to annotate statuses.
+    const detail = await api(`/api/assessments/${assessment.id}`);
+    const statesById = Object.fromEntries(detail.states.map((s) => [s.control_id, s.status]));
+
+    $("#radar-drilldown").hidden = false;
+    $("#drilldown-title").textContent = `${domain} — ${controls.length} controls`;
+    const tbody = $("#drilldown-table tbody");
+    tbody.innerHTML = "";
+    for (const c of controls) {
+      const tr = document.createElement("tr");
+      tr.appendChild(cell(c.id));
+      tr.appendChild(cell(c.title));
+      const statusTd = document.createElement("td");
+      const status = statesById[c.id];
+      if (status) statusTd.appendChild(statusBadge(status));
+      else statusTd.textContent = "unassessed";
+      tr.appendChild(statusTd);
+      tbody.appendChild(tr);
+    }
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+async function renderPerStandardBars() {
+  const canvasBox = $("#chart-per-standard").parentElement;
+  $("#perstd-empty").hidden = state.assessments.length > 0;
+  if (!state.assessments.length) {
+    if (charts["chart-per-standard"]) { charts["chart-per-standard"].destroy(); delete charts["chart-per-standard"]; }
+    return;
+  }
+  try {
+    const gaps = await Promise.all(
+      state.assessments.map((a) => api(`/api/assessments/${a.id}/gap`).catch(() => null))
+    );
+    const rows = state.assessments
+      .map((a, i) => ({ a, gap: gaps[i] }))
+      .filter((r) => r.gap);
+    makeChart("chart-per-standard", {
+      type: "bar",
+      data: {
+        labels: rows.map((r) => `${r.a.name} (${r.a.framework_name})`),
+        datasets: [{
+          label: "Coverage %",
+          data: rows.map((r) => r.gap.summary.coverage_pct),
+          backgroundColor: rows.map((r) => {
+            const pct = r.gap.summary.coverage_pct;
+            return pct >= 70 ? "#2fbf71" : pct >= 40 ? "#f0a72e" : "#e5484d";
+          }),
+          borderRadius: 3,
+        }],
+      },
+      options: {
+        indexAxis: "y",
+        scales: { x: { min: 0, max: 100 } },
+        plugins: { legend: { display: false } },
+      },
+    });
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+async function renderUnifiedMaturity() {
+  try {
+    const unified = await api("/api/maturity/unified");
+    const themes = unified.themes.filter((t) => t.score !== null);
+    $("#unified-empty").hidden = themes.length > 0;
+    $("#unified-note").textContent = unified.note;
+    if (!themes.length) return;
+    makeChart("chart-unified-radar", {
+      type: "radar",
+      data: {
+        labels: themes.map((t) => t.theme),
+        datasets: [{
+          label: "Unified maturity (all assessments)",
+          data: themes.map((t) => t.score * 5),
+          borderColor: "#a78bfa",
+          backgroundColor: "rgba(167,139,250,0.22)",
+          pointBackgroundColor: "#a78bfa",
+        }],
+      },
+      options: {
+        scales: { r: { min: 0, max: 5, ticks: { stepSize: 1 } } },
+        plugins: { legend: { position: "bottom" } },
+      },
+    });
+  } catch (err) {
+    // Non-fatal: unified view simply stays empty.
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Assessments tab
+// ---------------------------------------------------------------------------
+
+const STATUSES = ["implemented", "partial", "planned", "not_implemented", "not_applicable"];
+
+function fillStatusSelect(select, includeBlank = false) {
+  select.innerHTML = "";
+  if (includeBlank) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = "—";
+    select.appendChild(opt);
+  }
+  for (const s of STATUSES) {
+    const opt = document.createElement("option");
+    opt.value = s;
+    opt.textContent = s.replace(/_/g, " ");
+    select.appendChild(opt);
+  }
+}
+
+fillStatusSelect($("#add-state-status"));
+
+$("#assessment-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    const created = await api("/api/assessments", {
+      method: "POST",
+      body: {
+        name: $("#assess-name").value,
+        framework: $("#assess-framework").value,
+        notes: $("#assess-notes").value || null,
+      },
+    });
+    $("#assess-name").value = "";
+    $("#assess-notes").value = "";
+    toast(`Created assessment "${created.name}"`);
+    await loadAssessments();
+    await openAssessment(created.id);
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+function renderAssessmentTable() {
+  const tbody = $("#assessment-table tbody");
+  tbody.innerHTML = "";
+  if (!state.assessments.length) {
+    const tr = document.createElement("tr");
+    const td = cell("No assessments yet — create one above, or load the example states.");
+    td.colSpan = 5;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    return;
+  }
+  for (const a of state.assessments) {
+    const tr = document.createElement("tr");
+    tr.classList.add("clickable");
+    tr.addEventListener("click", () => openAssessment(a.id));
+    tr.appendChild(cell(a.name));
+    tr.appendChild(cell(a.framework_name));
+    tr.appendChild(cell(a.declared));
+    tr.appendChild(cell(a.updated_at));
+    tbody.appendChild(tr);
+  }
+}
+
+async function openAssessment(id) {
+  state.currentAssessmentId = id;
+  $("#dash-assessment-select").value = String(id);
+  refreshDashboard();
+  try {
+    const assessment = await api(`/api/assessments/${id}`);
+    renderAssessmentDetail(assessment);
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+async function renderAssessmentDetail(assessment) {
+  $("#assessment-detail").hidden = false;
+  $("#detail-title").textContent = `${assessment.name} — ${assessment.framework_name}`;
+  $("#btn-gap-report").href = `/api/assessments/${assessment.id}/gap/report.md`;
+  $("#btn-load-example").style.display = assessment.framework === "iso27001" ? "" : "none";
+
+  // Control picker for adding states.
+  const controlSelect = $("#add-state-control");
+  controlSelect.innerHTML = '<option value="">— choose a control —</option>';
+  try {
+    const controls = await api(`/api/frameworks/${assessment.framework}/controls`);
+    for (const c of controls) {
+      const opt = document.createElement("option");
+      opt.value = c.id;
+      opt.textContent = `${c.id} — ${c.title}`;
+      controlSelect.appendChild(opt);
+    }
+  } catch (err) {
+    toast(err.message, "error");
+  }
+
+  // States table.
+  const tbody = $("#state-table tbody");
+  tbody.innerHTML = "";
+  for (const s of assessment.states) {
+    const tr = document.createElement("tr");
+    tr.appendChild(cell(s.control_id));
+    tr.appendChild(cell(controlTitle(assessment.framework, s.control_id)));
+
+    const statusSelect = document.createElement("select");
+    fillStatusSelect(statusSelect);
+    statusSelect.value = s.status;
+    statusSelect.dataset.controlId = s.control_id;
+    statusSelect.className = "state-status";
+    tr.appendChild(statusSelect);
+
+    const evidenceInput = document.createElement("input");
+    evidenceInput.type = "text";
+    evidenceInput.value = s.evidence || "";
+    evidenceInput.placeholder = "Evidence note";
+    evidenceInput.dataset.controlId = s.control_id;
+    evidenceInput.className = "state-evidence";
+    tr.appendChild(evidenceInput);
+
+    const actionsTd = document.createElement("td");
+    const delBtn = document.createElement("button");
+    delBtn.className = "btn small danger";
+    delBtn.textContent = "Remove";
+    delBtn.addEventListener("click", async () => {
+      if (!confirm(`Remove declared state for ${s.control_id}?`)) return;
+      try {
+        await api(`/api/assessments/${assessment.id}/states/${encodeURIComponent(s.control_id)}`, { method: "DELETE" });
+        toast(`Removed ${s.control_id}`);
+        await openAssessment(assessment.id);
+        await loadAssessments();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+    actionsTd.appendChild(delBtn);
+    tr.appendChild(actionsTd);
+    tbody.appendChild(tr);
+  }
+
+  // Gap summary + gap table.
+  try {
+    const gap = await api(`/api/assessments/${assessment.id}/gap`);
+    const kpis = $("#detail-kpis");
+    kpis.innerHTML = "";
+    const items = [
+      { label: "Declared", value: gap.summary.declared, cls: "" },
+      { label: "Unassessed", value: gap.summary.unassessed, cls: "amber" },
+      { label: "Coverage", value: `${gap.summary.coverage_pct}%`, cls: gap.summary.coverage_pct >= 70 ? "green" : "red" },
+      { label: "Gaps", value: gap.summary.gap_count, cls: gap.summary.gap_count ? "red" : "green" },
+    ];
+    for (const item of items) {
+      const div = document.createElement("div");
+      div.className = `kpi ${item.cls}`;
+      div.innerHTML = `<div class="value"></div><div class="label"></div>`;
+      $(".value", div).textContent = item.value;
+      $(".label", div).textContent = item.label;
+      kpis.appendChild(div);
+    }
+
+    const gapBody = $("#gap-table tbody");
+    gapBody.innerHTML = "";
+    if (!gap.gaps.length) {
+      const tr = document.createElement("tr");
+      const td = cell("No gaps among declared controls.");
+      td.colSpan = 5;
+      tr.appendChild(td);
+      gapBody.appendChild(tr);
+    }
+    for (const g of gap.gaps) {
+      const tr = document.createElement("tr");
+      tr.appendChild(cell(g.id));
+      tr.appendChild(cell(g.title));
+      tr.appendChild(cell(g.group));
+      const statusTd = document.createElement("td");
+      statusTd.appendChild(statusBadge(g.status));
+      tr.appendChild(statusTd);
+      tr.appendChild(cell(g.evidence));
+      gapBody.appendChild(tr);
+    }
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+// Cache of control titles per framework for the states table.
+const titleCache = {};
+async function controlTitle(framework, controlId) {
+  if (!titleCache[framework]) {
+    try {
+      const controls = await api(`/api/frameworks/${framework}/controls`);
+      titleCache[framework] = Object.fromEntries(controls.map((c) => [c.id, c.title]));
+    } catch {
+      titleCache[framework] = {};
+    }
+  }
+  return titleCache[framework][controlId] || "";
+}
+
+// Save all edited rows in one bulk PUT.
+$("#state-table").addEventListener("change", () => { /* handled on explicit save below */ });
+
+async function saveStates(assessmentId) {
+  const items = [];
+  $$("#state-table .state-status").forEach((select) => {
+    const controlId = select.dataset.controlId;
+    const evidence = $(`#state-table .state-evidence[data-control-id="${CSS.escape(controlId)}"]`);
+    items.push({ control_id: controlId, status: select.value, evidence: evidence ? evidence.value || null : null });
+  });
+  if (!items.length) return;
+  try {
+    await api(`/api/assessments/${assessmentId}/states`, { method: "PUT", body: items });
+    toast(`Saved ${items.length} control state(s)`);
+    await openAssessment(assessmentId);
+    await loadAssessments();
+    renderDashboardKpis();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+// Add a save button dynamically under the state table (kept in HTML-free flow).
+(function addSaveButton() {
+  const form = $("#add-state-form");
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "btn primary";
+  btn.textContent = "Save all edits";
+  btn.addEventListener("click", () => {
+    if (state.currentAssessmentId) saveStates(state.currentAssessmentId);
+  });
+  form.appendChild(btn);
+})();
+
+$("#add-state-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!state.currentAssessmentId) return;
+  const controlId = $("#add-state-control").value;
+  if (!controlId) { toast("Choose a control first", "error"); return; }
+  try {
+    await api(`/api/assessments/${state.currentAssessmentId}/states`, {
+      method: "PUT",
+      body: [{
+        control_id: controlId,
+        status: $("#add-state-status").value,
+        evidence: $("#add-state-evidence").value || null,
+      }],
+    });
+    $("#add-state-control").value = "";
+    $("#add-state-evidence").value = "";
+    toast(`Declared ${controlId}`);
+    await openAssessment(state.currentAssessmentId);
+    await loadAssessments();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+$("#btn-load-example").addEventListener("click", async () => {
+  if (!state.currentAssessmentId) return;
+  try {
+    const example = await api("/api/example/states");
+    const items = Object.entries(example.states).map(([control_id, v]) => ({
+      control_id,
+      status: typeof v === "string" ? v : v.status,
+      evidence: typeof v === "string" ? null : (v.evidence || null),
+    }));
+    await api(`/api/assessments/${state.currentAssessmentId}/states`, { method: "PUT", body: items });
+    toast(`Loaded ${items.length} example states`);
+    await openAssessment(state.currentAssessmentId);
+    await loadAssessments();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+$("#btn-delete-assessment").addEventListener("click", async () => {
+  if (!state.currentAssessmentId) return;
+  if (!confirm("Delete this assessment and all its declared states?")) return;
+  try {
+    await api(`/api/assessments/${state.currentAssessmentId}`, { method: "DELETE" });
+    state.currentAssessmentId = null;
+    $("#assessment-detail").hidden = true;
+    toast("Assessment deleted");
+    await loadAssessments();
+    renderDashboardKpis();
+    refreshDashboard();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Frameworks tab
+// ---------------------------------------------------------------------------
+
+function renderFrameworkCards() {
+  const grid = $("#framework-cards");
+  grid.innerHTML = "";
+  for (const fw of state.frameworks) {
+    const card = document.createElement("div");
+    card.className = "fw-card";
+    card.innerHTML = `
+      <h3></h3>
+      <p class="meta fw-version"></p>
+      <p class="meta fw-publisher"></p>
+      <p class="meta fw-license"></p>
+      <p class="meta fw-verified"></p>`;
+    $("h3", card).textContent = fw.name;
+    $(".fw-version", card).textContent = `${fw.control_count} ${fw.unit}s · v${fw.version}`;
+    $(".fw-publisher", card).textContent = fw.publisher;
+    $(".fw-license", card).textContent = `License: ${fw.license}`;
+    $(".fw-verified", card).textContent = `Verified: ${fw.verified_date}`;
+    grid.appendChild(card);
+  }
+}
+
+async function browseControls() {
+  const framework = $("#browse-framework").value;
+  if (!framework) return;
+  const params = new URLSearchParams();
+  if ($("#browse-search").value.trim()) params.set("q", $("#browse-search").value.trim());
+  if ($("#browse-group").value) params.set("group", $("#browse-group").value);
+  try {
+    const controls = await api(`/api/frameworks/${framework}/controls?${params}`);
+    const tbody = $("#browse-table tbody");
+    tbody.innerHTML = "";
+    for (const c of controls) {
+      const tr = document.createElement("tr");
+      tr.appendChild(cell(c.id));
+      tr.appendChild(cell(c.title));
+      tr.appendChild(cell(c.group));
+      const stmtTd = cell(c.statement);
+      stmtTd.style.color = "var(--muted)";
+      tr.appendChild(stmtTd);
+      tbody.appendChild(tr);
+    }
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+$("#browse-framework").addEventListener("change", async () => {
+  // Rebuild the group filter for the chosen framework.
+  const groupSelect = $("#browse-group");
+  groupSelect.innerHTML = '<option value="">All domains</option>';
+  try {
+    const controls = await api(`/api/frameworks/${$("#browse-framework").value}/controls`);
+    const groups = [...new Set(controls.map((c) => c.group).filter(Boolean))].sort();
+    for (const g of groups) {
+      const opt = document.createElement("option");
+      opt.value = g;
+      opt.textContent = g;
+      groupSelect.appendChild(opt);
+    }
+  } catch { /* ignore */ }
+  await browseControls();
+});
+
+$("#browse-group").addEventListener("change", browseControls);
+
+let searchTimer = null;
+$("#browse-search").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(browseControls, 300);
+});
+
+// Mapping tool: control options follow the selected framework.
+async function fillMapControls() {
+  const framework = $("#map-framework").value;
+  const select = $("#map-control");
+  select.innerHTML = '<option value="">— choose a control —</option>';
+  if (!framework) return;
+  try {
+    const controls = await api(`/api/frameworks/${framework}/controls`);
+    for (const c of controls) {
+      const opt = document.createElement("option");
+      opt.value = c.id;
+      opt.textContent = `${c.id} — ${c.title}`;
+      select.appendChild(opt);
+    }
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+$("#map-framework").addEventListener("change", fillMapControls);
+
+$("#map-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const framework = $("#map-framework").value;
+  const controlId = $("#map-control").value;
+  if (!controlId) { toast("Choose a control first", "error"); return; }
+  try {
+    const result = await api(`/api/map?framework=${encodeURIComponent(framework)}&control_id=${encodeURIComponent(controlId)}`);
+    const table = $("#map-table");
+    table.hidden = false;
+    const tbody = $("tbody", table);
+    tbody.innerHTML = "";
+    if (!result.suggestions.length) {
+      const tr = document.createElement("tr");
+      const td = cell("No token-overlap suggestions found.");
+      td.colSpan = 4;
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+    for (const s of result.suggestions) {
+      const fwName = state.frameworks.find((f) => f.key === s.framework)?.name || s.framework;
+      const tr = document.createElement("tr");
+      tr.appendChild(cell(fwName));
+      tr.appendChild(cell(s.id));
+      tr.appendChild(cell(s.title));
+      tr.appendChild(cell(s.score.toFixed(3)));
+      tbody.appendChild(tr);
+    }
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Risk register tab
+// ---------------------------------------------------------------------------
+
+function fillScaleSelect(select, includeBlank = false) {
+  for (let v = 1; v <= 5; v++) {
+    const opt = document.createElement("option");
+    opt.value = String(v);
+    opt.textContent = String(v);
+    select.appendChild(opt);
+  }
+}
+fillScaleSelect($("#risk-ih"));
+fillScaleSelect($("#risk-iim"));
+fillScaleSelect($("#risk-rl"), true);
+fillScaleSelect($("#risk-rim"), true);
+
+$("#risk-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const body = {
+    title: $("#risk-title").value,
+    description: $("#risk-desc").value || null,
+    inherent_likelihood: Number($("#risk-ih").value),
+    inherent_impact: Number($("#risk-iim").value),
+    residual_likelihood: $("#risk-rl").value ? Number($("#risk-rl").value) : null,
+    residual_impact: $("#risk-rim").value ? Number($("#risk-rim").value) : null,
+    owner: $("#risk-owner").value || null,
+    status: $("#risk-status").value,
+  };
+  try {
+    await api("/api/risks", { method: "POST", body });
+    $("#risk-form").reset();
+    toast("Risk added");
+    await loadRisks();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+async function loadRisks() {
+  let risks = [];
+  try {
+    risks = await api("/api/risks");
+  } catch (err) {
+    toast(err.message, "error");
+    return;
+  }
+  const tbody = $("#risk-table tbody");
+  tbody.innerHTML = "";
+  if (!risks.length) {
+    const tr = document.createElement("tr");
+    const td = cell("No risks registered yet.");
+    td.colSpan = 6;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    renderHeatmap([]);
+    return;
+  }
+  for (const r of risks) {
+    const tr = document.createElement("tr");
+    tr.appendChild(cell(r.title));
+
+    const inherentTd = document.createElement("td");
+    const inherentBand = String(r.inherent.band).toLowerCase();
+    inherentTd.appendChild(badge(`${r.inherent.likelihood}×${r.inherent.impact} = ${r.inherent.score} ${r.inherent.band}`, inherentBand));
+    tr.appendChild(inherentTd);
+
+    const residualTd = document.createElement("td");
+    if (r.residual) {
+      const residualBand = String(r.residual.band).toLowerCase();
+      residualTd.appendChild(badge(`${r.residual.likelihood}×${r.residual.impact} = ${r.residual.score} ${r.residual.band}`, residualBand));
+      if (r.comparison) {
+        const note = document.createElement("div");
+        note.className = "hint";
+        const delta = r.comparison.score_delta;
+        const move = r.comparison.band_move;
+        let verdict = "no band change";
+        if (move < 0) verdict = `improved by ${-move} band(s)`;
+        else if (move > 0) verdict = `worsened by ${move} band(s)`;
+        note.textContent = `${verdict} · score delta ${delta > 0 ? "+" : ""}${delta}`;
+        residualTd.appendChild(note);
+      }
+    } else {
+      residualTd.textContent = "—";
+    }
+    tr.appendChild(residualTd);
+    tr.appendChild(cell(r.owner));
+
+    const statusTd = document.createElement("td");
+    statusTd.textContent = r.status;
+    tr.appendChild(statusTd);
+
+    const actionsTd = document.createElement("td");
+    const delBtn = document.createElement("button");
+    delBtn.className = "btn small danger";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", async () => {
+      if (!confirm(`Delete risk "${r.title}"?`)) return;
+      try {
+        await api(`/api/risks/${r.id}`, { method: "DELETE" });
+        toast("Risk deleted");
+        await loadRisks();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+    actionsTd.appendChild(delBtn);
+    tr.appendChild(actionsTd);
+    tbody.appendChild(tr);
+  }
+  renderHeatmap(risks);
+}
+
+function renderHeatmap(risks) {
+  const grid = $("#heatmap");
+  grid.innerHTML = "";
+  // Counts by inherent likelihood (rows, 5→1) x impact (cols, 1→5).
+  const counts = Array.from({ length: 5 }, () => Array(5).fill(0));
+  for (const r of risks) {
+    counts[r.inherent.likelihood - 1][r.inherent.impact - 1] += 1;
+  }
+  grid.appendChild(document.createElement("div")); // corner
+  for (let impact = 1; impact <= 5; impact++) {
+    const label = document.createElement("div");
+    label.className = "col-label";
+    label.textContent = `I${impact}`;
+    grid.appendChild(label);
+  }
+  for (let likelihood = 5; likelihood >= 1; likelihood--) {
+    const rowLabel = document.createElement("div");
+    rowLabel.className = "row-label";
+    rowLabel.textContent = `L${likelihood}`;
+    grid.appendChild(rowLabel);
+    for (let impact = 1; impact <= 5; impact++) {
+      const scoreValue = likelihood * impact;
+      const band = scoreValue <= 6 ? "low" : scoreValue <= 12 ? "medium" : scoreValue <= 19 ? "high" : "critical";
+      const div = document.createElement("div");
+      div.className = "cell";
+      div.style.background = BAND_COLORS[band];
+      div.textContent = counts[likelihood - 1][impact - 1] || "";
+      grid.appendChild(div);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// TPSA tab
+// ---------------------------------------------------------------------------
+
+const CLASS_LABELS = { technical: "Technical", organizational: "Organizational", compliance: "Compliance" };
+
+$("#vendor-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    const vendor = await api("/api/tpsa/vendors", {
+      method: "POST",
+      body: {
+        name: $("#vendor-name").value,
+        service: $("#vendor-service").value || null,
+        criticality: $("#vendor-criticality").value,
+      },
+    });
+    $("#vendor-form").reset();
+    toast(`Added vendor "${vendor.name}"`);
+    await loadVendors();
+    await openVendor(vendor.id);
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+async function loadVendors() {
+  let vendors = [];
+  try {
+    vendors = await api("/api/tpsa/vendors");
+  } catch (err) {
+    toast(err.message, "error");
+    return;
+  }
+  const tbody = $("#vendor-table tbody");
+  tbody.innerHTML = "";
+  if (!vendors.length) {
+    const tr = document.createElement("tr");
+    const td = cell("No vendors yet — add one above.");
+    td.colSpan = 5;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    return;
+  }
+  for (const v of vendors) {
+    const tr = document.createElement("tr");
+    tr.classList.add("clickable");
+    tr.addEventListener("click", () => openVendor(v.id));
+    tr.appendChild(cell(v.name));
+    tr.appendChild(cell(v.service));
+    const critTd = document.createElement("td");
+    critTd.appendChild(badge(v.criticality, v.criticality === "high" ? "high" : v.criticality === "low" ? "low" : "medium"));
+    tr.appendChild(critTd);
+    tr.appendChild(cell(`${v.answered}/15`));
+    const actionsTd = document.createElement("td");
+    const delBtn = document.createElement("button");
+    delBtn.className = "btn small danger";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      if (!confirm(`Delete vendor "${v.name}" and all its answers?`)) return;
+      try {
+        await api(`/api/tpsa/vendors/${v.id}`, { method: "DELETE" });
+        toast("Vendor deleted");
+        if (state.currentVendorId === v.id) {
+          state.currentVendorId = null;
+          $("#vendor-detail").hidden = true;
+        }
+        await loadVendors();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+    actionsTd.appendChild(delBtn);
+    tr.appendChild(actionsTd);
+    tbody.appendChild(tr);
+  }
+}
+
+async function openVendor(vendorId) {
+  state.currentVendorId = vendorId;
+  $("#score-result").hidden = true;
+  try {
+    const [vendor, questionnaire] = await Promise.all([
+      api(`/api/tpsa/vendors/${vendorId}`),
+      api("/api/tpsa/questionnaire"),
+    ]);
+    $("#vendor-detail").hidden = false;
+    $("#vendor-detail-title").textContent = `${vendor.name}${vendor.service ? ` — ${vendor.service}` : ""}`;
+    $("#btn-tpsa-report").href = `/api/tpsa/vendors/${vendorId}/report.md`;
+
+    const answersById = Object.fromEntries(vendor.responses.map((r) => [r.question_id, r]));
+    const tbody = $("#questionnaire-table tbody");
+    tbody.innerHTML = "";
+    let lastClass = null;
+    for (const q of questionnaire.questions) {
+      if (q.class !== lastClass) {
+        lastClass = q.class;
+        const headerRow = document.createElement("tr");
+        const th = document.createElement("td");
+        th.colSpan = 4;
+        th.textContent = CLASS_LABELS[q.class] || q.class;
+        th.style.cssText = "color:var(--accent);font-weight:600;padding-top:12px;border-bottom:none;";
+        headerRow.appendChild(th);
+        tbody.appendChild(headerRow);
+      }
+      const answer = answersById[q.id];
+      const tr = document.createElement("tr");
+      tr.appendChild(cell(q.id));
+      tr.appendChild(cell(q.text));
+
+      const scoreSelect = document.createElement("select");
+      const blank = document.createElement("option");
+      blank.value = "";
+      blank.textContent = "—";
+      scoreSelect.appendChild(blank);
+      for (let v = 0; v <= 5; v++) {
+        const opt = document.createElement("option");
+        opt.value = String(v);
+        opt.textContent = String(v);
+        scoreSelect.appendChild(opt);
+      }
+      if (answer) scoreSelect.value = String(answer.score);
+      scoreSelect.dataset.questionId = q.id;
+      scoreSelect.className = "tpsa-score";
+      tr.appendChild(scoreSelect);
+
+      const notesInput = document.createElement("input");
+      notesInput.type = "text";
+      notesInput.value = answer ? (answer.notes || "") : "";
+      notesInput.placeholder = "Notes";
+      notesInput.dataset.questionId = q.id;
+      notesInput.className = "tpsa-notes";
+      tr.appendChild(notesInput);
+      tbody.appendChild(tr);
+    }
+
+    // Save button under the questionnaire.
+    const saveRow = document.createElement("tr");
+    const saveTd = document.createElement("td");
+    saveTd.colSpan = 4;
+    const saveBtn = document.createElement("button");
+    saveBtn.className = "btn primary";
+    saveBtn.textContent = "Save answers";
+    saveBtn.addEventListener("click", () => saveVendorAnswers(vendorId));
+    saveTd.appendChild(saveBtn);
+    saveRow.appendChild(saveTd);
+    tbody.appendChild(saveRow);
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+async function saveVendorAnswers(vendorId) {
+  const items = [];
+  $$("#questionnaire-table .tpsa-score").forEach((select) => {
+    if (!select.value) return; // unanswered questions are skipped
+    const notes = $(`#questionnaire-table .tpsa-notes[data-question-id="${CSS.escape(select.dataset.questionId)}"]`);
+    items.push({
+      question_id: select.dataset.questionId,
+      score: Number(select.value),
+      notes: notes ? (notes.value || null) : null,
+    });
+  });
+  if (!items.length) { toast("No answers to save", "error"); return; }
+  try {
+    const result = await api(`/api/tpsa/vendors/${vendorId}/responses`, { method: "PUT", body: items });
+    toast(`Saved ${result.answered}/${result.total} answers`);
+    await loadVendors();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+$("#btn-score-vendor").addEventListener("click", async () => {
+  if (!state.currentVendorId) return;
+  try {
+    const result = await api(`/api/tpsa/vendors/${state.currentVendorId}/score`, { method: "POST" });
+    renderScoreResult(result);
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+function renderScoreResult(result) {
+  const box = $("#score-result");
+  box.hidden = false;
+  box.innerHTML = "";
+  const kpiRow = document.createElement("div");
+  kpiRow.className = "kpi-row small";
+
+  const ratingLabel = result.rating ? `${result.rating.label} (${result.rating.min}+)` : "—";
+  const items = [
+    { label: "Overall score", value: result.overall_score.toFixed(2), cls: result.overall_score >= 3.5 ? "green" : result.overall_score >= 2 ? "amber" : "red" },
+    { label: "Rating", value: ratingLabel, cls: "" },
+  ];
+  for (const [cls, avg] of Object.entries(result.class_averages)) {
+    items.push({ label: `${CLASS_LABELS[cls] || cls} average`, value: avg.toFixed(2), cls: "" });
+  }
+  for (const item of items) {
+    const div = document.createElement("div");
+    div.className = `kpi ${item.cls}`;
+    div.innerHTML = `<div class="value"></div><div class="label"></div>`;
+    $(".value", div).textContent = item.value;
+    $(".label", div).textContent = item.label;
+    kpiRow.appendChild(div);
+  }
+  box.appendChild(kpiRow);
+
+  if (result.concerns.length) {
+    const heading = document.createElement("h3");
+    heading.textContent = `Concerns (score ≤ 2): ${result.concerns.length}`;
+    box.appendChild(heading);
+    const table = document.createElement("table");
+    table.className = "table compact";
+    const tbody = document.createElement("tbody");
+    for (const c of result.concerns) {
+      const tr = document.createElement("tr");
+      tr.appendChild(cell(c.id));
+      tr.appendChild(cell(c.text));
+      const scoreTd = document.createElement("td");
+      scoreTd.appendChild(badge(String(c.score), "not_implemented"));
+      tr.appendChild(scoreTd);
+      tr.appendChild(cell(c.notes));
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    box.appendChild(table);
+  }
+}
+
+$("#btn-load-tpsa-example").addEventListener("click", async () => {
+  if (!state.currentVendorId) return;
+  try {
+    const example = await api("/api/example/tpsa-answers");
+    const items = Object.entries(example.responses).map(([question_id, v]) => ({
+      question_id,
+      score: typeof v === "number" ? v : v.score,
+      notes: typeof v === "number" ? null : (v.notes || null),
+    }));
+    await api(`/api/tpsa/vendors/${state.currentVendorId}/responses`, { method: "PUT", body: items });
+    toast(`Loaded ${items.length} example answers`);
+    await loadVendors();
+    await openVendor(state.currentVendorId);
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+// ---------------------------------------------------------------------------
+// AI chat tab
+// ---------------------------------------------------------------------------
+
+$("#chat-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const question = $("#chat-question").value.trim();
+  if (!question) return;
+  const answerBox = $("#chat-answer");
+  answerBox.hidden = false;
+  answerBox.className = "";
+  answerBox.textContent = "Thinking…";
+  $("#chat-ask").disabled = true;
+  try {
+    const result = await api("/api/chat", {
+      method: "POST",
+      body: {
+        question,
+        framework: $("#chat-framework").value || null,
+        use_context: $("#chat-context").checked,
+      },
+    });
+    answerBox.textContent = "";
+    const text = document.createElement("div");
+    text.textContent = result.answer;
+    answerBox.appendChild(text);
+    if (result.sources && result.sources.length) {
+      const sources = document.createElement("div");
+      sources.className = "sources";
+      sources.textContent = `Sources: ${result.sources.map((s) => `${s.framework} ${s.id}`).join(", ")}`;
+      answerBox.appendChild(sources);
+    }
+  } catch (err) {
+    answerBox.className = "error";
+    answerBox.textContent = err.message;
+  } finally {
+    $("#chat-ask").disabled = false;
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------------
+
+boot().catch((err) => toast(`Startup failed: ${err.message}`, "error"));

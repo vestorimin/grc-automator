@@ -98,6 +98,7 @@ def main() -> None:
         "framework": "bnm-rmit",
         "name": "Risk Management in Technology (RMiT)",
         "document_reference": "BNM/RH/PD 028-98",
+        "version": "BNM/RH/PD 028-98",
         "publisher": "Bank Negara Malaysia",
         "source_url": "https://www.bnm.gov.my",
         "issued_date": "2026-09-25",
