@@ -1,0 +1,1 @@
+"""AI integration: local Basalt client and GRC assistant."""

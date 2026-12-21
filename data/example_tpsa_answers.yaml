@@ -1,0 +1,22 @@
+# Example vendor responses for the default TPSA questionnaire.
+# Usage: python -m src.cli tpsa --vendor "Acme Cloud Sdn Bhd" --answers data/example_tpsa_answers.yaml
+responses:
+  T-01: 4
+  T-02: 5
+  T-03: 4
+  T-04: 3
+  T-05:
+    score: 2
+    notes: "Last pen test was 18 months ago; provider committed to annual cadence"
+  T-06: 4
+  O-01: 4
+  O-02: 3
+  O-03: 4
+  O-04:
+    score: 2
+    notes: "Subcontractor flow-down clauses exist but no evidence of periodic review"
+  O-05: 3
+  C-01: 4
+  C-02: 4
+  C-03: 3
+  C-04: 4

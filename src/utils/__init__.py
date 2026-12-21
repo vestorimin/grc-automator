@@ -1,0 +1,1 @@
+"""Shared utilities: configuration, framework loading, text helpers, reporting."""

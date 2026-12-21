@@ -1,0 +1,32 @@
+# GRC Automator Configuration
+
+database:
+  path: data/grc.db
+
+basalt_api:
+  host: 127.0.0.1
+  port: 18081
+  model: qwen4-35b
+  max_tokens: 2048
+  temperature: 0.3
+
+risk_matrix:
+  likelihood_scale: [1, 2, 3, 4, 5]
+  impact_scale: [1, 2, 3, 4, 5]
+  # Risk = Likelihood × Impact
+  thresholds:
+    low: 6        # score <= 6 → Low
+    medium: 12    # score 7-12 → Medium
+    high: 19      # score 13-19 → High
+    critical: 25  # score >= 20 → Critical
+
+tpsa:
+  default_questionnaire: data/default_tpsa_questions.yaml
+  risk_weights:
+    technical: 0.4
+    organizational: 0.3
+    compliance: 0.3
+
+reporting:
+  output_dir: data/reports
+  formats: [markdown, json]

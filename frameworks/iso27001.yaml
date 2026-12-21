@@ -1,0 +1,499 @@
+# =============================================================================
+# ISO/IEC 27001:2022 — Annex A reference control catalog
+# Control IDs and titles are factual identifiers verified against authoritative
+#   sources on 2026-12-21 (93 controls: A.5 x37, A.6 x8, A.7 x14, A.8 x34).
+# ISO/IEC 27001:2022 is copyrighted: NO verbatim standard text is reproduced.
+#   All descriptions are original practitioner-written summaries by this project.
+# The 'category' field (policy/process/technical/physical) is a project
+#   annotation for filtering, not part of the standard.
+# =============================================================================
+framework: iso-27001-2022
+name: ISO/IEC 27001:2022 Annex A Reference Controls
+version: '2022'
+publisher: ISO/IEC
+source_url: https://www.iso.org/standard/27001
+license: proprietary (IDs/titles used as factual identifiers; descriptions are original work)
+verified_date: '2026-12-21'
+themes:
+- id: A.5
+  name: Organizational
+  description: 'Controls governing how information security is directed across the organisation: policy, roles, supplier relationships, incident management and compliance.'
+  control_count: 37
+- id: A.6
+  name: People
+  description: Controls covering the human dimension — screening, terms of employment, awareness, discipline and responsibilities through the employment lifecycle.
+  control_count: 8
+- id: A.7
+  name: Physical
+  description: Controls securing physical locations, entry points, equipment and supporting utilities against unauthorised access, damage and interference.
+  control_count: 14
+- id: A.8
+  name: Technological
+  description: Controls securing technology — endpoints, identity, cryptography, logging, network security and the software development life cycle.
+  control_count: 34
+controls:
+- id: A.5.1
+  title: Policies for information security
+  theme: A.5
+  category: policy
+  description: Define, maintain and review a policy set for information security; approved by management, communicated to personnel and relevant interested parties, and aligned with the ISMS scope.
+- id: A.5.2
+  title: Information security roles and responsibilities
+  theme: A.5
+  category: process
+  description: Determine and document information security roles and responsibilities across the organisation so accountabilities are explicit.
+- id: A.5.3
+  title: Segregation of duties
+  theme: A.5
+  category: process
+  description: Separate conflicting functions and responsibilities so that the opportunity for unauthorised or erroneous acts is reduced.
+- id: A.5.4
+  title: Management responsibilities
+  theme: A.5
+  category: process
+  description: Require management to provide leadership, sponsorship and active support for information security throughout the organisation.
+- id: A.5.5
+  title: Contact with authorities
+  theme: A.5
+  category: process
+  description: Maintain appropriate and timely contact with relevant authorities as required by law, regulation or contract.
+- id: A.5.6
+  title: Contact with special interest groups
+  theme: A.5
+  category: process
+  description: Keep contacts with other specialist security organisations, forums and groups to share threat and best-practice information.
+- id: A.5.7
+  title: Threat intelligence
+  theme: A.5
+  category: process
+  description: Collect and analyse threat intelligence relevant to the organisation and its information security risks.
+- id: A.5.8
+  title: Information security in project management
+  theme: A.5
+  category: process
+  description: Integrate information security into project management so security is considered across every project lifecycle stage.
+- id: A.5.9
+  title: Inventory of information and other associated assets
+  theme: A.5
+  category: process
+  description: Identify and maintain an inventory of information and other associated assets, with owners assigned.
+- id: A.5.10
+  title: Acceptable use of information and other associated assets
+  theme: A.5
+  category: process
+  description: Establish and enforce rules for the acceptable use of information and assets, including handling procedures.
+- id: A.5.11
+  title: Return of assets
+  theme: A.5
+  category: process
+  description: Define and execute a process for personnel and external parties to return organisation assets on termination or role change.
+- id: A.5.12
+  title: Classification of information
+  theme: A.5
+  category: process
+  description: Classify information and associated assets according to security needs, value and legal requirements.
+- id: A.5.13
+  title: Labelling of information
+  theme: A.5
+  category: process
+  description: Label information and associated assets in accordance with the classification scheme and awareness requirements.
+- id: A.5.14
+  title: Information transfer
+  theme: A.5
+  category: process
+  description: Transfer information, assets, IP or software internally, externally and per business partners in a manner that protects it lawfully and compliantly.
+- id: A.5.15
+  title: Access control
+  theme: A.5
+  category: process
+  description: Define and implement physical and logical access control rules based on business and information security requirements.
+- id: A.5.16
+  title: Identity management
+  theme: A.5
+  category: process
+  description: Manage the identity lifecycle — each distinct identity uniquely attributed to a person or system, with attributes maintained.
+- id: A.5.17
+  title: Authentication information
+  theme: A.5
+  category: process
+  description: Allocate and manage authentication information (credentials) to users, issuing and maintaining them securely.
+- id: A.5.18
+  title: Access rights
+  theme: A.5
+  category: process
+  description: Grant, review, modify and remove access rights in line with access control policy, provisioning per role changes.
+- id: A.5.19
+  title: Information security in supplier relationships
+  theme: A.5
+  category: process
+  description: Address information security risks associated with the use of supplier products or services within the ISMS.
+- id: A.5.20
+  title: Addressing information security within supplier agreements
+  theme: A.5
+  category: process
+  description: Establish and document information security requirements and responsibilities in agreements with suppliers who may access organisational information.
+- id: A.5.21
+  title: Managing information security in the ICT supply chain
+  theme: A.5
+  category: process
+  description: Manage information security risks within the ICT supply chain, including how providers manage their own supply chains.
+- id: A.5.22
+  title: Monitoring, review and change management of supplier services
+  theme: A.5
+  category: process
+  description: Regularly review, monitor and independently verify supplier service delivery, and manage changes in supplier practices.
+- id: A.5.23
+  title: Information security for use of cloud services
+  theme: A.5
+  category: process
+  description: Establish processes for acquisition, use, management and exit from cloud services that maintain security requirements, availability and continuity.
+- id: A.5.24
+  title: Information security incident management planning and preparation
+  theme: A.5
+  category: process
+  description: Define incident management processes, roles and communication plans so detection, reporting and escalation are consistent and effective.
+- id: A.5.25
+  title: Assessment and decision on information security events
+  theme: A.5
+  category: process
+  description: Assess information security events and decide on responses, including whether an event should be classified as an incident.
+- id: A.5.26
+  title: Response to information security incidents
+  theme: A.5
+  category: process
+  description: Respond to incidents per documented procedures — contain, analyse and remove causes, learning from each response.
+- id: A.5.27
+  title: Learning from information security incidents
+  theme: A.5
+  category: process
+  description: Draw lessons from incidents and implement improvements to reduce the likelihood or impact of future incidents.
+- id: A.5.28
+  title: Collection of evidence
+  theme: A.5
+  category: process
+  description: Identify, collect, preserve and acquire evidence per procedures and legal requirements so it remains suitable as evidential matter.
+- id: A.5.29
+  title: Information security during disruption
+  theme: A.5
+  category: process
+  description: Address information security within business continuity arrangements so controls are maintained at an appropriate level during disruption.
+- id: A.5.30
+  title: ICT readiness for business continuity
+  theme: A.5
+  category: process
+  description: Determine ICT readiness and implement plans to maintain availability of information processing facilities during severe disruption.
+- id: A.5.31
+  title: Legal, statutory, regulatory and contractual requirements
+  theme: A.5
+  category: process
+  description: Identify, document and maintain legal, statutory, regulatory and contractual requirements relevant to information security, ensuring obligations are met.
+- id: A.5.32
+  title: Intellectual property rights
+  theme: A.5
+  category: process
+  description: Implement procedures to protect intellectual property rights, including properly licensing software where required.
+- id: A.5.33
+  title: Protection of records
+  theme: A.5
+  category: process
+  description: Protect records from loss, destruction, falsification and unauthorised access or release, per retention, disposition and legal requirements.
+- id: A.5.34
+  title: Privacy and protection of PII
+  theme: A.5
+  category: process
+  description: Identify and meet requirements for the protection of personally identifiable information per privacy obligations and mechanisms.
+- id: A.5.35
+  title: Independent review of information security
+  theme: A.5
+  category: process
+  description: Conduct independent reviews of the information security approach and management system at planned intervals or upon significant change.
+- id: A.5.36
+  title: Compliance with policies, rules and standards for information security
+  theme: A.5
+  category: process
+  description: Review implementation and operation of information security so policies, rules and standards are demonstrably followed.
+- id: A.5.37
+  title: Documented operating procedures
+  theme: A.5
+  category: process
+  description: Identify, document and maintain operating procedures for processes and systems needed for information security, supporting consistent operation.
+- id: A.6.1
+  title: Screening
+  theme: A.6
+  category: process
+  description: Perform background verification checks on candidates and personnel with access to processing facilities or sensitive information, proportionate to legal requirements and risk.
+- id: A.6.2
+  title: Terms and conditions of employment
+  theme: A.6
+  category: process
+  description: Employment terms and conditions explicitly state that employees and contractors should fulfil their information security responsibilities.
+- id: A.6.3
+  title: Information security awareness, education and training
+  theme: A.6
+  category: process
+  description: Provide appropriate information security awareness, education and training — including role-specific training — updated at planned intervals.
+- id: A.6.4
+  title: Disciplinary process
+  theme: A.6
+  category: process
+  description: Apply a formal disciplinary process against personnel who have committed an information security breach or acted insecurely.
+- id: A.6.5
+  title: Responsibilities after termination or change of employment
+  theme: A.6
+  category: process
+  description: Define responsibilities and activities that remain appropriate after employment or contract terminates or changes, including access removal.
+- id: A.6.6
+  title: Confidentiality or non-disclosure agreements
+  theme: A.6
+  category: process
+  description: Require contractual agreements reflecting confidentiality and non-disclosure obligations relevant to the role, per legal, regulatory and risk requirements.
+- id: A.6.7
+  title: Remote working
+  theme: A.6
+  category: process
+  description: Support secure remote working with policies, procedures and access standards that protect information accessed off organisation premises.
+- id: A.6.8
+  title: Information security event reporting
+  theme: A.6
+  category: process
+  description: Provide simple, easy-access means for personnel to report observed or suspected information security events through defined channels.
+- id: A.7.1
+  title: Physical security perimeters
+  theme: A.7
+  category: physical
+  description: Define and use secure area perimeters securing automated processing facilities and supporting infrastructure, with appropriate physical barriers.
+- id: A.7.2
+  title: Physical entry
+  theme: A.7
+  category: physical
+  description: Secure entry points to facilities — authorise and control physical access, record entries, and verify visitors before granting entry.
+- id: A.7.3
+  title: Securing offices, rooms and facilities
+  theme: A.7
+  category: physical
+  description: Protect offices, rooms and facilities against unauthorised physical access, damage and interference; design and apply security per area type.
+- id: A.7.4
+  title: Physical security monitoring
+  theme: A.7
+  category: physical
+  description: Monitor premises continuously or through regular checks so unauthorised physical access attempts are detected and recorded.
+- id: A.7.5
+  title: Protecting against physical and environmental threats
+  theme: A.7
+  category: physical
+  description: Protect facilities and equipment against fire, water, earthquakes, explosion, smoke, chemicals and other environmental threats; select suitable prevention, detection and correction measures.
+- id: A.7.6
+  title: Working In secure areas
+  theme: A.7
+  category: physical
+  description: Define secure areas for work and apply additional physical access rules — authorisation, supervision and entry logging — within those areas.
+- id: A.7.7
+  title: Clear desk and clear screen
+  theme: A.7
+  category: physical
+  description: Enforce clear-desk and clear-screen rules so unattended information and equipment are not left unprotected in accessible areas.
+- id: A.7.8
+  title: Equipment siting and protection
+  theme: A.7
+  category: physical
+  description: Site and protect equipment against environmental hazards, unauthorised access and interference; position equipment to reduce risk and enable monitoring.
+- id: A.7.9
+  title: Security of assets off-premises
+  theme: A.7
+  category: physical
+  description: Apply controls to assets off organisation premises (remote work, travel, third-party locations) so information remains protected wherever it is used.
+- id: A.7.10
+  title: Storage media
+  theme: A.7
+  category: physical
+  description: Manage storage media through its lifecycle — classification, authorised use, physical handling, transport and sanitisation before disposal or re-use.
+- id: A.7.11
+  title: Supporting utilities
+  theme: A.7
+  category: physical
+  description: Ensure power and utility services are available and protected (UPS, generators, cabling protection) to sustain information processing availability.
+- id: A.7.12
+  title: Cabling security
+  theme: A.7
+  category: physical
+  description: Protect cables carrying power and data from interception, interference or damage — routed and physically safeguarded appropriately.
+- id: A.7.13
+  title: Equipment maintenance
+  theme: A.7
+  category: physical
+  description: Maintain equipment per manufacturer specifications to prevent failure or misuse; third-party maintenance is authorised, supervised and recorded.
+- id: A.7.14
+  title: Secure disposal or re-use of equipment
+  theme: A.7
+  category: physical
+  description: Verify that data on media is removed so it cannot be recovered before disposal or re-use of equipment, per agreed sanitisation methods.
+- id: A.8.1
+  title: User end point devices
+  theme: A.8
+  category: technical
+  description: Protect user end-point devices (desktops, laptops, mobile, servers) from threats through acceptable use rules, malware protection and access controls.
+- id: A.8.2
+  title: Privileged access rights
+  theme: A.8
+  category: technical
+  description: Restrict and manage privileged access rights — allocate, authorise, record and review special-access entitlements, including emergency access.
+- id: A.8.3
+  title: Information access restriction
+  theme: A.8
+  category: technical
+  description: Restrict access to information and operational systems per the access control policy; enforce least privilege on networks, services and applications.
+- id: A.8.4
+  title: Access to source code
+  theme: A.8
+  category: technical
+  description: Manage access to source code, algorithmic files and development tools — read/write authorisation restricted, changes controlled and logged.
+- id: A.8.5
+  title: Secure authentication
+  theme: A.8
+  category: technical
+  description: Implement secure authentication — verify user, service and device identities with proportionate mechanisms (including multi-factor where risk requires).
+- id: A.8.6
+  title: Capacity management
+  theme: A.8
+  category: technical
+  description: Monitor resource usage and project capacity to meet agreed objectives; plan for predicted failures and load requirements.
+- id: A.8.7
+  title: Protection against malware
+  theme: A.8
+  category: technical
+  description: Protect against malware through user education, scanning, automated protection, patching of vulnerabilities and complementary defences.
+- id: A.8.8
+  title: Management of technical vulnerabilities
+  theme: A.8
+  category: technical
+  description: Obtain information about technical vulnerabilities promptly, assess exposure, prioritise remediation per risk, and apply countermeasures in time.
+- id: A.8.9
+  title: Configuration management
+  theme: A.8
+  category: technical
+  description: Define, document, implement, monitor and review secure configurations (build standards) for hardware, software and services.
+- id: A.8.10
+  title: Information deletion
+  theme: A.8
+  category: technical
+  description: Delete information and data in information systems, media and supporting infrastructure when no longer required, per retention policy.
+- id: A.8.11
+  title: Data masking
+  theme: A.8
+  category: technical
+  description: Apply data-masking techniques to selected data (e.g., pseudonymisation, anonymisation) so sensitive identifiers are not exposed unnecessarily.
+- id: A.8.12
+  title: Data leakage prevention
+  theme: A.8
+  category: technical
+  description: Identify, classify and handle data flows; deploy measures preventing unauthorised exposure or exfiltration of sensitive information.
+- id: A.8.13
+  title: Information backup
+  theme: A.8
+  category: technical
+  description: Create and maintain backups of information at defined frequency, test restoration, store per retention requirements with appropriate protection.
+- id: A.8.14
+  title: Redundancy of information processing facilities
+  theme: A.8
+  category: technical
+  description: Make information processing facilities redundant to meet availability requirements — component resilience, load balancing, failover arrangements.
+- id: A.8.15
+  title: Logging
+  theme: A.8
+  category: technical
+  description: Record events and logs of activities, exceptions, faults and security events; protect logs from tampering and retain per requirements.
+- id: A.8.16
+  title: Monitoring activities
+  theme: A.8
+  category: technical
+  description: Monitor anomalous behaviour and deviations across networks, systems and applications; review monitoring results to detect incidents.
+- id: A.8.17
+  title: Clock synchronization
+  theme: A.8
+  category: technical
+  description: Synchronise all relevant system clocks to a single trusted time source so logs, forensic timelines and controls remain consistent.
+- id: A.8.18
+  title: Use of privileged utility programs
+  theme: A.8
+  category: technical
+  description: Restrict the use and application of privileged utility programs that can override system and application security controls; log their use.
+- id: A.8.19
+  title: Installation of software on operational systems
+  theme: A.8
+  category: technical
+  description: Control software installed on operational systems — only authorised software, verified before installation, changes controlled.
+- id: A.8.20
+  title: Networks security
+  theme: A.8
+  category: technical
+  description: Secure networks and network devices to protect information in transit — segregation, protection gates, wireless safeguards, monitoring.
+- id: A.8.21
+  title: Security of network services
+  theme: A.8
+  category: technical
+  description: Protect network services and supporting infrastructure from threats; identify users, devices and services and restrict access per policy.
+- id: A.8.22
+  title: Segregation of networks
+  theme: A.8
+  category: technical
+  description: Design and implement secure network segregation — group services and systems by security requirements, isolate via trusted boundaries.
+- id: A.8.23
+  title: Web filtering
+  theme: A.8
+  category: technical
+  description: Filter web URLs accessed by users to protect against malicious content and enforce acceptable-use policies for browsing.
+- id: A.8.24
+  title: Use of cryptography
+  theme: A.8
+  category: technical
+  description: Use cryptography to protect the confidentiality, integrity and authenticity of information — key management, algorithms and lifecycle per policy.
+- id: A.8.25
+  title: Secure development life cycle
+  theme: A.8
+  category: technical
+  description: Apply a secure development life cycle with defined security stages, methods and touchpoints across the software development process.
+- id: A.8.26
+  title: Application security requirements
+  theme: A.8
+  category: technical
+  description: Define application security requirements in development projects — identify objectives, embed security requirements and acceptance criteria.
+- id: A.8.27
+  title: Secure system architecture and engineering principles
+  theme: A.8
+  category: technical
+  description: Build secure system architectures using principled engineering — hardened components, least privilege, defence in depth, attack surfaces minimised.
+- id: A.8.28
+  title: Secure coding
+  theme: A.8
+  category: technical
+  description: Apply secure coding principles to software development — safe languages/libraries, peer review, vulnerability checks per standards.
+- id: A.8.29
+  title: Security testing in development and acceptance
+  theme: A.8
+  category: technical
+  description: Perform security testing during development and acceptance — test against requirements, use appropriate techniques, remediate findings.
+- id: A.8.30
+  title: Outsourced development
+  theme: A.8
+  category: technical
+  description: Direct, monitor and review outsourced software development so security requirements, deliverables and supplier performance are controlled.
+- id: A.8.31
+  title: Separation of development, test and production environments
+  theme: A.8
+  category: technical
+  description: Separate development, testing and production environments — restrict access, protect live data used in test, control movement between environments.
+- id: A.8.32
+  title: Change management
+  theme: A.8
+  category: technical
+  description: Manage changes to information processing facilities and assets — record objectives, risks, required tests, approvals, back-out plans and verification.
+- id: A.8.33
+  title: Test information
+  theme: A.8
+  category: technical
+  description: Protect test information — select appropriate data, protect it where production data is used for testing, restrict access accordingly.
+- id: A.8.34
+  title: Protection of information systems during audit testing
+  theme: A.8
+  category: technical
+  description: Protect information systems during audit testing so tests do not compromise live environments, data integrity or availability.

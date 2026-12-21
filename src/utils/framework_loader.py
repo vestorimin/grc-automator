@@ -1,0 +1,144 @@
+"""Load the verified framework YAML catalogs into unified FrameworkCatalog objects.
+
+Each framework file has a different native shape (ISO themes+controls, CSF
+functions/categories/subcategories, RMiT sections+clauses, CIS controls with
+nested safeguards). This module normalises all of them into the same
+Control model so engines never special-case a framework.
+"""
+
+import yaml
+
+from ..models.control import Control, FrameworkCatalog
+from .config import FRAMEWORKS_DIR
+
+# Canonical keys -> file names in frameworks/
+FRAMEWORK_FILES = {
+    "iso27001": "iso27001.yaml",
+    "nist-csf": "nist_csf.yaml",
+    "bnm-rmit": "bnm_rmit.yaml",
+    "cis-controls": "cis_controls.yaml",
+}
+
+# Friendly aliases (matched after lowercasing and stripping non-alphanumerics).
+ALIASES = {
+    "iso27001": {"iso", "iso27001", "27001", "isoiec27001", "iso270012022"},
+    "nist-csf": {"csf", "nistcsf", "nist", "csf2", "csf20", "nistcsf20", "csf2point0"},
+    "bnm-rmit": {"rmit", "bnm", "bnmrmit"},
+    "cis-controls": {"cis", "ciscontrols", "cisv8", "cis8", "ciscontrols8", "cisv81"},
+}
+
+
+def resolve_framework_key(user_input: str) -> str:
+    """Map a user-supplied framework name/alias to a canonical key."""
+    normalized = "".join(ch for ch in user_input.lower() if ch.isalnum())
+    for key, aliases in ALIASES.items():
+        if normalized == key or normalized in aliases:
+            return key
+    raise ValueError(
+        f"Unknown framework '{user_input}'. Available: {', '.join(sorted(FRAMEWORK_FILES))}"
+    )
+
+
+def load_framework(key: str) -> FrameworkCatalog:
+    """Load one framework catalog by canonical key."""
+    if key not in FRAMEWORK_FILES:
+        raise KeyError(f"No framework file registered for key '{key}'")
+    path = FRAMEWORKS_DIR / FRAMEWORK_FILES[key]
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+
+    base = {
+        "framework": key,
+        "name": data["name"],
+        "version": str(data.get("version", "")),
+        "publisher": data.get("publisher", ""),
+        "source_url": data.get("source_url", ""),
+        "license": data.get("license", ""),
+        "verified_date": str(data.get("verified_date", "")),
+    }
+
+    if key == "iso27001":
+        theme_names = {t["id"]: t["name"] for t in data.get("themes", [])}
+        controls = [
+            Control(
+                id=c["id"],
+                framework=key,
+                title=c["title"],
+                statement=c["description"],
+                parent=c.get("theme"),
+                extra={
+                    "category": c.get("category"),
+                    "parent_label": theme_names.get(c.get("theme"), ""),
+                },
+            )
+            for c in data["controls"]
+        ]
+        unit = "control"
+    elif key == "nist-csf":
+        controls = []
+        for func in data["functions"]:
+            for cat in func["categories"]:
+                for sub in cat["subcategories"]:
+                    controls.append(
+                        Control(
+                            id=sub["id"],
+                            framework=key,
+                            title=cat["name"],
+                            statement=sub["outcome"],
+                            parent=cat["id"],
+                            extra={
+                                "function": func["id"],
+                                "function_name": func["name"],
+                                "parent_label": cat["name"],
+                            },
+                        )
+                    )
+        unit = "subcategory"
+    elif key == "bnm-rmit":
+        section_titles = {s["id"]: s["title"] for s in data["sections"]}
+        controls = [
+            Control(
+                id=c["id"],
+                framework=key,
+                title=section_titles.get(c["section"], ""),
+                statement=c["requirement"],
+                parent=str(c["section"]),
+                extra={
+                    "section_title": section_titles.get(c["section"], ""),
+                    "type": c["type"],  # S = mandatory, G = guidance
+                    "parent_label": section_titles.get(c["section"], ""),
+                },
+            )
+            for c in data["clauses"]
+        ]
+        unit = "clause"
+    elif key == "cis-controls":
+        controls = []
+        for ctrl in data["controls"]:
+            for sg in ctrl["safeguards"]:
+                controls.append(
+                    Control(
+                        id=sg["id"],
+                        framework=key,
+                        title=sg["title"],
+                        statement=sg["statement"],
+                        parent=ctrl["id"],
+                        extra={
+                            "implementation_groups": sg.get("implementation_groups"),
+                            "security_functions": sg.get("security_functions"),
+                            "asset_type": sg.get("asset_type"),
+                            "parent_label": ctrl["name"],
+                        },
+                    )
+                )
+        unit = "safeguard"
+    else:  # pragma: no cover — guarded by the key check above
+        raise KeyError(f"No parser for framework '{key}'")
+
+    ids = [c.id for c in controls]
+    assert len(ids) == len(set(ids)), f"duplicate control IDs in {key}"
+    return FrameworkCatalog(**base, unit=unit, controls=controls)
+
+
+def load_all() -> dict[str, FrameworkCatalog]:
+    """Load every registered framework catalog, keyed by canonical key."""
+    return {key: load_framework(key) for key in FRAMEWORK_FILES}

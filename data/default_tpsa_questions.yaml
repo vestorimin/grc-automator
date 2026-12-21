@@ -1,0 +1,76 @@
+# =============================================================================
+# Default Third-Party Security Assessment (TPSA) questionnaire
+# Original questions written for this project; scoring scale 0-5.
+# Classes are weighted per config/settings.yaml (tpsa.risk_weights).
+# =============================================================================
+name: Default TPSA Questionnaire
+version: '1.0'
+
+scale_anchors:
+  0: "No control or practice in place"
+  1: "Ad hoc / informal, dependent on individuals"
+  2: "Documented but inconsistently applied"
+  3: "Implemented and compliant, minor gaps observed"
+  4: "Robust, consistently applied with evidence"
+  5: "Best practice, independently verified"
+
+rating_bands:
+- min: 4.5
+  label: Low risk — approve
+  action: Standard monitoring; re-assess on the regular cycle.
+- min: 3.5
+  label: Medium risk — conditional approval
+  action: Approve with a remediation plan for flagged items; follow up within 90 days.
+- min: 2.5
+  label: High risk — remediation required
+  action: Do not onboard until identified gaps are remediated and re-assessed.
+- min: 0.0
+  label: Critical risk — do not onboard
+  action: Material security deficiencies; consider alternative providers.
+
+questions:
+- id: T-01
+  class: technical
+  text: Does the provider maintain an up-to-date inventory of the systems and data assets used to deliver your service, including cloud resources?
+- id: T-02
+  class: technical
+  text: Is customer data encrypted at rest and in transit using current, industry-accepted algorithms and key management practices?
+- id: T-03
+  class: technical
+  text: Is multi-factor authentication enforced for administrative access to systems that process or store your data?
+- id: T-04
+  class: technical
+  text: Does the provider run a documented vulnerability management programme with defined remediation timelines aligned to severity?
+- id: T-05
+  class: technical
+  text: Are independent penetration tests performed at least annually, with findings shared and remediated?
+- id: T-06
+  class: technical
+  text: Are security events logged, monitored and retained for a period sufficient to support incident investigation?
+- id: O-01
+  class: organizational
+  text: Does the provider have a named senior owner accountable for information security, with a documented governance structure?
+- id: O-02
+  class: organizational
+  text: Do staff receive regular security awareness training appropriate to their roles?
+- id: O-03
+  class: organizational
+  text: Does the provider maintain and test business continuity and disaster recovery plans for the services you consume?
+- id: O-04
+  class: organizational
+  text: Are subcontractors and fourth parties that touch your data subject to equivalent security requirements and oversight?
+- id: O-05
+  class: organizational
+  text: Does the provider hold cyber liability or professional indemnity insurance adequate to the engagement?
+- id: C-01
+  class: compliance
+  text: Does the provider hold current certification or attestation (e.g. ISO/IEC 27001) covering the services you consume?
+- id: C-02
+  class: compliance
+  text: Can the provider demonstrate alignment with applicable regulatory requirements for your sector and jurisdiction?
+- id: C-03
+  class: compliance
+  text: Is data residency and cross-border transfer handled in line with applicable law and your contractual requirements?
+- id: C-04
+  class: compliance
+  text: Does the provider grant audit rights or provide regular independent assurance reports (e.g. SOC 2, ISO 27001 surveillance)?

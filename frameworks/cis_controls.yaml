@@ -1,0 +1,1519 @@
+# =============================================================================
+# CIS Critical Security Controls v8 — control catalog
+# Source: Center for Internet Security, official OSCAL catalog
+#         (CISecurity/CISControls_OSCAL, cis-controls-v8_OSCAL-1.0.xml)
+# License: CC BY-NC-ND 4.0 (non-member CIS products). Safeguard and control
+#          statements reproduced VERBATIM and unmodified, with attribution to
+#          Center for Internet Security. No derivative modifications applied.
+# Structure verified 2026-12-21: 18 controls, 153 safeguards.
+# =============================================================================
+framework: cis-controls-v8
+name: CIS Critical Security Controls
+version: '8'
+publisher: Center for Internet Security (CIS)
+source_url: https://www.cisecurity.org/controls/
+license: CC-BY-NC-ND-4.0
+attribution: Includes CIS Controls content from Center for Internet Security, used under CC BY-NC-ND 4.0 (non-member license). Verbatim statements unmodified.
+verified_date: '2026-12-21'
+controls:
+- id: CIS Control 1
+  name: Inventory and Control of Enterprise Assets
+  statement: "Actively manage (inventory, track, and correct) all enterprise assets (end-user devices,\n    including portable and mobile; network devices; non-computing/Internet of Things (IoT) devices;\n    and servers) connected to the infrastructure, physically, virtually, remotely, and those within\n    cloud environments, to accurately know the totality of assets that need to be monitored and\n    protected within the enterprise. This will also support identifying unauthorized and unmanaged\n    assets to remove or remediate."
+  safeguard_count: 5
+  safeguards:
+  - id: '1.1'
+    title: Establish and Maintain Detailed Enterprise Asset Inventory
+    statement: "Establish and maintain an accurate, detailed, and up-to-date inventory of all enterprise\n     assets with the potential to store or process data, to include: end-user devices (including\n     portable and mobile), network devices, non-computing/IoT devices, and servers. Ensure the\n     inventory records the network address (if static), hardware address, machine name, data asset\n     owner, department for each asset, and whether the asset has been approved to connect to the\n     network. For mobile end-user devices, MDM type tools can support this process, where\n     appropriate. This inventory includes assets connected to the infrastructure physically,\n     virtually, remotely, and those within cloud environments. Additionally, it includes assets that\n     are regularly connected to the enterprise’s network infrastructure, even if they are not under\n     control of the enterprise. Review and update the inventory of all enterprise assets\n     bi-annually, or more frequently."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - identify
+    asset_type: devices
+  - id: '1.2'
+    title: Address Unauthorized Assets
+    statement: "Ensure that a process exists to address unauthorized assets on a weekly basis. The enterprise\n     may choose to remove the asset from the network, deny the asset from connecting remotely to the\n     network, or quarantine the asset."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - respond
+    asset_type: devices
+  - id: '1.3'
+    title: Utilize an Active Discovery Tool
+    statement: "Utilize an active discovery tool to identify assets connected to the enterprise’s network.\n     Configure the active discovery tool to execute daily, or more frequently."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - detect
+    asset_type: devices
+  - id: '1.4'
+    title: "Use Dynamic Host Configuration Protocol (DHCP) Logging to Update Enterprise Asset\n    Inventory"
+    statement: "Use DHCP logging on all DHCP servers or Internet Protocol (IP) address management tools to\n     update the enterprise’s asset inventory. Review and use logs to update the enterprise’s asset\n     inventory weekly, or more frequently."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - identify
+    asset_type: devices
+  - id: '1.5'
+    title: Use a Passive Asset Discovery Tool
+    statement: "Use a passive discovery tool to identify assets connected to the enterprise’s network. Review\n     and use scans to update the enterprise’s asset inventory at least weekly, or more\n     frequently."
+    implementation_groups:
+    - 3
+    security_functions:
+    - detect
+    asset_type: devices
+- id: CIS Control 2
+  name: Inventory and Control of Software Assets
+  statement: "Actively manage (inventory, track, and correct) all software (operating systems and\n    applications) on the network so that only authorized software is installed and can execute, and\n    that unauthorized and unmanaged software is found and prevented from installation or\n    execution."
+  safeguard_count: 7
+  safeguards:
+  - id: '2.1'
+    title: Establish and Maintain a Software Inventory
+    statement: "Establish and maintain a detailed inventory of all licensed software installed on enterprise\n     assets. The software inventory must document the title, publisher, initial install/use date,\n     and business purpose for each entry; where appropriate, include the Uniform Resource Locator\n     (URL), app store(s), version(s), deployment mechanism, and decommission date. Review and update\n     the software inventory bi-annually, or more frequently."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - identify
+    asset_type: applications
+  - id: '2.2'
+    title: Ensure Authorized Software is Currently Supported
+    statement: "Ensure that only currently supported software is designated as authorized in the software\n     inventory for enterprise assets. If software is unsupported yet necessary for the fulfillment\n     of the enterprise’s mission, document an exception detailing mitigating controls and residual\n     risk acceptance. For any unsupported software without an exception documentation, designate as\n     unauthorized. Review the software list to verify software support at least monthly, or more\n     frequently."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - identify
+    asset_type: applications
+  - id: '2.3'
+    title: Address Unauthorized Software
+    statement: "Ensure that unauthorized software is either removed from use on enterprise assets or receives\n     a documented exception. Review monthly, or more frequently."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - respond
+    asset_type: applications
+  - id: '2.4'
+    title: Utilize Automated Software Inventory Tools
+    statement: "Utilize software inventory tools, when possible, throughout the enterprise to automate the\n     discovery and documentation of installed software."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - detect
+    asset_type: applications
+  - id: '2.5'
+    title: Allowlist Authorized Software
+    statement: "Use technical controls, such as application allowlisting, to ensure that only authorized\n     software can execute or be accessed. Reassess bi-annually, or more frequently."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '2.6'
+    title: Allowlist Authorized Libraries
+    statement: "Use technical controls to ensure that only authorized software libraries, such as specific\n     .dll, .ocx, .so, etc. files, are allowed to load into a system process. Block unauthorized\n     libraries from loading into a system process. Reassess bi-annually, or more frequently."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '2.7'
+    title: Allowlist Authorized Scripts
+    statement: "Use technical controls, such as digital signatures and version control, to ensure that only\n     authorized scripts, such as specific .ps1, .py, etc. files, are allowed to execute. Block\n     unauthorized scripts from executing. Reassess bi-annually, or more frequently."
+    implementation_groups:
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+- id: CIS Control 3
+  name: Data Protection
+  statement: "Develop processes and technical controls to identify, classify, securely handle, retain, and\n    dispose of data."
+  safeguard_count: 14
+  safeguards:
+  - id: '3.1'
+    title: Establish and Maintain a Data Management Process
+    statement: "Establish and maintain a data management process. In the process, address data sensitivity,\n     data owner, handling of data, data retention limits, and disposal requirements, based on\n     sensitivity and retention standards for the enterprise. Review and update documentation\n     annually, or when significant enterprise changes occur that could impact this Safeguard."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - identify
+    asset_type: data
+  - id: '3.2'
+    title: Establish and Maintain a Data Inventory
+    statement: "Establish and maintain a data inventory, based on the enterprise’s data management process.\n     Inventory sensitive data, at a minimum. Review and update inventory annually, at a minimum,\n     with a priority on sensitive data."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - identify
+    asset_type: data
+  - id: '3.3'
+    title: Configure Data Access Control Lists
+    statement: "Configure data access control lists based on a user’s need to know. Apply data access control\n     lists, also known as access permissions, to local and remote file systems, databases, and\n     applications."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: data
+  - id: '3.4'
+    title: Enforce Data Retention
+    statement: "Retain data according to the enterprise’s data management process. Data retention must\n     include both minimum and maximum timelines."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: data
+  - id: '3.5'
+    title: Securely Dispose of Data
+    statement: "Securely dispose of data as outlined in the enterprise’s data management process. Ensure the\n     disposal process and method are commensurate with the data sensitivity."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: data
+  - id: '3.6'
+    title: Encrypt Data on End-User Devices
+    statement: "Encrypt data on end-user devices containing sensitive data. Example implementations can\n     include, Windows BitLocker®, Apple FileVault®, Linux® dm-crypt."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: devices
+  - id: '3.7'
+    title: Establish and Maintain a Data Classification Scheme
+    statement: "Establish and maintain an overall data classification scheme for the enterprise. Enterprises\n     may use labels, such as “Sensitive”, “Confidential” and “Public”, and classify their data\n     according to those labels. Review and update the classification scheme annually, or when\n     significant enterprise changes occur that could impact this Safeguard."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - identify
+    asset_type: data
+  - id: '3.8'
+    title: Document Data Flows
+    statement: "Document data flows. Data flow documentation includes service provider data flows and should\n     be based on the enterprise?s data management process. Review and update documentation annually,\n     or when significant enterprise changes occur that could impact this Safeguard."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - identify
+    asset_type: data
+  - id: '3.9'
+    title: Encrypt Data on Removable Media
+    statement: Encrypt data on removable media.
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: data
+  - id: '3.10'
+    title: Encrypt Sensitive Data in Transit
+    statement: "Encrypt sensitive data in transit. Example implementations can include, Transport Layer\n     Security (TLS) and Open Secure Shell (OpenSSH)."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: data
+  - id: '3.11'
+    title: Encrypt Sensitive Data At Rest
+    statement: "Encrypt sensitive data at rest on servers, applications, and databases containing sensitive\n     data. Storage-layer encryption, also known as server-side encryption, meets the minimum\n     requirement of this Safeguard. Additional encryption methods may include application-layer\n     encryption, also known as client-side encryption, where access to the data storage device(s)\n     does not permit access to the plain-text data."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: data
+  - id: '3.12'
+    title: Segment Data Processing and Storage Based on Sensitivity
+    statement: "Segment data processing and storage, based on the sensitivity of the data. Do not process\n     sensitive data on enterprise assets intended for lower sensitivity data."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '3.13'
+    title: Segment Data Processing and Storage Based on Sensitivity
+    statement: "Implement an automated tool, such as a host-based Data Loss Prevention (DLP) tool to identify\n     all sensitive data stored, processed, or transmitted through enterprise assets, including those\n     located onsite or at a remote service provider, and update the enterprise’s sensitive data\n     inventory."
+    implementation_groups:
+    - 3
+    security_functions:
+    - protect
+    asset_type: data
+  - id: '3.14'
+    title: Log Sensitive Data Access
+    statement: Log sensitive data access, including modification and disposal.
+    implementation_groups:
+    - 3
+    security_functions:
+    - detect
+    asset_type: data
+- id: CIS Control 4
+  name: Secure Configuration of Enterprise Assets and Software
+  statement: "Establish and maintain the secure configuration of enterprise assets (end-user devices,\n    including portable and mobile; network devices; non-computing/IoT devices; and servers) and\n    software (operating systems and applications)."
+  safeguard_count: 12
+  safeguards:
+  - id: '4.1'
+    title: Establish and Maintain a Secure Configuration Process
+    statement: "Establish and maintain a secure configuration process for enterprise assets (end-user\n     devices, including portable and mobile, non-computing/IoT devices, and servers) and software\n     (operating systems and applications). Review and update documentation annually, or when\n     significant enterprise changes occur that could impact this Safeguard."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '4.2'
+    title: Establish and Maintain a Secure Configuration Process for Network Infrastructure
+    statement: "Establish and maintain a secure configuration process for network devices. Review and update\n     documentation annually, or when significant enterprise changes occur that could impact this\n     Safeguard."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '4.3'
+    title: Configure Automatic Session Locking on Enterprise Assets
+    statement: "Configure automatic session locking on enterprise assets after a defined period of\n     inactivity. For general purpose operating systems, the period must not exceed 15 minutes. For\n     mobile end-user devices, the period must not exceed 2 minutes."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: users
+  - id: '4.4'
+    title: Implement and Manage a Firewall on Servers
+    statement: "Implement and manage a firewall on servers, where supported. Example implementations include\n     a virtual firewall, operating system firewall, or a third-party firewall agent."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: devices
+  - id: '4.5'
+    title: Implement and Manage a Firewall on End-User Devices
+    statement: "Implement and manage a host-based firewall or port-filtering tool on end-user devices, with a\n     default-deny rule that drops all traffic except those services and ports that are explicitly\n     allowed."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: devices
+  - id: '4.6'
+    title: Securely Manage Enterprise Assets and Software
+    statement: "Securely manage enterprise assets and software. Example implementations include managing\n     configuration through version-controlled-infrastructure-as-code and accessing administrative\n     interfaces over secure network protocols, such as Secure Shell (SSH) and Hypertext Transfer\n     Protocol Secure (HTTPS). Do not use insecure management protocols, such as Telnet (Teletype\n     Network) and HTTP, unless operationally essential."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '4.7'
+    title: Manage Default Accounts on Enterprise Assets and Software
+    statement: "Manage default accounts on enterprise assets and software, such as root, administrator, and\n     other pre-configured vendor accounts. Example implementations can include: disabling default\n     accounts or making them unusable."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - potect
+    asset_type: users
+  - id: '4.8'
+    title: Uninstall or Disable Unnecessary Services on Enterprise Assets and Software
+    statement: "Uninstall or disable unnecessary services on enterprise assets and software, such as an\n     unused file sharing service, web application module, or service function."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: devices
+  - id: '4.9'
+    title: Configure Trusted DNS Servers on Enterprise Assets
+    statement: "Configure trusted DNS servers on enterprise assets. Example implementations include:\n     configuring assets to use enterprise-controlled DNS servers and/or reputable externally\n     accessible DNS servers."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: devices
+  - id: '4.10'
+    title: Enforce Automatic Device Lockout on Portable End-User Devices
+    statement: "Enforce automatic device lockout following a predetermined threshold of local failed\n     authentication attempts on portable end-user devices, where supported. For laptops, do not\n     allow more than 20 failed authentication attempts; for tablets and smartphones, no more than 10\n     failed authentication attempts. Example implementations include Microsoft? InTune Device Lock\n     and Apple? Configuration Profile maxFailedAttempts."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - respond
+    asset_type: devices
+  - id: '4.11'
+    title: Enforce Remote Wipe Capability on Portable End-User Devices
+    statement: "Remotely wipe enterprise data from enterprise-owned portable end-user devices when deemed\n     appropriate such as lost or stolen devices, or when an individual no longer supports the\n     enterprise."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: devices
+  - id: '4.12'
+    title: Separate Enterprise Workspaces on Mobile End-User Devices
+    statement: "Ensure separate enterprise workspaces are used on mobile end-user devices, where supported.\n     Example implementations include using an Apple? Configuration Profile or Android? Work Profile\n     to separate enterprise applications and data from personal applications and data."
+    implementation_groups:
+    - 3
+    security_functions:
+    - protect
+    asset_type: devices
+- id: CIS Control 5
+  name: Account Management
+  statement: "Use processes and tools to assign and manage authorization to credentials for user accounts,\n    including administrator accounts, as well as service accounts, to enterprise assets and\n    software."
+  safeguard_count: 6
+  safeguards:
+  - id: '5.1'
+    title: Establish and Maintain an Inventory of Accounts
+    statement: "Establish and maintain an inventory of all accounts managed in the enterprise. The inventory\n     must include both user and administrator accounts. The inventory, at a minimum, should contain\n     the person’s name, username, start/stop dates, and department. Validate that all active\n     accounts are authorized, on a recurring schedule at a minimum quarterly, or more\n     frequently."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - identify
+    asset_type: users
+  - id: '5.2'
+    title: Use Unique Passwords
+    statement: "Use unique passwords for all enterprise assets. Best practice implementation includes, at a\n     minimum, an 8-character password for accounts using MFA and a 14-character password for\n     accounts not using MFA."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: users
+  - id: '5.3'
+    title: Disable Dormant Accounts
+    statement: "Delete or disable any dormant accounts after a period of 45 days of inactivity, where\n     supported"
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - respond
+    asset_type: users
+  - id: '5.4'
+    title: Restrict Administrator Privileges to Dedicated Administrator Accounts
+    statement: "Restrict administrator privileges to dedicated administrator accounts on enterprise assets.\n     Conduct general computing activities, such as internet browsing, email, and productivity suite\n     use, from the user’s primary, non-privileged account."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: users
+  - id: '5.5'
+    title: Establish and Maintain an Inventory of Service Accounts
+    statement: "Establish and maintain an inventory of service accounts. The inventory, at a minimum, must\n     contain department owner, review date, and purpose. Perform service account reviews to validate\n     that all active accounts are authorized, on a recurring schedule at a minimum quarterly, or\n     more frequently."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - identify
+    asset_type: users
+  - id: '5.6'
+    title: Centralize Account Management
+    statement: Centralize account management through a directory or identity service.
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: users
+- id: CIS Control 6
+  name: Access Control Management
+  statement: "Use processes and tools to create, assign, manage, and revoke access credentials and\n    privileges for user, administrator, and service accounts for enterprise assets and software."
+  safeguard_count: 8
+  safeguards:
+  - id: '6.1'
+    title: Establish an Access Granting Process
+    statement: "Establish and follow a process, preferably automated, for granting access to enterprise\n     assets upon new hire, rights grant, or role change of a user."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: users
+  - id: '6.2'
+    title: Establish an Access Revoking Process
+    statement: "Establish and follow a process, preferably automated, for revoking access to enterprise\n     assets, through disabling accounts immediately upon termination, rights revocation, or role\n     change of a user. Disabling accounts, instead of deleting accounts, may be necessary to\n     preserve audit trails."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: users
+  - id: '6.3'
+    title: Require MFA for Externally-Exposed Applications
+    statement: "Require all externally-exposed enterprise or third-party applications to enforce MFA, where\n     supported. Enforcing MFA through a directory service or SSO provider is a satisfactory\n     implementation of this Safeguard."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: users
+  - id: '6.4'
+    title: Require MFA for Remote Network Access
+    statement: Require MFA for remote network access.
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: users
+  - id: '6.5'
+    title: Require MFA for Administrative Access
+    statement: "Require MFA for all administrative access accounts, where supported, on all enterprise\n     assets, whether managed on-site or through a third-party provider."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: users
+  - id: '6.6'
+    title: Establish and Maintain an Inventory of Authentication and Authorization Systems
+    statement: "Establish and maintain an inventory of the enterprise’s authentication and authorization\n     systems, including those hosted on-site or at a remote service provider. Review and update the\n     inventory, at a minimum, annually, or more frequently."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - identify
+    asset_type: users
+  - id: '6.7'
+    title: Centralize Access Control
+    statement: "Centralize access control for all enterprise assets through a directory service or SSO\n     provider, where supported."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: users
+  - id: '6.8'
+    title: Centralize Access Control
+    statement: "Define and maintain role-based access control, through determining and documenting the access\n     rights necessary for each role within the enterprise to successfully carry out its assigned\n     duties. Perform access control reviews of enterprise assets to validate that all privileges are\n     authorized, on a recurring schedule at a minimum annually, or more frequently."
+    implementation_groups:
+    - 3
+    security_functions:
+    - protect
+    asset_type: data
+- id: CIS Control 7
+  name: Continuous Vulnerability Management
+  statement: "Develop a plan to continuously assess and track vulnerabilities on all enterprise assets\n    within the enterprise’s infrastructure, in order to remediate, and minimize, the window of\n    opportunity for attackers. Monitor public and private industry sources for new threat and\n    vulnerability information."
+  safeguard_count: 7
+  safeguards:
+  - id: '7.1'
+    title: Establish and Maintain a Vulnerability Management Process
+    statement: "Establish and maintain a documented vulnerability management process for enterprise assets.\n     Review and update documentation annually, or when significant enterprise changes occur that\n     could impact this Safeguard."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '7.2'
+    title: Establish and Maintain a Remediation Process
+    statement: "Establish and maintain a risk-based remediation strategy documented in a remediation process,\n     with monthly, or more frequent, reviews."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - respond
+    asset_type: applications
+  - id: '7.3'
+    title: Perform Automated Operating System Patch Management
+    statement: "Perform operating system updates on enterprise assets through automated patch management on a\n     monthly, or more frequent, basis."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '7.4'
+    title: Perform Automated Application Patch Management
+    statement: "Perform application updates on enterprise assets through automated patch management on a\n     monthly, or more frequent, basis."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '7.5'
+    title: Perform Automated Vulnerability Scans of Internal Enterprise Assets
+    statement: "Perform automated vulnerability scans of internal enterprise assets on a quarterly, or more\n     frequent, basis. Conduct both authenticated and unauthenticated scans, using a SCAP-compliant\n     vulnerability scanning tool."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - identify
+    asset_type: applications
+  - id: '7.6'
+    title: Perform Automated Vulnerability Scans of Externally-Exposed Enterprise Assets
+    statement: "Perform automated vulnerability scans of externally-exposed enterprise assets using a\n     SCAP-compliant vulnerability scanning tool. Perform scans on a monthly, or more frequent,\n     basis."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - identify
+    asset_type: applications
+  - id: '7.7'
+    title: Remediate Detected Vulnerabilities
+    statement: "Remediate detected vulnerabilities in software through processes and tooling on a monthly, or\n     more frequent, basis, based on the remediation process."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - respond
+    asset_type: applications
+- id: CIS Control 8
+  name: Audit Log Management
+  statement: "Collect, alert, review, and retain audit logs of events that could help detect, understand, or\n    recover from an attack."
+  safeguard_count: 12
+  safeguards:
+  - id: '8.1'
+    title: Establish and Maintain an Audit Log Management Process
+    statement: "Establish and maintain an audit log management process that defines the enterprise’s logging\n     requirements. At a minimum, address the collection, review, and retention of audit logs for\n     enterprise assets. Review and update documentation annually, or when significant enterprise\n     changes occur that could impact this Safeguard."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '8.2'
+    title: Collect Audit Logs
+    statement: "Collect audit logs. Ensure that logging, per the enterprise’s audit log management process,\n     has been enabled across enterprise assets."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - detect
+    asset_type: network
+  - id: '8.3'
+    title: Ensure Adequate Audit Log Storage
+    statement: "Ensure that logging destinations maintain adequate storage to comply with the enterprise’s\n     audit log management process."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '8.4'
+    title: Standardize Time Synchronization
+    statement: "Standardize time synchronization. Configure at least two synchronized time sources across\n     enterprise assets, where supported."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '8.5'
+    title: Collect Detailed Audit Logs
+    statement: "Configure detailed audit logging for enterprise assets containing sensitive data. Include\n     event source, date, username, timestamp, source addresses, destination addresses, and other\n     useful elements that could assist in a forensic investigation."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - detect
+    asset_type: network
+  - id: '8.6'
+    title: Collect DNS Query Audit Logs
+    statement: Collect DNS query audit logs on enterprise assets, where appropriate and supported.
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - detect
+    asset_type: network
+  - id: '8.7'
+    title: Collect URL Request Audit Logs
+    statement: Collect URL request audit logs on enterprise assets, where appropriate and supported.
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - detect
+    asset_type: network
+  - id: '8.8'
+    title: Collect Command-Line Audit Logs
+    statement: "Collect command-line audit logs. Example implementations include collecting audit logs from\n     PowerShell®, BASH™, and remote administrative terminals."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - detect
+    asset_type: network
+  - id: '8.9'
+    title: Centralize Audit Logs
+    statement: "Centralize, to the extent possible, audit log collection and retention across enterprise\n     assets."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - detect
+    asset_type: network
+  - id: '8.10'
+    title: Retain Audit Logs
+    statement: Retain audit logs across enterprise assets for a minimum of 90 days.
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '8.11'
+    title: Conduct Audit Log Reviews
+    statement: "Conduct reviews of audit logs to detect anomalies or abnormal events that could indicate a\n     potential threat. Conduct reviews on a weekly, or more frequent, basis."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - detect
+    asset_type: network
+  - id: '8.12'
+    title: Collect Service Provider Logs
+    statement: "Collect service provider logs, where supported. Example implementations include collecting\n     authentication and authorization events, data creation and disposal events, and user management\n     events."
+    implementation_groups:
+    - 3
+    security_functions:
+    - detect
+    asset_type: data
+- id: CIS Control 9
+  name: Email and Web Browser Protections
+  statement: "Improve protections and detections of threats from email and web vectors, as these are\n    opportunities for attackers to manipulate human behavior through direct engagement."
+  safeguard_count: 7
+  safeguards:
+  - id: '9.1'
+    title: Ensure Use of Only Fully Supported Browsers and Email Clients
+    statement: "Ensure only fully supported browsers and email clients are allowed to execute in the\n     enterprise, only using the latest version of browsers and email clients provided through the\n     vendor."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '9.2'
+    title: Use DNS Filtering Services
+    statement: "Use DNS filtering services on all enterprise assets to block access to known malicious\n     domains."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '9.3'
+    title: Maintain and Enforce Network-Based URL Filters
+    statement: "Enforce and update network-based URL filters to limit an enterprise asset from connecting to\n     potentially malicious or unapproved websites. Example implementations include category-based\n     filtering, reputation-based filtering, or through the use of block lists. Enforce filters for\n     all enterprise assets."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '9.4'
+    title: Restrict Unnecessary or Unauthorized Browser and Email Client Extensions
+    statement: "Restrict, either through uninstalling or disabling, any unauthorized or unnecessary browser\n     or email client plugins, extensions, and add-on applications."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '9.5'
+    title: Implement DMARC
+    statement: "To lower the chance of spoofed or modified emails from valid domains, implement DMARC policy\n     and verification, starting with implementing the Sender Policy Framework (SPF) and the\n     DomainKeys Identified Mail (DKIM) standards."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '9.6'
+    title: Block Unnecessary File Types
+    statement: Block unnecessary file types attempting to enter the enterprise's email gateway.
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '9.7'
+    title: Deploy and Maintain Email Server Anti-Malware Protections
+    statement: "Deploy and maintain email server anti-malware protections, such as attachment scanning and/or\n     sandboxing."
+    implementation_groups:
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+- id: CIS Control 10
+  name: Malware Defenses
+  statement: "Prevent or control the installation, spread, and execution of malicious applications, code, or\n    scripts on enterprise assets."
+  safeguard_count: 7
+  safeguards:
+  - id: '10.1'
+    title: Deploy and Maintain Anti-Malware Software
+    statement: Deploy and maintain anti-malware software on all enterprise assets.
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: devices
+  - id: '10.2'
+    title: Configure Automatic Anti-Malware Signature Updates
+    statement: Configure automatic updates for anti-malware signature files on all enterprise assets.
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: devices
+  - id: '10.3'
+    title: Disable Autorun and Autoplay for Removable Media
+    statement: Disable autorun and autoplay auto-execute functionality for removable media.
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: devices
+  - id: '10.4'
+    title: Configure Automatic Anti-Malware Scanning of Removable Media
+    statement: Configure anti-malware software to automatically scan removable media.
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - detect
+    asset_type: devices
+  - id: '10.5'
+    title: Enable Anti-Exploitation Features
+    statement: "Enable anti-exploitation features on enterprise assets and software, where possible, such as\n     Microsoft® Data Execution Prevention (DEP), Windows® Defender Exploit Guard (WDEG), or Apple®\n     System Integrity Protection (SIP) and Gatekeeper™."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: devices
+  - id: '10.6'
+    title: Centrally Manage Anti-Malware Software
+    statement: Centrally manage anti-malware software.
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: devices
+  - id: '10.7'
+    title: Use Behavior-Based Anti-Malware Software
+    statement: Use behavior-based anti-malware software.
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - detect
+    asset_type: devices
+- id: CIS Control 11
+  name: Data Recovery
+  statement: "Establish and maintain data recovery practices sufficient to restore in-scope enterprise\n    assets to a pre-incident and trusted state."
+  safeguard_count: 5
+  safeguards:
+  - id: '11.1'
+    title: Establish and Maintain a Data Recovery Process
+    statement: "Establish and maintain a data recovery process. In the process, address the scope of data\n     recovery activities, recovery prioritization, and the security of backup data. Review and\n     update documentation annually, or when significant enterprise changes occur that could impact\n     this Safeguard."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - recovery
+    asset_type: data
+  - id: '11.2'
+    title: Perform Automated Backups
+    statement: "Perform automated backups of in-scope enterprise assets. Run backups weekly, or more\n     frequently, based on the sensitivity of the data."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - recovery
+    asset_type: data
+  - id: '11.3'
+    title: Protect Recovery Data
+    statement: "Protect recovery data with equivalent controls to the original data. Reference encryption or\n     data separation, based on requirements."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: data
+  - id: '11.4'
+    title: Establish and Maintain an Isolated Instance of Recovery Data
+    statement: "Establish and maintain an isolated instance of recovery data. Example implementations\n     include, version controlling backup destinations through offline, cloud, or off-site systems or\n     services."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - recovery
+    asset_type: data
+  - id: '11.5'
+    title: Test Data Recovery
+    statement: "Test backup recovery quarterly, or more frequently, for a sampling of in-scope enterprise\n     assets."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - recover
+    asset_type: data
+- id: CIS Control 12
+  name: Network Infrastructure Management
+  statement: "Establish, implement, and actively manage (track, report, correct) network devices, in order\n    to prevent attackers from exploiting vulnerable network services and access points."
+  safeguard_count: 8
+  safeguards:
+  - id: '12.1'
+    title: Ensure Network Infrastructure is Up-to-Date
+    statement: "Ensure network infrastructure is kept up-to-date. Example implementations include running the\n     latest stable release of software and/or using currently supported network-as-a-service (NaaS)\n     offerings. Review software versions monthly, or more frequently, to verify software\n     support."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '12.2'
+    title: Establish and Maintain a Secure Network Architecture
+    statement: "Establish and maintain a secure network architecture. A secure network architecture must\n     address segmentation, least privilege, and availability, at a minimum."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '12.3'
+    title: Securely Manage Network Infrastructure
+    statement: "Securely manage network infrastructure. Example implementations include\n     version-controlled-infrastructure-as-code, and the use of secure network protocols, such as SSH\n     and HTTPS."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '12.4'
+    title: Establish and Maintain Architecture Diagram(s)
+    statement: "Establish and maintain architecture diagram(s) and/or other network system documentation.\n     Review and update documentation annually, or when significant enterprise changes occur that\n     could impact this Safeguard."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - identify
+    asset_type: network
+  - id: '12.5'
+    title: Centralize Network Authentication, Authorization, and Auditing (AAA)
+    statement: Centralize network AAA
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '12.6'
+    title: Use of Secure Network Management and Communication Protocols
+    statement: "Use secure network management and communication protocols (e.g., 802.1X, Wi-Fi Protected\n     Access 2 (WPA2) Enterprise or greater)."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '12.7'
+    title: "Ensure Remote Devices Utilize a VPN and are Connecting to an Enterprise’s AAA\n    Infrastructure"
+    statement: "Require users to authenticate to enterprise-managed VPN and authentication services prior to\n     accessing enterprise resources on end-user devices."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: devices
+  - id: '12.8'
+    title: Establish and Maintain Dedicated Computing Resources for All Administrative Work
+    statement: "Establish and maintain dedicated computing resources, either physically or logically\n     separated, for all administrative tasks or tasks requiring administrative access. The computing\n     resources should be segmented from the enterprise’s primary network and not be allowed internet\n     access."
+    implementation_groups:
+    - 3
+    security_functions:
+    - protect
+    asset_type: devices
+- id: CIS Control 13
+  name: Network Monitoring and Defense
+  statement: "Operate processes and tooling to establish and maintain comprehensive network monitoring and\n    defense against security threats across the enterprise’s network infrastructure and user\n    base."
+  safeguard_count: 11
+  safeguards:
+  - id: '13.1'
+    title: Centralize Security Event Alerting
+    statement: "Centralize security event alerting across enterprise assets for log correlation and analysis.\n     Best practice implementation requires the use of a SIEM, which includes vendor-defined event\n     correlation alerts. A log analytics platform configured with security-relevant correlation\n     alerts also satisfies this Safeguard."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - detect
+    asset_type: network
+  - id: '13.2'
+    title: Deploy a Host-Based Intrusion Detection Solution
+    statement: "Deploy a host-based intrusion detection solution on enterprise assets, where appropriate\n     and/or supported."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - detect
+    asset_type: devices
+  - id: '13.3'
+    title: Deploy a Network Intrusion Detection Solution
+    statement: "Deploy a network intrusion detection solution on enterprise assets, where appropriate.\n     Example implementations include the use of a Network Intrusion Detection System (NIDS) or\n     equivalent cloud service provider (CSP) service."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - detect
+    asset_type: network
+  - id: '13.4'
+    title: Perform Traffic Filtering Between Network Segments
+    statement: Perform traffic filtering between network segments, where appropriate.
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '13.5'
+    title: Manage Access Control for Remote Assets
+    statement: "Manage access control for assets remotely connecting to enterprise resources. Determine\n     amount of access to enterprise resources based on: up-to-date anti-malware software installed,\n     configuration compliance with the enterprise’s secure configuration process, and ensuring the\n     operating system and applications are up-to-date."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: devices
+  - id: '13.6'
+    title: Collect Network Traffic Flow Logs
+    statement: "Collect network traffic flow logs and/or network traffic to review and alert upon from\n     network devices."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - detect
+    asset_type: network
+  - id: '13.7'
+    title: Deploy a Host-Based Intrusion Prevention Solution
+    statement: "Deploy a host-based intrusion prevention solution on enterprise assets, where appropriate\n     and/or supported. Example implementations include use of an Endpoint Detection and Response\n     (EDR) client or host-based IPS agent."
+    implementation_groups:
+    - 3
+    security_functions:
+    - protect
+    asset_type: devices
+  - id: '13.8'
+    title: Deploy a Network Intrusion Prevention Solutions
+    statement: "Deploy a network intrusion prevention solution, where appropriate. Example implementations\n     include the use of a Network Intrusion Prevention System (NIPS) or equivalent CSP service."
+    implementation_groups:
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '13.9'
+    title: Deploy Port-Level Access Control
+    statement: "Deploy port-level access control. Port-level access control utilizes 802.1x, or similar\n     network access control protocols, such as certificates, and may incorporate user and/or device\n     authentication."
+    implementation_groups:
+    - 3
+    security_functions:
+    - protect
+    asset_type: devices
+  - id: '13.10'
+    title: Perform Application Layer Filtering
+    statement: "Perform application layer filtering. Example implementations include a filtering proxy,\n     application layer firewall, or gateway."
+    implementation_groups:
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '13.11'
+    title: Tune Security Event Alerting Thresholds
+    statement: Tune security event alerting thresholds monthly, or more frequently.
+    implementation_groups:
+    - 3
+    security_functions:
+    - detect
+    asset_type: network
+- id: CIS Control 14
+  name: Security Awareness and Skills Training
+  statement: "Establish and maintain a security awareness program to influence behavior among the workforce\n    to be security conscious and properly skilled to reduce cybersecurity risks to the\n    enterprise."
+  safeguard_count: 9
+  safeguards:
+  - id: '14.1'
+    title: Establish and Maintain a Security Awareness Program
+    statement: "Establish and maintain a security awareness program. The purpose of a security awareness\n     program is to educate the enterprise’s workforce on how to interact with enterprise assets and\n     data in a secure manner. Conduct training at hire and, at a minimum, annually. Review and\n     update content annually, or when significant enterprise changes occur that could impact this\n     Safeguard."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: N/A
+  - id: '14.2'
+    title: Train Workforce Members to Recognize Social Engineering Attacks
+    statement: "Train workforce members to recognize social engineering attacks, such as phishing,\n     pre-texting, and tailgating."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: N/A
+  - id: '14.3'
+    title: Train Workforce Members on Authentication Best Practices
+    statement: "Train workforce members on authentication best practices. Example topics include MFA,\n     password composition, and credential management."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: N/A
+  - id: '14.4'
+    title: Train Workforce on Data Handling Best Practices
+    statement: "Train workforce members on how to identify and properly store, transfer, archive, and destroy\n     sensitive data. This also includes training workforce members on clear screen and desk best\n     practices, such as locking their screen when they step away from their enterprise asset,\n     erasing physical and virtual whiteboards at the end of meetings, and storing data and assets\n     securely."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: N/A
+  - id: '14.5'
+    title: Train Workforce Members on Causes of Unintentional Data Exposure
+    statement: "Train workforce members to be aware of causes for unintentional data exposure. Example topics\n     include mis-delivery of sensitive data, losing a portable end-user device, or publishing data\n     to unintended audiences."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: N/A
+  - id: '14.6'
+    title: Train Workforce Members on Recognizing and Reporting Security Incidents
+    statement: "Train workforce members to be able to recognize a potential incident and be able to report\n     such an incident."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: data
+  - id: '14.7'
+    title: "Train Workforce on How to Identify and Report if Their Enterprise Assets are Missing\n    Security Updates"
+    statement: "Train workforce to understand how to verify and report out-of-date software patches or any\n     failures in automated processes and tools. Part of this training should include notifying IT\n     personnel of any failures in automated processes and tools."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: N/A
+  - id: '14.8'
+    title: "Train Workforce on the Dangers of Connecting to and Transmitting Enterprise Data Over\n    Insecure Networks"
+    statement: "Train workforce members on the dangers of connecting to, and transmitting data over, insecure\n     networks for enterprise activities. If the enterprise has remote workers, training must include\n     guidance to ensure that all users securely configure their home network infrastructure."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: N/A
+  - id: '14.9'
+    title: Conduct Role-Specific Security Awareness and Skills Training
+    statement: "Conduct role-specific security awareness and skills training. Example implementations include\n     secure system administration courses for IT professionals, (OWASP® Top 10 vulnerability\n     awareness and prevention training for web application developers, and advanced social\n     engineering awareness training for high-profile roles."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: N/A
+- id: CIS Control 15
+  name: Service Provider Management
+  statement: "Develop a process to evaluate service providers who hold sensitive data, or are responsible\n    for an enterprise’s critical IT platforms or processes, to ensure these providers are protecting\n    those platforms and data appropriately."
+  safeguard_count: 7
+  safeguards:
+  - id: '15.1'
+    title: Establish and Maintain an Inventory of Service Providers
+    statement: "Establish and maintain an inventory of service providers. The inventory is to list all known\n     service providers, include classification(s), and designate an enterprise contact for each\n     service provider. Review and update the inventory annually, or when significant enterprise\n     changes occur that could impact this Safeguard."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - identify
+    asset_type: N/A
+  - id: '15.2'
+    title: Establish and Maintain a Service Provider Management Policy
+    statement: "Establish and maintain a service provider management policy. Ensure the policy addresses the\n     classification, inventory, assessment, monitoring, and decommissioning of service providers.\n     Review and update the policy annually, or when significant enterprise changes occur that could\n     impact this Safeguard."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - identify
+    asset_type: N/A
+  - id: '15.3'
+    title: Classify Service Providers
+    statement: "Classify service providers. Classification consideration may include one or more\n     characteristics, such as data sensitivity, data volume, availability requirements, applicable\n     regulations, inherent risk, and mitigated risk. Update and review classifications annually, or\n     when significant enterprise changes occur that could impact this Safeguard."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - identify
+    asset_type: N/A
+  - id: '15.4'
+    title: Ensure Service Provider Contracts Include Security Requirements
+    statement: "Ensure service provider contracts include security requirements. Example requirements may\n     include minimum security program requirements, security incident and/or data breach\n     notification and response, data encryption requirements, and data disposal commitments. These\n     security requirements must be consistent with the enterprise’s service provider management\n     policy. Review service provider contracts annually to ensure contracts are not missing security\n     requirements."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: N/A
+  - id: '15.5'
+    title: Assess Service Providers
+    statement: "Assess service providers consistent with the enterprise’s service provider management policy.\n     Assessment scope may vary based on classification(s), and may include review of standardized\n     assessment reports, such as Service Organization Control 2 (SOC 2) and Payment Card Industry\n     (PCI) Attestation of Compliance (AoC), customized questionnaires, or other appropriately\n     rigorous processes. Reassess service providers annually, at a minimum, or with new and renewed\n     contracts."
+    implementation_groups:
+    - 3
+    security_functions:
+    - identify
+    asset_type: N/A
+  - id: '15.6'
+    title: Monitor Service Providers
+    statement: "Monitor service providers consistent with the enterprise’s service provider management\n     policy. Monitoring may include periodic reassessment of service provider compliance, monitoring\n     service provider release notes, and dark web monitoring."
+    implementation_groups:
+    - 3
+    security_functions:
+    - detect
+    asset_type: data
+  - id: '15.7'
+    title: Securely Decommission Service Providers
+    statement: "Securely decommission service providers. Example considerations include user and service\n     account deactivation, termination of data flows, and secure disposal of enterprise data within\n     service provider systems"
+    implementation_groups:
+    - 3
+    security_functions:
+    - protect
+    asset_type: data
+- id: CIS Control 16
+  name: Application Software Security
+  statement: "Manage the security life cycle of in-house developed, hosted, or acquired software to prevent,\n    detect, and remediate security weaknesses before they can impact the enterprise."
+  safeguard_count: 14
+  safeguards:
+  - id: '16.1'
+    title: Establish and Maintain a Secure Application Development Process
+    statement: "Establish and maintain a secure application development process. In the process, address such\n     items as: secure application design standards, secure coding practices, developer training,\n     vulnerability management, security of third-party code, and application security testing\n     procedures. Review and update documentation annually, or when significant enterprise changes\n     occur that could impact this Safeguard."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '16.2'
+    title: Establish and Maintain a Process to Accept and Address Software Vulnerabilities
+    statement: "Establish and maintain a process to accept and address reports of software vulnerabilities,\n     including providing a means for external entities to report. The process is to include such\n     items as: a vulnerability handling policy that identifies reporting process, responsible party\n     for handling vulnerability reports, and a process for intake, assignment, remediation, and\n     remediation testing. As part of the process, use a vulnerability tracking system that includes\n     severity ratings, and metrics for measuring timing for identification, analysis, and\n     remediation of vulnerabilities. Review and update documentation annually, or when significant\n     enterprise changes occur that could impact this Safeguard. Third-party application developers need to consider this an externally-facing policy that\n     helps to set expectations for outside stakeholders."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '16.3'
+    title: Perform Root Cause Analysis on Security Vulnerabilities
+    statement: "Perform root cause analysis on security vulnerabilities. When reviewing vulnerabilities, root\n     cause analysis is the task of evaluating underlying issues that create vulnerabilities in code,\n     and allows development teams to move beyond just fixing individual vulnerabilities as they\n     arise."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '16.4'
+    title: Establish and Manage an Inventory of Third-Party Software Components
+    statement: "Establish and manage an updated inventory of third-party components used in development,\n     often referred to as a “bill of materials,” as well as components slated for future use. This\n     inventory is to include any risks that each third-party component could pose. Evaluate the list\n     at least monthly to identify any changes or updates to these components, and validate that the\n     component is still supported."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '16.5'
+    title: Use Up-to-Date and Trusted Third-Party Software Components
+    statement: "Use up-to-date and trusted third-party software components. When possible, choose established\n     and proven frameworks and libraries that provide adequate security. Acquire these components\n     from trusted sources or evaluate the software for vulnerabilities before use."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '16.6'
+    title: "Establish and Maintain a Severity Rating System and Process for Application\n    Vulnerabilities"
+    statement: "Establish and maintain a severity rating system and process for application vulnerabilities\n     that facilitates prioritizing the order in which discovered vulnerabilities are fixed. This\n     process includes setting a minimum level of security acceptability for releasing code or\n     applications. Severity ratings bring a systematic way of triaging vulnerabilities that improves\n     risk management and helps ensure the most severe bugs are fixed first. Review and update the\n     system and process annually."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '16.7'
+    title: Use Standard Hardening Configuration Templates for Application Infrastructure
+    statement: "Use standard, industry-recommended hardening configuration templates for application\n     infrastructure components. This includes underlying servers, databases, and web servers, and\n     applies to cloud containers, Platform as a Service (PaaS) components, and SaaS components. Do\n     not allow in-house developed software to weaken configuration hardening."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '16.8'
+    title: Separate Production and Non-Production Systems
+    statement: Maintain separate environments for production and non-production systems.
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '16.9'
+    title: Train Developers in Application Security Concepts and Secure Coding
+    statement: "Ensure that all software development personnel receive training in writing secure code for\n     their specific development environment and responsibilities. Training can include general\n     security principles and application security standard practices. Conduct training at least\n     annually and design in a way to promote security within the development team, and build a\n     culture of security among the developers."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '16.10'
+    title: Apply Secure Design Principles in Application Architectures
+    statement: "Apply secure design principles in application architectures. Secure design principles include\n     the concept of least privilege and enforcing mediation to validate every operation that the\n     user makes, promoting the concept of “never trust user input.” Examples include ensuring that\n     explicit error checking is performed and documented for all input, including for size, data\n     type, and acceptable ranges or formats. Secure design also means minimizing the application\n     infrastructure attack surface, such as turning off unprotected ports and services, removing\n     unnecessary programs and files, and renaming or removing default accounts."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '16.11'
+    title: Leverage Vetted Modules or Services for Application Security Components
+    statement: "Leverage vetted modules or services for application security components, such as identity\n     management, encryption, and auditing and logging. Using platform features in critical security\n     functions will reduce developers’ workload and minimize the likelihood of design or\n     implementation errors. Modern operating systems provide effective mechanisms for\n     identification, authentication, and authorization and make those mechanisms available to\n     applications. Use only standardized, currently accepted, and extensively reviewed encryption\n     algorithms. Operating systems also provide mechanisms to create and maintain secure audit\n     logs."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '16.12'
+    title: Implement Code-Level Security Checks
+    statement: "Apply static and dynamic analysis tools within the application life cycle to verify that\n     secure coding practices are being followed."
+    implementation_groups:
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '16.13'
+    title: Conduct Application Penetration Testing
+    statement: "Conduct application penetration testing. For critical applications, authenticated penetration\n     testing is better suited to finding business logic vulnerabilities than code scanning and\n     automated security testing. Penetration testing relies on the skill of the tester to manually\n     manipulate an application as an authenticated and unauthenticated user."
+    implementation_groups:
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+  - id: '16.14'
+    title: Conduct Threat Modeling
+    statement: "Conduct threat modeling. Threat modeling is the process of identifying and addressing\n     application security design flaws within a design, before code is created. It is conducted\n     through specially trained individuals who evaluate the application design and gauge security\n     risks for each entry point and access level. The goal is to map out the application,\n     architecture, and infrastructure in a structured way to understand its weaknesses."
+    implementation_groups:
+    - 3
+    security_functions:
+    - protect
+    asset_type: applications
+- id: CIS Control 17
+  name: Incident Response Management
+  statement: "Establish a program to develop and maintain an incident response capability (e.g., policies,\n    plans, procedures, defined roles, training, and communications) to prepare, detect, and quickly\n    respond to an attack."
+  safeguard_count: 9
+  safeguards:
+  - id: '17.1'
+    title: Designate Personnel to Manage Incident Handling
+    statement: "Designate one key person, and at least one backup, who will manage the enterprise’s incident\n     handling process. Management personnel are responsible for the coordination and documentation\n     of incident response and recovery efforts and can consist of employees internal to the\n     enterprise, third-party vendors, or a hybrid approach. If using a third-party vendor, designate\n     at least one person internal to the enterprise to oversee any third-party work. Review\n     annually, or when significant enterprise changes occur that could impact this Safeguard."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - respond
+    asset_type: N/A
+  - id: '17.2'
+    title: Establish and Maintain Contact Information for Reporting Security Incidents
+    statement: "Establish and maintain contact information for parties that need to be informed of security\n     incidents. Contacts may include internal staff, third-party vendors, law enforcement, cyber\n     insurance providers, relevant government agencies, Information Sharing and Analysis Center\n     (ISAC) partners, or other stakeholders. Verify contacts annually to ensure that information is\n     up-to-date."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - respond
+    asset_type: N/A
+  - id: '17.3'
+    title: Establish and Maintain an Enterprise Process for Reporting Incidents
+    statement: "Establish and maintain an enterprise process for the workforce to report security incidents.\n     The process includes reporting timeframe, personnel to report to, mechanism for reporting, and\n     the minimum information to be reported. Ensure the process is publicly available to all of the\n     workforce. Review annually, or when significant enterprise changes occur that could impact this\n     Safeguard."
+    implementation_groups:
+    - 1
+    - 2
+    - 3
+    security_functions:
+    - respond
+    asset_type: N/A
+  - id: '17.4'
+    title: Establish and Maintain an Incident Response Process
+    statement: "Establish and maintain an incident response process that addresses roles and\n     responsibilities, compliance requirements, and a communication plan. Review annually, or when\n     significant enterprise changes occur that could impact this Safeguard."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - respond
+    asset_type: N/A
+  - id: '17.5'
+    title: Assign Key Roles and Responsibilities
+    statement: "Assign key roles and responsibilities for incident response, including staff from legal, IT,\n     information security, facilities, public relations, human resources, incident responders, and\n     analysts, as applicable. Review annually, or when significant enterprise changes occur that\n     could impact this Safeguard."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - respond
+    asset_type: N/A
+  - id: '17.6'
+    title: Define Mechanisms for Communicating During Incident Response
+    statement: "Determine which primary and secondary mechanisms will be used to communicate and report\n     during a security incident. Mechanisms can include phone calls, emails, or letters. Keep in\n     mind that certain mechanisms, such as emails, can be affected during a security incident.\n     Review annually, or when significant enterprise changes occur that could impact this\n     Safeguard."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - respond
+    asset_type: N/A
+  - id: '17.7'
+    title: Conduct Routine Incident Response Exercises
+    statement: "Plan and conduct routine incident response exercises and scenarios for key personnel involved\n     in the incident response process to prepare for responding to real-world incidents. Exercises\n     need to test communication channels, decision making, and workflows. Conduct testing on an\n     annual basis, at a minimum."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - recover
+    asset_type: N/A
+  - id: '17.8'
+    title: Conduct Post-Incident Reviews
+    statement: "Conduct post-incident reviews. Post-incident reviews help prevent incident recurrence through\n     identifying lessons learned and follow-up action."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - recover
+    asset_type: N/A
+  - id: '17.9'
+    title: Establish and Maintain Security Incident Thresholds
+    statement: "Establish and maintain security incident thresholds, including, at a minimum, differentiating\n     between an incident and an event. Examples can include: abnormal activity, security\n     vulnerability, security weakness, data breach, privacy incident, etc. Review annually, or when\n     significant enterprise changes occur that could impact this Safeguard."
+    implementation_groups:
+    - 3
+    security_functions:
+    - N/A
+    asset_type: N/A
+- id: CIS Control 18
+  name: Penetration Testing
+  statement: "Test the effectiveness and resiliency of enterprise assets through identifying and exploiting\n    weaknesses in controls (people, processes, and technology), and simulating the objectives and\n    actions of an attacker."
+  safeguard_count: 5
+  safeguards:
+  - id: '18.1'
+    title: Establish and Maintain a Penetration Testing Program
+    statement: "Establish and maintain a penetration testing program appropriate to the size, complexity, and\n     maturity of the enterprise. Penetration testing program characteristics include scope, such as\n     network, web application, Application Programming Interface (API), hosted services, and\n     physical premise controls; frequency; limitations, such as acceptable hours, and excluded\n     attack types; point of contact information; remediation, such as how findings will be routed\n     internally; and retrospective requirements."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - identify
+    asset_type: N/A
+  - id: '18.2'
+    title: Perform Periodic External Penetration Tests
+    statement: "Perform periodic external penetration tests based on program requirements, no less than\n     annually. External penetration testing must include enterprise and environmental reconnaissance\n     to detect exploitable information. Penetration testing requires specialized skills and\n     experience and must be conducted through a qualified party. The testing may be clear box or\n     opaque box."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - identify
+    asset_type: network
+  - id: '18.3'
+    title: Remediate Penetration Test Findings
+    statement: "Remediate penetration test findings based on the enterprise’s policy for remediation scope\n     and prioritization."
+    implementation_groups:
+    - 2
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '18.4'
+    title: Validate Security Measures
+    statement: "Validate security measures after each penetration test. If deemed necessary, modify rulesets\n     and capabilities to detect the techniques used during testing."
+    implementation_groups:
+    - 3
+    security_functions:
+    - protect
+    asset_type: network
+  - id: '18.5'
+    title: Perform Periodic Internal Penetration Tests
+    statement: "Perform periodic internal penetration tests based on program requirements, no less than\n     annually. The testing may be clear box or opaque box."
+    implementation_groups:
+    - 3
+    security_functions:
+    - identify
+    asset_type: N/A

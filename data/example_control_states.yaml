@@ -1,0 +1,17 @@
+# Example declared control states for gap analysis.
+# Demonstrates every accepted status value and the optional evidence field.
+# Usage: python -m src.cli gap-analysis --framework iso27001 --input data/example_control_states.yaml
+controls:
+  A.5.1: implemented
+  A.5.2: implemented
+  A.5.9:
+    status: partial
+    evidence: "Information asset inventory exists but has not been reviewed in over a year"
+  A.5.15:
+    status: partial
+    evidence: "Access control policy approved; enforcement incomplete for admin accounts"
+  A.5.24: planned
+  A.6.5:
+    status: not_implemented
+    evidence: "Offboarding checklist does not cover revocation of logical access"
+  A.5.30: not_applicable

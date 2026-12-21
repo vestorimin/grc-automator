@@ -1,0 +1,14 @@
+# Core
+pyyaml>=6.0
+rich>=13.0          # Terminal formatting/tables
+click>=8.0          # CLI framework
+
+# Data
+sqlalchemy>=2.0     # ORM for SQLite persistence
+pydantic>=2.0       # Data validation
+
+# AI integration
+openai>=1.0         # OpenAI-compatible client (works with Basalt)
+
+# Tests
+pytest>=8.0
