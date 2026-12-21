@@ -107,8 +107,16 @@ $("#tabs").addEventListener("click", (event) => {
   activateTab(btn.dataset.tab);
 });
 
-// Deep links: opening /#risk lands directly on that tab.
-if (location.hash.length > 1) activateTab(location.hash.slice(1));
+// Deep links: opening /#risk lands directly on that tab; /#assessment/3 opens
+// that assessment's detail view once boot has loaded the data.
+let pendingAssessmentId = null;
+const hashTarget = location.hash.slice(1);
+if (hashTarget.startsWith("assessment/")) {
+  const id = Number(hashTarget.slice("assessment/".length));
+  if (Number.isInteger(id) && id > 0) pendingAssessmentId = id;
+} else if (hashTarget.length > 1) {
+  activateTab(hashTarget);
+}
 
 // ---------------------------------------------------------------------------
 // Health / boot
@@ -137,6 +145,14 @@ async function boot() {
   refreshDashboard();
   // Populate the remaining data-driven tabs so they are ready on first visit.
   await Promise.all([loadRisks(), loadVendors()]);
+
+  // Handle /#assessment/<id> deep links now that assessments are loaded.
+  if (pendingAssessmentId !== null) {
+    const id = pendingAssessmentId;
+    pendingAssessmentId = null;
+    activateTab("assessments");
+    openAssessment(id);
+  }
 }
 
 async function loadFrameworks() {
