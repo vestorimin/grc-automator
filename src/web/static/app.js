@@ -747,6 +747,12 @@ $("#btn-delete-assessment").addEventListener("click", async () => {
 // Frameworks tab
 // ---------------------------------------------------------------------------
 
+// Simple English pluralisation for unit nouns (subcategory -> subcategories).
+function pluralize(word) {
+  if (/[^aeiou]y$/.test(word)) return word.slice(0, -1) + "ies";
+  return word + "s";
+}
+
 function renderFrameworkCards() {
   const grid = $("#framework-cards");
   grid.innerHTML = "";
@@ -760,7 +766,7 @@ function renderFrameworkCards() {
       <p class="meta fw-license"></p>
       <p class="meta fw-verified"></p>`;
     $("h3", card).textContent = fw.name;
-    $(".fw-version", card).textContent = `${fw.control_count} ${fw.unit}s · v${fw.version}`;
+    $(".fw-version", card).textContent = `${fw.control_count} ${pluralize(fw.unit)} · v${fw.version}`;
     $(".fw-publisher", card).textContent = fw.publisher;
     $(".fw-license", card).textContent = `License: ${fw.license}`;
     $(".fw-verified", card).textContent = `Verified: ${fw.verified_date}`;
