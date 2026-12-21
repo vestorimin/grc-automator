@@ -27,9 +27,10 @@ from sqlalchemy.orm import sessionmaker
 from .. import __version__
 from ..ai.client import BasaltClient
 from ..ai.grc_assistant import GrcAssistant
+from ..ai.summary_writer import write_executive_summary
 from ..engines import gap_analyzer, mapper
 from ..engines import maturity as maturity_engine
-from ..engines import risk_scorer, tpsa as tpsa_engine
+from ..engines import risk_scorer, summary_report, tpsa as tpsa_engine
 from ..models.db import (
     Assessment,
     ControlState,
@@ -484,6 +485,71 @@ def gap_report_markdown(assessment_id: int) -> Response:
     return _markdown_response(
         gap_analyzer.render_markdown(report), f"gap_{_slug(assessment.framework)}_{_slug(assessment.name)}.md"
     )
+
+
+@app.get("/api/assessments/{assessment_id}/summary.md")
+def summary_markdown(assessment_id: int) -> Response:
+    """Deterministic summary report as a Markdown download."""
+    _ensure_initialized()
+    with _session() as session:
+        assessment = _assessment_or_404(session, assessment_id)
+        catalog = _state["catalogs"][assessment.framework]
+        states = _states_dict(session, assessment.id)
+        gap = gap_analyzer.analyze(catalog, states)
+        maturity = maturity_engine.overall_maturity(catalog, states)
+    markdown = summary_report.render_summary_markdown(
+        assessment.name, catalog.name, gap, maturity
+    )
+    return _markdown_response(
+        markdown, f"summary_{_slug(assessment.framework)}_{_slug(assessment.name)}.md"
+    )
+
+
+@app.post("/api/assessments/{assessment_id}/summary")
+def generate_summary(assessment_id: int) -> dict:
+    """One-click compliance summary.
+
+    Always returns the deterministic report (coverage, priority gaps, focus
+    areas). When Basalt is reachable an AI-written executive narrative is
+    prepended; its control-ID citations are verified against the catalog.
+    A model failure degrades to the deterministic report, never a 500.
+    """
+    _ensure_initialized()
+    with _session() as session:
+        assessment = _assessment_or_404(session, assessment_id)
+        catalog = _state["catalogs"][assessment.framework]
+        states = _states_dict(session, assessment.id)
+
+    gap = gap_analyzer.analyze(catalog, states)
+    maturity = maturity_engine.overall_maturity(catalog, states)
+
+    narrative = None
+    cited_ids: list[str] = []
+    ai_note = "Executive narrative unavailable (local AI model offline)."
+    cfg = load_settings()["basalt_api"]
+    host, port = str(cfg["host"]), int(cfg["port"])
+    if _basalt_reachable(host, port):
+        try:
+            result = write_executive_summary(
+                BasaltClient.from_settings(), catalog, assessment.name, gap, maturity
+            )
+            narrative = result["narrative"]
+            cited_ids = result["cited_ids"]
+            ai_note = None
+        except Exception as exc:  # model error must not break the report
+            ai_note = f"Executive narrative unavailable ({exc.__class__.__name__})."
+
+    markdown = summary_report.render_summary_markdown(
+        assessment.name, catalog.name, gap, maturity, narrative=narrative, ai_note=ai_note
+    )
+    return {
+        "assessment_id": assessment_id,
+        "framework": assessment.framework,
+        "ai_generated": narrative is not None,
+        "cited_ids": cited_ids,
+        "markdown": markdown,
+        "download_url": f"/api/assessments/{assessment_id}/summary.md",
+    }
 
 
 @app.get("/api/assessments/{assessment_id}/maturity")

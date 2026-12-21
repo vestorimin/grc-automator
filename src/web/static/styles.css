@@ -288,6 +288,24 @@ label.checkbox { color: var(--muted); font-size: 12.5px; display: flex; gap: 6px
 
 .spinner { color: var(--muted); }
 
+/* ---------- summary report ---------- */
+
+.summary-md {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  white-space: pre-wrap;
+}
+#summary-result .sources { margin-top: 8px; color: var(--muted); font-size: 12px; }
+.summary-error {
+  background: var(--panel-2);
+  border: 1px solid rgba(229, 72, 77, 0.5);
+  border-radius: var(--radius);
+  padding: 14px;
+  color: #f3b1b3;
+}
+
 /* ---------- toast ---------- */
 
 #toast {

@@ -42,13 +42,18 @@ _ID_MENTION_BOOST = 100
 _FRAMEWORK_MENTION_BOOST = 8
 
 
-def _id_mentioned(control: Control, question: str) -> bool:
-    """True when the question explicitly names this control's ID (e.g. 'A.5.15').
+def mentions_control_id(control_id: str, text: str) -> bool:
+    """True when *text* explicitly names this control ID (e.g. 'A.5.15').
 
     Word/dot boundaries prevent 'A.5.1' from matching inside 'A.5.15'.
+    Shared by retrieval (question mentions) and summary grounding (citations).
     """
-    pattern = rf"(?<![\w.]){re.escape(control.id.lower())}(?![\w.])"
-    return re.search(pattern, question.lower()) is not None
+    pattern = rf"(?<![\w.]){re.escape(control_id.lower())}(?![\w.])"
+    return re.search(pattern, text.lower()) is not None
+
+
+def _id_mentioned(control: Control, question: str) -> bool:
+    return mentions_control_id(control.id, question)
 
 
 def retrieve_context(

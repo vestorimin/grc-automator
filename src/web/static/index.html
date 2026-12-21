@@ -123,11 +123,23 @@
           <h2 id="detail-title"></h2>
           <div class="btn-row">
             <button id="btn-load-example" class="btn">Load example states</button>
+            <button id="btn-summary" class="btn primary">Generate summary</button>
             <a id="btn-gap-report" class="btn" download>Download gap report</a>
             <button id="btn-delete-assessment" class="btn danger">Delete</button>
           </div>
         </div>
         <div class="kpi-row small" id="detail-kpis"></div>
+
+        <div id="summary-result" hidden>
+          <div class="panel-head">
+            <h3>Compliance summary</h3>
+            <div class="btn-row">
+              <span id="summary-badge" class="badge"></span>
+              <a id="summary-download" class="btn small" download>Download .md</a>
+            </div>
+          </div>
+          <div id="summary-content"></div>
+        </div>
 
         <h3>Declared control states</h3>
         <table class="table" id="state-table">

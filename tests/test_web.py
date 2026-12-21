@@ -198,6 +198,43 @@ def test_maturity_reports(api):
     assert "iso27001" in unified["frameworks"]
 
 
+def test_summary_endpoint(api):
+    assessment = _create_assessment(api, "Summary check")
+    aid = assessment["id"]
+    example = api.get("/api/example/states").json()["states"]
+    api.put(
+        f"/api/assessments/{aid}/states",
+        json=[{"control_id": c, "status": v["status"], "evidence": v.get("evidence")}
+              for c, v in example.items()],
+    )
+
+    # Basalt is forced offline by the module fixture: deterministic report only.
+    result = api.post(f"/api/assessments/{aid}/summary")
+    assert result.status_code == 200
+    body = result.json()
+    assert body["ai_generated"] is False
+    assert body["cited_ids"] == []
+    assert body["framework"] == "iso27001"
+    assert body["download_url"] == f"/api/assessments/{aid}/summary.md"
+
+    md = body["markdown"]
+    assert "Compliance Summary" in md
+    gap = api.get(f"/api/assessments/{aid}/gap").json()
+    assert f"{gap['summary']['coverage_pct']}%" in md  # engine numbers, not model text
+    assert "A.6.5" in md  # priority gaps cite real control IDs
+    assert "Recommended focus areas" in md
+
+    download = api.get(f"/api/assessments/{aid}/summary.md")
+    assert download.status_code == 200
+    assert download.headers["content-type"].startswith("text/markdown")
+    assert "Compliance Summary" in download.text
+
+
+def test_summary_unknown_assessment(api):
+    assert api.post("/api/assessments/999999/summary").status_code == 404
+    assert api.get("/api/assessments/999999/summary.md").status_code == 404
+
+
 # ---------------------------------------------------------------------------
 # Risk register
 # ---------------------------------------------------------------------------

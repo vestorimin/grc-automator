@@ -540,6 +540,7 @@ async function openAssessment(id) {
 
 async function renderAssessmentDetail(assessment) {
   $("#assessment-detail").hidden = false;
+  $("#summary-result").hidden = true;
   $("#detail-title").textContent = `${assessment.name} — ${assessment.framework_name}`;
   $("#btn-gap-report").href = `/api/assessments/${assessment.id}/gap/report.md`;
   $("#btn-load-example").style.display = assessment.framework === "iso27001" ? "" : "none";
@@ -1262,6 +1263,52 @@ $("#btn-load-tpsa-example").addEventListener("click", async () => {
     await openVendor(state.currentVendorId);
   } catch (err) {
     toast(err.message, "error");
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Compliance summary (assessment detail)
+// ---------------------------------------------------------------------------
+
+$("#btn-summary").addEventListener("click", async () => {
+  const id = state.currentAssessmentId;
+  if (!id) return;
+  const btn = $("#btn-summary");
+  const box = $("#summary-result");
+  const content = $("#summary-content");
+  btn.disabled = true;
+  box.hidden = false;
+  const badge = $("#summary-badge");
+  badge.textContent = "Working…";
+  badge.className = "badge";
+  content.className = "";
+  content.textContent = "Composing report from assessment data…";
+  try {
+    const result = await api(`/api/assessments/${id}/summary`, { method: "POST" });
+    if (result.ai_generated) {
+      badge.textContent = "AI narrative + engine data";
+      badge.className = "badge implemented";
+    } else {
+      badge.textContent = "Deterministic report (AI offline)";
+      badge.className = "badge not_applicable";
+    }
+    $("#summary-download").href = result.download_url;
+    content.textContent = "";
+    const md = document.createElement("div");
+    md.className = "summary-md";
+    md.textContent = result.markdown;
+    content.appendChild(md);
+    if (result.cited_ids && result.cited_ids.length) {
+      const cited = document.createElement("div");
+      cited.className = "sources";
+      cited.textContent = `Verified control citations: ${result.cited_ids.join(", ")}`;
+      content.appendChild(cited);
+    }
+  } catch (err) {
+    content.className = "summary-error";
+    content.textContent = err.message;
+  } finally {
+    btn.disabled = false;
   }
 });
 
