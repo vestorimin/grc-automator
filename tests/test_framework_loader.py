@@ -9,6 +9,9 @@ EXPECTED_COUNTS = {
     "nist-csf": 106,
     "bnm-rmit": 121,
     "cis-controls": 153,
+    "nist-ai-rmf": 72,
+    "iso42001": 68,
+    "genai-profile": 212,
 }
 
 
@@ -17,6 +20,13 @@ def test_resolve_aliases():
     assert resolve_framework_key("csf2.0") == "nist-csf"
     assert resolve_framework_key("RMiT") == "bnm-rmit"
     assert resolve_framework_key("CIS v8") == "cis-controls"
+    assert resolve_framework_key("NIST AI RMF") == "nist-ai-rmf"
+    assert resolve_framework_key("AI RMF 1.0") == "nist-ai-rmf"
+    assert resolve_framework_key("RMF") == "nist-ai-rmf"
+    assert resolve_framework_key("ISO/IEC 42001") == "iso42001"
+    assert resolve_framework_key("42001") == "iso42001"
+    assert resolve_framework_key("GenAI Profile") == "genai-profile"
+    assert resolve_framework_key("NIST Generative AI Profile") == "genai-profile"
 
 
 def test_unknown_framework_raises():
@@ -48,3 +58,35 @@ def test_cis_safeguards_carry_metadata():
     cis = load_framework("cis-controls")
     for control in cis.controls:
         assert control.extra.get("implementation_groups"), control.id
+
+
+def test_rmf_subcategories_grouped_by_function():
+    rmf = load_framework("nist-ai-rmf")
+    labels = {c.extra["parent_label"] for c in rmf.controls}
+    assert labels == {"GOVERN", "MAP", "MEASURE", "MANAGE"}
+    # Parent stays at category level (e.g. GV-1, no dots) even though browsing
+    # groups by function; the subcategory id itself carries one dot (GV-1.1).
+    for control in rmf.controls:
+        assert control.parent.count(".") == 0, control.id
+        assert control.id.count(".") == 1, control.id
+
+
+def test_genai_actions_carry_risks_and_actor_tasks():
+    genai = load_framework("genai-profile")
+    for control in genai.controls:
+        assert control.extra.get("risks"), control.id
+        assert control.extra.get("actor_tasks"), control.id
+        # Parent is the RMF subcategory the action belongs to (e.g. GV-1.1).
+        assert control.parent.count(".") == 1, control.id
+
+
+def test_iso42001_merges_leaf_clauses_and_annex_a():
+    iso = load_framework("iso42001")
+    clause_ids = [c.id for c in iso.controls if not c.id.startswith("A.")]
+    annex_ids = [c.id for c in iso.controls if c.id.startswith("A.")]
+    assert len(clause_ids) == 30
+    assert len(annex_ids) == 38
+    # Every unit is grouped: clauses by top-level clause title, Annex A controls
+    # by objective-group title (A.6 subgroups carry their own titles).
+    for control in iso.controls:
+        assert control.extra.get("parent_label"), control.id

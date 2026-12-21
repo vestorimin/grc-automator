@@ -14,8 +14,14 @@ from fastapi.testclient import TestClient
 
 from src.web.app import app
 
-EXPECTED_FRAMEWORKS = {"iso27001", "nist-csf", "cis-controls", "bnm-rmit"}
-EXPECTED_COUNTS = {"iso27001": 93, "nist-csf": 106, "cis-controls": 153, "bnm-rmit": 121}
+EXPECTED_FRAMEWORKS = {
+    "iso27001", "nist-csf", "cis-controls", "bnm-rmit",
+    "nist-ai-rmf", "iso42001", "genai-profile",
+}
+EXPECTED_COUNTS = {
+    "iso27001": 93, "nist-csf": 106, "cis-controls": 153, "bnm-rmit": 121,
+    "nist-ai-rmf": 72, "iso42001": 68, "genai-profile": 212,
+}
 
 _ENV_KEYS = ("GRC_DB_PATH", "GRC_BASALT_HOST", "GRC_BASALT_PORT")
 

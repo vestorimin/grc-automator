@@ -8,7 +8,10 @@ from src.cli import cli
 def test_list_frameworks():
     result = CliRunner().invoke(cli, ["list-frameworks"])
     assert result.exit_code == 0, result.output
-    for key in ("iso27001", "nist-csf", "bnm-rmit", "cis-controls"):
+    for key in (
+        "iso27001", "nist-csf", "bnm-rmit", "cis-controls",
+        "nist-ai-rmf", "iso42001", "genai-profile",
+    ):
         assert key in result.output
 
 

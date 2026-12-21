@@ -1,0 +1,8 @@
+# Example declared control states for the NIST GenAI Profile (demo/verification).
+# Usage: python -m src.cli gap-analysis --framework genai-profile --input data/example_genai_states.yaml
+controls:
+  GV-1.1-001: implemented
+  GV-3.2-001:
+    status: partial
+    evidence: "Incident response plan covers traditional IT incidents; GenAI-specific escalation path not yet defined"
+  MS-2.11-001: planned

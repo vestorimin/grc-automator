@@ -56,6 +56,29 @@ def test_framework_mention_boosts_that_catalog():
     assert "nist-csf" in frameworks
 
 
+def test_rmf_subcategory_id_mention_wins():
+    catalogs = load_all()
+    matches = retrieve_context("What does NIST AI RMF subcategory GV-1.1 require?", catalogs, top_k=6)
+    assert matches[0][0].id == "GV-1.1"
+    assert matches[0][0].framework == "nist-ai-rmf"
+
+
+def test_iso42001_clause_id_mention_wins():
+    # '6.1.2' is unique to ISO 42001 (CIS has 6.1/6.2 but the boundary regex
+    # prevents those from matching inside '6.1.2').
+    catalogs = load_all()
+    matches = retrieve_context("What must ISO 42001 clause 6.1.2 define?", catalogs, top_k=6)
+    assert matches[0][0].id == "6.1.2"
+    assert matches[0][0].framework == "iso42001"
+
+
+def test_genai_action_id_mention_wins():
+    catalogs = load_all()
+    matches = retrieve_context("What does GV-1.1-001 require under the GenAI Profile?", catalogs, top_k=6)
+    assert matches[0][0].id == "GV-1.1-001"
+    assert matches[0][0].framework == "genai-profile"
+
+
 class _FakeClient:
     """Stub BasaltClient so ask() can be tested without a live server."""
 

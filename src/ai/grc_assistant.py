@@ -16,11 +16,12 @@ from .client import BasaltClient
 
 SYSTEM_PROMPT = """You are a governance, risk and compliance (GRC) assistant helping \
 security professionals with control frameworks (ISO/IEC 27001:2022, NIST CSF 2.0, \
-BNM RMiT, CIS Controls v8), gap analysis, third-party assessments and audit preparation.
+BNM RMiT, CIS Controls v8, ISO/IEC 42001:2023, NIST AI RMF 1.0 and the NIST \
+Generative AI Profile), gap analysis, third-party assessments and audit preparation.
 
 Rules:
 - When framework excerpts are provided, base your answer on them and cite the control \
-IDs (e.g. A.5.1, GV.OC-01, 11.6, 3.4).
+IDs (e.g. A.5.1, GV.OC-01, 11.6, GV-1.1, GV-1.1-001, 6.1.2).
 - Never invent clause numbers, control titles or regulatory deadlines that are not in \
 the provided context; if the context is insufficient, say so plainly.
 - Be concise and practical: practitioners want actionable guidance, not essays.
@@ -36,6 +37,11 @@ _FRAMEWORK_PATTERNS: dict[str, tuple[re.Pattern, ...]] = {
     "nist-csf": tuple(re.compile(p) for p in (r"\bnist\b", r"\bcsf\b")),
     "bnm-rmit": tuple(re.compile(p) for p in (r"\brmit\b", r"\bbnm\b", r"\bbank negara\b")),
     "cis-controls": (re.compile(r"\bcis\b"),),
+    "nist-ai-rmf": tuple(re.compile(p) for p in (r"\brmf\b", r"\bairmf\b", r"\bnist\b.*\brmf\b")),
+    "iso42001": (re.compile(r"\b42001\b"),),
+    "genai-profile": tuple(
+        re.compile(p) for p in (r"\bgenai\b", r"\bgai\b", r"\bgenerative\b.*\bprofile\b")
+    ),
 }
 
 _ID_MENTION_BOOST = 100

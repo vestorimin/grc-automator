@@ -2,8 +2,9 @@
 
 Each framework file has a different native shape (ISO themes+controls, CSF
 functions/categories/subcategories, RMiT sections+clauses, CIS controls with
-nested safeguards). This module normalises all of them into the same
-Control model so engines never special-case a framework.
+nested safeguards, AI-governance functions/clauses/Annex A). This module
+normalises all of them into the same Control model so engines never
+special-case a framework.
 """
 
 import yaml
@@ -17,6 +18,9 @@ FRAMEWORK_FILES = {
     "nist-csf": "nist_csf.yaml",
     "bnm-rmit": "bnm_rmit.yaml",
     "cis-controls": "cis_controls.yaml",
+    "nist-ai-rmf": "nist_ai_rmf.yaml",
+    "iso42001": "iso42001.yaml",
+    "genai-profile": "genai_profile.yaml",
 }
 
 # Friendly aliases (matched after lowercasing and stripping non-alphanumerics).
@@ -25,6 +29,12 @@ ALIASES = {
     "nist-csf": {"csf", "nistcsf", "nist", "csf2", "csf20", "nistcsf20", "csf2point0"},
     "bnm-rmit": {"rmit", "bnm", "bnmrmit"},
     "cis-controls": {"cis", "ciscontrols", "cisv8", "cis8", "ciscontrols8", "cisv81"},
+    "nist-ai-rmf": {"rmf", "airmf", "nistairmf", "airmfrmf", "airmf10", "nistairmf10"},
+    "iso42001": {"iso42001", "42001", "isoiec42001", "iso420012023"},
+    "genai-profile": {
+        "genai", "genaiprofile", "gaiprofile", "generativeai", "generativeaiprofile",
+        "nistgenai", "nistgenerativeaiprofile", "genaiplaybook",
+    },
 }
 
 
@@ -131,6 +141,79 @@ def load_framework(key: str) -> FrameworkCatalog:
                     )
                 )
         unit = "safeguard"
+    elif key == "nist-ai-rmf":
+        # 72 subcategories grouped by RMF function for browsing/reporting.
+        controls = []
+        for func in data["functions"]:
+            for cat in func["categories"]:
+                for sub in cat["subcategories"]:
+                    controls.append(
+                        Control(
+                            id=sub["id"],
+                            framework=key,
+                            title=sub["title"],
+                            statement=sub["outcome"],
+                            parent=cat["id"],
+                            extra={
+                                "function": func["id"],
+                                "function_name": func["name"],
+                                "parent_label": func["name"],
+                            },
+                        )
+                    )
+        unit = "subcategory"
+    elif key == "genai-profile":
+        # 212 GenAI actions; each action inherits its RMF subcategory parent
+        # and the subcategory's AI actor tasks. Grouped by RMF function.
+        controls = []
+        for func in data["functions"]:
+            for sub in func["subcategories"]:
+                for act in sub["actions"]:
+                    controls.append(
+                        Control(
+                            id=act["id"],
+                            framework=key,
+                            title=sub["title"],
+                            statement=act["text"],
+                            parent=sub["id"],
+                            extra={
+                                "function": func["id"],
+                                "function_name": func["name"],
+                                "risks": act.get("risks"),
+                                "actor_tasks": sub.get("actor_tasks"),
+                                "parent_label": func["name"],
+                            },
+                        )
+                    )
+        unit = "action"
+    elif key == "iso42001":
+        # 30 leaf clauses (grouped by top-level clause) + 38 Annex A controls
+        # (grouped by objective group; A.6 subgroups carry their own titles).
+        clause_titles = {g["id"]: g["title"] for g in data.get("clause_groups", [])}
+        annex_titles = {g["id"]: g["title"] for g in data.get("annex_a_groups", [])}
+        controls = [
+            Control(
+                id=c["id"],
+                framework=key,
+                title=c["title"],
+                statement=c["description"],
+                parent=c["clause"],
+                extra={"parent_label": clause_titles.get(c["clause"], "")},
+            )
+            for c in data["clauses"]
+        ]
+        controls.extend(
+            Control(
+                id=c["id"],
+                framework=key,
+                title=c["title"],
+                statement=c["description"],
+                parent=c["group"],
+                extra={"parent_label": annex_titles.get(c["group"], "")},
+            )
+            for c in data["annex_a_controls"]
+        )
+        unit = "requirement"
     else:  # pragma: no cover — guarded by the key check above
         raise KeyError(f"No parser for framework '{key}'")
 

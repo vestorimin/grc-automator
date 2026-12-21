@@ -81,6 +81,9 @@ grc-automator/
 | NIST CSF 2.0 | 106 subcategories across 6 functions, 22 categories | NIST Cybersecurity Framework 2.0 |
 | BNM RMiT | 121 clauses across 11 sections (111 mandatory, 10 guidance) | Bank Negara Malaysia RMiT (BNM/RH/PD 028-98) |
 | CIS Controls v8 | 153 safeguards across 18 controls | Center for Internet Security |
+| ISO/IEC 42001:2023 | 30 management-system clauses + 38 Annex A controls (10 objective groups) | ISO/IEC 42001:2023 |
+| NIST AI RMF 1.0 | 72 subcategories across 4 functions, 19 categories | NIST AI Risk Management Framework 1.0 |
+| NIST GenAI Profile | 212 actions across 49 subcategories (Generative AI and AI-enabled systems) | NIST Generative AI Profile companion to the AI RMF |
 
 All catalogs were verified against authoritative sources before use; each YAML file
 carries its publisher, version and verification date in the header.
