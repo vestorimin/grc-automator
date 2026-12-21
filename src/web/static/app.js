@@ -531,6 +531,7 @@ async function renderAssessmentDetail(assessment) {
   // Control picker for adding states.
   const controlSelect = $("#add-state-control");
   controlSelect.innerHTML = '<option value="">— choose a control —</option>';
+  let titles = {};
   try {
     const controls = await api(`/api/frameworks/${assessment.framework}/controls`);
     for (const c of controls) {
@@ -539,6 +540,7 @@ async function renderAssessmentDetail(assessment) {
       opt.textContent = `${c.id} — ${c.title}`;
       controlSelect.appendChild(opt);
     }
+    titles = Object.fromEntries(controls.map((c) => [c.id, c.title]));
   } catch (err) {
     toast(err.message, "error");
   }
@@ -549,7 +551,7 @@ async function renderAssessmentDetail(assessment) {
   for (const s of assessment.states) {
     const tr = document.createElement("tr");
     tr.appendChild(cell(s.control_id));
-    tr.appendChild(cell(controlTitle(assessment.framework, s.control_id)));
+    tr.appendChild(cell(titles[s.control_id] || s.control_id));
 
     const statusSelect = document.createElement("select");
     fillStatusSelect(statusSelect);
@@ -629,20 +631,6 @@ async function renderAssessmentDetail(assessment) {
   } catch (err) {
     toast(err.message, "error");
   }
-}
-
-// Cache of control titles per framework for the states table.
-const titleCache = {};
-async function controlTitle(framework, controlId) {
-  if (!titleCache[framework]) {
-    try {
-      const controls = await api(`/api/frameworks/${framework}/controls`);
-      titleCache[framework] = Object.fromEntries(controls.map((c) => [c.id, c.title]));
-    } catch {
-      titleCache[framework] = {};
-    }
-  }
-  return titleCache[framework][controlId] || "";
 }
 
 // Save all edited rows in one bulk PUT.
