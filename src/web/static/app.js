@@ -135,6 +135,8 @@ async function boot() {
   await loadAssessments();
   renderDashboardKpis();
   refreshDashboard();
+  // Populate the remaining data-driven tabs so they are ready on first visit.
+  await Promise.all([loadRisks(), loadVendors()]);
 }
 
 async function loadFrameworks() {
