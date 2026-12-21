@@ -87,16 +87,28 @@ const state = {
   currentVendorId: null,
 };
 
+let initialLoad = true;    // first dashboard render auto-selects latest assessment
+
 // ---------------------------------------------------------------------------
 // Tabs
 // ---------------------------------------------------------------------------
 
+function activateTab(name) {
+  const btn = $(`.tab[data-tab="${name}"]`);
+  if (!btn) return;
+  $$(".tab").forEach((t) => t.classList.toggle("active", t === btn));
+  $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${name}`));
+  if (location.hash.slice(1) !== name) history.replaceState(null, "", `#${name}`);
+}
+
 $("#tabs").addEventListener("click", (event) => {
   const btn = event.target.closest(".tab");
   if (!btn) return;
-  $$(".tab").forEach((t) => t.classList.toggle("active", t === btn));
-  $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${btn.dataset.tab}`));
+  activateTab(btn.dataset.tab);
 });
+
+// Deep links: opening /#risk lands directly on that tab.
+if (location.hash.length > 1) activateTab(location.hash.slice(1));
 
 // ---------------------------------------------------------------------------
 // Health / boot
@@ -182,10 +194,16 @@ function renderAssessmentSelect() {
   }
   if (previous && state.assessments.some((a) => a.id === previous)) {
     select.value = String(previous);
+  } else if (initialLoad && state.assessments.length > 0) {
+    // First visit: open with the most recently updated assessment so the
+    // dashboard shows real charts immediately.
+    state.currentAssessmentId = state.assessments[0].id;
+    select.value = String(state.currentAssessmentId);
   } else {
     select.value = "";
     state.currentAssessmentId = null;
   }
+  initialLoad = false;
 }
 
 $("#dash-assessment-select").addEventListener("change", (event) => {
