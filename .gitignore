@@ -15,3 +15,4 @@ data/reports/
 
 # Machine-specific deployment config (compose interpolation)
 .env
+docker-compose.override.yml
