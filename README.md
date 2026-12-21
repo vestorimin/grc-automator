@@ -122,6 +122,33 @@ What you can do in the browser:
 "Load example" buttons pre-fill an ISO 27001 assessment and TPSA answers so you
 can see every visualization working in two clicks.
 
+## Screenshots
+
+| Dashboard | Assessments |
+| --- | --- |
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Assessments](docs/screenshots/assessments.png) |
+
+KPIs, coverage donut, per-group gap bars and the maturity radar (current vs
+target) on the dashboard; named assessment workspaces below it.
+
+| Frameworks | Risk register |
+| --- | --- |
+| ![Frameworks](docs/screenshots/frameworks.png) | ![Risk register](docs/screenshots/risk.png) |
+
+Searchable framework catalog with per-control counts; risk register with a
+5x5 likelihood/impact heatmap and inherent-to-residual band movement.
+
+| TPSA workflow | AI assistant |
+| --- | --- |
+| ![TPSA](docs/screenshots/tpsa.png) | ![AI assistant](docs/screenshots/chat.png) |
+
+Vendor third-party assessments with the 15-question questionnaire and weighted
+scoring; the chat tab shows a clear offline chip when Basalt is unreachable.
+
+Assessment detail views are deep-linkable (`/#assessment/<id>`), e.g.:
+
+![Assessment detail](docs/screenshots/assessment-detail.png)
+
 ## Configuration
 
 Edit `config/settings.yaml`:
