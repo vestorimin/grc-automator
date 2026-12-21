@@ -178,8 +178,8 @@ level — use that instead, and the GRC container stays privilege-free.
    ```
 3. **Get the repo onto the NAS** (`git clone` over SSH, or upload the zip).
 4. **Edit `docker-compose.yml`**: set the volume path to your dataset, and if
-   Basalt runs on another machine (e.g. your PC), uncomment and set
-   `GRC_BASALT_HOST` to that machine's Tailscale IP.
+   Basalt runs on another machine (e.g. your PC), replace `environment: {}`
+   with a mapping setting `GRC_BASALT_HOST` to that machine's LAN or Tailscale IP.
 5. **Start it** — either from an SSH shell:
    ```bash
    cd /mnt/tank/grc-automator-src && docker compose up -d --build

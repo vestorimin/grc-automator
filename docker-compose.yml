@@ -19,10 +19,13 @@ services:
       # NAS itself (see README "Deployment"). If you change GRC_WEB_PORT below,
       # change the host-side port and the healthcheck URL to match.
       - "8090:8090"
-    environment:
-      # GRC_BASALT_HOST: "100.x.y.z"   # your PC's Tailscale IP (Basalt is NOT on the NAS)
-      # GRC_BASALT_PORT: "18081"
-      # GRC_WEB_PORT: "8090"           # container-side port override
+    # AI Chat reaches Basalt on your PC (it does not run on the NAS). To enable
+    # it, replace `environment: {}` below with a mapping, e.g.:
+    #   environment:
+    #     GRC_BASALT_HOST: "192.168.50.208"   # LAN or Tailscale IP of the PC
+    #     GRC_BASALT_PORT: "18081"
+    #     GRC_WEB_PORT: "8090"                # optional container-side override
+    environment: {}
     volumes:
       - /mnt/tank/grc-automator:/app/data   # CHANGE ME: your dataset path
     healthcheck:
