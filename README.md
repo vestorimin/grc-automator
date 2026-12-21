@@ -177,9 +177,10 @@ level — use that instead, and the GRC container stays privilege-free.
    sudo chown 1000:1000 /mnt/tank/grc-automator
    ```
 3. **Get the repo onto the NAS** (`git clone` over SSH, or upload the zip).
-4. **Edit `docker-compose.yml`**: set the volume path to your dataset, and if
-   Basalt runs on another machine (e.g. your PC), replace `environment: {}`
-   with a mapping setting `GRC_BASALT_HOST` to that machine's LAN or Tailscale IP.
+4. **Edit `docker-compose.yml`**: set the volume path to your dataset. If
+   Basalt runs on another machine (e.g. your PC), create a `.env` file next to
+   the compose file containing `GRC_BASALT_HOST=<that machine's LAN or Tailscale
+   IP>`; without it the app runs fine with AI Chat showing as offline.
 5. **Start it** — either from an SSH shell:
    ```bash
    cd /mnt/tank/grc-automator-src && docker compose up -d --build

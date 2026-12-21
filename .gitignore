@@ -12,3 +12,6 @@ venv/
 # Generated artifacts (regenerate via CLI)
 data/grc.db
 data/reports/
+
+# Machine-specific deployment config (compose interpolation)
+.env
