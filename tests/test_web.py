@@ -777,15 +777,15 @@ def test_unified_connections_ui_wiring(api):
     for marker in ('data-tab="unified"', 'id="tab-unified"', 'id="uni-grid"', 'id="uni-search"',
                    'data-tab="connections"', 'id="tab-connections"', 'id="conn-svg"',
                    'id="conn-detail-body"', 'id="conn-edge-table"',
-                   # Enhancement round: ribbons, focus banner, row detail, tooltips, matrix.
-                   'id="uni-ribbons"', 'id="uni-focus"', 'id="uni-focus-label"',
+                   # Enhancement round: focus banner, row detail, tooltips, matrix.
+                   'id="uni-focus"', 'id="uni-focus-label"',
                    'id="uni-focus-clear"', 'id="uni-detail"', 'id="uni-detail-body"',
                    'id="conn-tooltip"', 'id="matrix-count"', 'id="conn-matrix"'):
         assert marker in page
     js = api.get("/app.js").text
     for fn in ("loadUnified", "renderUnifiedGrid", "applyUniFilter", "ensureTabData",
                "loadConnections", "renderConnGraph", "renderConnDetail", "connLayout",
-               "renderUniRibbons", "renderUniDetail", "openUnifiedFocus",
+               "renderUniDetail", "openUnifiedFocus",
                "renderConnMatrix", "showConnTooltip"):
         assert fn in js
     # Edges are curved hit-path SVG (not bare <line>): the invisible wide stroke
@@ -793,4 +793,8 @@ def test_unified_connections_ui_wiring(api):
     assert "conn-edge-hit" in js
     css = api.get("/styles.css").text
     assert ".conn-edge-hit" in css
-    assert ".uni-ribbon-layer" in css
+    # Cross-column ribbon lines were removed deliberately (visual clutter):
+    # linked rows are marked by border color + badge instead. Keep them out.
+    assert "uni-ribbons" not in page
+    assert "renderUniRibbons" not in js
+    assert ".uni-ribbon" not in css

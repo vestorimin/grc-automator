@@ -2126,10 +2126,8 @@ function fwName(key) {
 }
 
 // Rows currently in the grid with a pre-lowercased search haystack, so typing
-// filters without rebuilding ~1,200 DOM nodes per keystroke. Keyed by
-// "framework|controlId" for ribbon endpoints and selection highlighting.
+// filters without rebuilding ~1,200 DOM nodes per keystroke.
 let uniRowRegistry = [];
-let uniRowByKey = new Map();
 
 function renderUnified() {
   const data = state.unified;
@@ -2141,12 +2139,11 @@ function renderUnified() {
   renderUnifiedLinkChips(data);
   renderUnifiedGrid(data);
   applyUniFilter();
-  renderUniRibbons(data);
   renderUniDetail();
 }
 
 // When the Connection Map (or a link chip) focuses one framework pair, the grid
-// narrows to exactly those two columns so the curated ribbons are the whole story.
+// narrows to exactly those two columns so their curated pairs are the whole story.
 function renderUniFocusBanner(data) {
   const banner = $("#uni-focus");
   if (!state.uniFocus) { banner.hidden = true; return; }
@@ -2225,11 +2222,8 @@ function renderUnifiedLinkChips(data) {
 
 function renderUnifiedGrid(data) {
   const grid = $("#uni-grid");
-  const ribbonLayer = $("#uni-ribbons"); // preserved across rebuilds; it scrolls with the content
   grid.innerHTML = "";
-  if (ribbonLayer) grid.appendChild(ribbonLayer);
   uniRowRegistry = [];
-  uniRowByKey = new Map();
   // A focused pair overrides the column chips: exactly those two columns show.
   const visible = data.columns.filter((col) => state.uniFocus
     ? col.framework === state.uniFocus.source || col.framework === state.uniFocus.target
@@ -2313,99 +2307,16 @@ function renderUnifiedGrid(data) {
 
       row.addEventListener("click", () => {
         state.uniSelected = { fw: col.framework, id: control.id };
-        renderUniRibbons(state.unified);
         renderUniDetail();
       });
 
       body.appendChild(row);
-      const entry = { el: row, fw: col.framework, id: control.id, haystack: `${control.id} ${control.title} ${control.statement}`.toLowerCase() };
-      uniRowRegistry.push(entry);
-      uniRowByKey.set(`${col.framework}|${control.id}`, entry);
+      uniRowRegistry.push({ el: row, fw: col.framework, id: control.id, haystack: `${control.id} ${control.title} ${control.statement}`.toLowerCase() });
     }
     colEl.appendChild(body);
     grid.appendChild(colEl);
   }
 }
-
-// Curated crosswalk links are drawn as quadratic Bezier ribbons between the two
-// rows they connect. The layer is pointer-events:none so rows stay clickable, and
-// because it lives inside the scroll container it tracks horizontally scrolled
-// content; column-body scrolls re-sync via the capture listener below.
-function uniLinkKey(link) {
-  return `${link.source_framework}|${link.source_id}->${link.target_framework}|${link.target_id}`;
-}
-
-function renderUniRibbons(data) {
-  const svg = $("#uni-ribbons");
-  const grid = $("#uni-grid");
-  if (!svg || !grid || !data) return;
-
-  // Size the layer to the full scrollable content so ribbons track scrolled rows.
-  const w = Math.max(grid.scrollWidth, grid.clientWidth);
-  const h = Math.max(grid.scrollHeight, grid.clientHeight);
-  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-  svg.style.width = `${w}px`;
-  svg.style.height = `${h}px`;
-
-  const gridRect = grid.getBoundingClientRect();
-  for (const link of data.links) {
-    const a = uniRowByKey.get(`${link.source_framework}|${link.source_id}`);
-    const b = uniRowByKey.get(`${link.target_framework}|${link.target_id}`);
-    if (!a || !b || a.el.hidden || b.el.hidden) continue; // endpoint column hidden or filtered out
-    const ra = a.el.getBoundingClientRect();
-    const rb = b.el.getBoundingClientRect();
-    const x1 = ra.right - gridRect.left + grid.scrollLeft;
-    const y1 = ra.top + ra.height / 2 - gridRect.top + grid.scrollTop;
-    const x2 = rb.right - gridRect.left + grid.scrollLeft;
-    const y2 = rb.top + rb.height / 2 - gridRect.top + grid.scrollTop;
-    // Bow the ribbon away from the columns (downward) so it never crosses row text.
-    const mx = (x1 + x2) / 2;
-    const my = Math.max(y1, y2) + 26;
-    const path = svgEl("path", {
-      d: `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`,
-      fill: "none",
-      stroke: link.verification === "verified" ? "#2fbf71" : "#f0a72e",
-      "stroke-width": "1.6",
-      "stroke-opacity": "0.55",
-      class: "uni-ribbon",
-      "data-link": uniLinkKey(link),
-    });
-    const title = svgEl("title");
-    title.textContent = `${link.source_id} ↔ ${link.target_id}: ${data.relationship_labels[link.relationship] || link.relationship} · ${link.verification}`;
-    path.appendChild(title);
-    svg.appendChild(path);
-  }
-
-  // Highlight ribbons (and their endpoint rows) belonging to the selected row.
-  if (state.uniSelected) {
-    const selKey = `${state.uniSelected.fw}|${state.uniSelected.id}`;
-    for (const path of $$(".uni-ribbon", svg)) {
-      const parts = path.getAttribute("data-link").split("->");
-      const active = parts[0] === selKey || parts[1] === selKey;
-      path.classList.toggle("active", active);
-      if (active) {
-        for (const endpoint of parts) {
-          const rowEl = uniRowByKey.get(endpoint)?.el;
-          if (rowEl) rowEl.classList.add("ribbon-active");
-        }
-      }
-    }
-  }
-}
-
-// Scroll events do not bubble, but a capture-phase listener on the grid catches
-// scrolls of its column bodies too — ribbons re-sync on the next animation frame.
-let ribbonSyncPending = false;
-function scheduleRibbonSync() {
-  if (ribbonSyncPending) return;
-  ribbonSyncPending = true;
-  requestAnimationFrame(() => {
-    ribbonSyncPending = false;
-    if (state.unified) renderUniRibbons(state.unified);
-  });
-}
-$("#uni-grid").addEventListener("scroll", scheduleRibbonSync, true);
-window.addEventListener("resize", scheduleRibbonSync);
 
 function renderUniDetail() {
   const panel = $("#uni-detail");
@@ -2494,7 +2405,6 @@ function renderUniDetail() {
 $("#uni-detail-close").addEventListener("click", () => {
   state.uniSelected = null;
   renderUniDetail();
-  if (state.unified) renderUniRibbons(state.unified);
 });
 
 function applyUniFilter() {
@@ -2912,7 +2822,7 @@ function renderConnDetail() {
   }
   if (edge.kind === "crosswalk") {
     // Click-through: narrow the Unified View to exactly this framework pair so
-    // the curated ribbons between the two columns are the whole story.
+    // its curated pairs are the whole story.
     const openBtn = document.createElement("button");
     openBtn.type = "button";
     openBtn.className = "btn small";

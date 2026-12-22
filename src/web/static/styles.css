@@ -531,7 +531,6 @@ label.checkbox { color: var(--muted); font-size: 12.5px; display: flex; gap: 6px
   align-items: flex-start;
   margin-top: 12px;
   padding-bottom: 6px;
-  position: relative; /* positioning context for the ribbon layer */
 }
 
 .uni-col {
@@ -581,20 +580,6 @@ label.checkbox { color: var(--muted); font-size: 12.5px; display: flex; gap: 6px
   line-height: 1.45;
   padding: 2px 0 4px;
 }
-
-/* Curated crosswalk ribbons drawn between rows across columns. The layer is
-   absolutely positioned inside the scrollable grid so it tracks scrolled
-   content; pointer-events stay off so rows remain clickable underneath. */
-.uni-ribbon-layer {
-  position: absolute;
-  top: 0;
-  left: 0;
-  pointer-events: none;
-  overflow: visible;
-}
-.uni-ribbon { transition: stroke-opacity 0.15s, stroke-width 0.15s; }
-.uni-ribbon.active { stroke-opacity: 0.95; stroke-width: 2.4; }
-.uni-row.ribbon-active { background: rgba(47, 191, 113, 0.10); }
 
 /* Focused-pair banner — set from the Connection Map or a link chip. */
 .uni-focus {
