@@ -59,6 +59,7 @@ python -m src.cli serve
 grc-automator/
 ├── config/settings.yaml       # Configuration (DB path, API endpoints, risk weights)
 ├── frameworks/                # YAML control definitions per framework
+├── crosswalks/                # Curated hand-verified mappings between frameworks
 ├── src/
 │   ├── cli.py                 # CLI entry point
 │   ├── models/                # Data models (Control, Assessment, Vendor)
@@ -116,6 +117,11 @@ What you can do in the browser:
   radar (current vs target level, 0–5 scale) with drill-down, plus a unified
   cross-framework theme view (clearly labelled as heuristic, not an authoritative
   crosswalk).
+- **Coverage ripple & curated crosswalk**: declaring a control surfaces the
+  requirements it also addresses in other frameworks — standard-sanctioned
+  references within a catalog, plus hand-curated pairings (e.g. BNM RMiT ↔ ISO
+  27001) with an original rationale and an explicit candidate/verified status, so
+  SME-reviewed mappings are never confused with drafts.
 - **Risk register** with inherent/residual scoring and band movement.
 - **TPSA workflow**: vendors, the 15-question questionnaire, weighted scoring and
   a markdown report export.
