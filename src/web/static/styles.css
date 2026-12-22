@@ -212,6 +212,9 @@ canvas { max-height: 340px; }
   color: var(--muted);
   font-weight: 500;
 }
+/* Crosswalk verification status: candidate = pending SME review. */
+.badge.candidate { background: rgba(240, 167, 46, 0.15); color: var(--amber); }
+.badge.verified { background: rgba(47, 191, 113, 0.15); color: var(--green); }
 
 /* ---------- coverage ripple ---------- */
 
@@ -233,6 +236,7 @@ canvas { max-height: 340px; }
 .ripple-link-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ripple-fw { color: var(--muted); font-size: 11.5px; font-weight: 600; }
 .ripple-note { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.crosswalk-refs { color: var(--muted); font-size: 11px; margin-top: 3px; }
 
 /* Evidence notes live inside table cells: auto-grow, no resize handle. */
 textarea.state-evidence {

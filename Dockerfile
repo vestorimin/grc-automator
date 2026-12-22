@@ -14,6 +14,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Application code and read-only assets.
 COPY src ./src
 COPY frameworks ./frameworks
+COPY crosswalks ./crosswalks
 COPY config ./config
 
 # Template data files are kept aside in /app/templates: a bind mount over

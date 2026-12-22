@@ -659,6 +659,9 @@ async function renderAssessmentDetail(assessment) {
 
   // Coverage ripple: verified relationships only (see /api/.../mapping).
   await renderMapping(assessment);
+
+  // Curated cross-framework crosswalk (see /api/.../crosswalk).
+  await renderCrosswalk(assessment);
 }
 
 // Verified coverage ripple: standard cross-references + structural parent links.
@@ -732,6 +735,102 @@ async function renderMapping(assessment) {
       note.className = "ripple-note";
       note.textContent = r.note;
       row.appendChild(note);
+
+      card.appendChild(row);
+    }
+    wrap.appendChild(card);
+  }
+}
+
+// Curated cross-framework crosswalk: hand-verified pairings from crosswalks/.
+async function renderCrosswalk(assessment) {
+  const hint = $("#crosswalk-hint");
+  const wrap = $("#crosswalk-matches");
+  wrap.innerHTML = "";
+  let data;
+  try {
+    data = await api(`/api/assessments/${assessment.id}/crosswalk`);
+  } catch (err) {
+    hint.textContent = err.message;
+    return;
+  }
+
+  const s = data.summary;
+  if (!assessment.states.length) {
+    hint.textContent = "Declare control states to see curated cross-framework mappings.";
+    return;
+  }
+  if (!s.declared_with_matches) {
+    const pairs = data.available_pairs || [];
+    if (pairs.length) {
+      hint.textContent =
+        "None of your declared controls have a curated mapping in the published " +
+        "crosswalk(s) yet. Available pairings: " +
+        pairs.map((p) => `${p[0]} \u2194 ${p[1]}`).join(", ") + ".";
+    } else {
+      hint.textContent =
+        "No curated crosswalk has been published for this framework yet. Mappings are " +
+        "hand-verified pairings only — never inferred from matching IDs.";
+    }
+    return;
+  }
+
+  hint.textContent =
+    `${s.declared_with_matches} of ${assessment.states.length} declared control(s) have curated mappings ` +
+    `(${s.total_links} link${s.total_links === 1 ? "" : "s"}: ${s.verified_links} verified, ${s.candidate_links} candidate). ` +
+    "Candidate links are proposed pairings pending SME review — check the cited references before relying on them.";
+
+  for (const entry of data.matches) {
+    const card = document.createElement("div");
+    card.className = "ripple-card";
+
+    const head = document.createElement("div");
+    head.className = "ripple-head";
+    const idEl = document.createElement("strong");
+    idEl.textContent = entry.control.id;
+    head.appendChild(idEl);
+    head.appendChild(document.createTextNode(` — ${entry.control.title}`));
+    head.appendChild(statusBadge(entry.control.status));
+    card.appendChild(head);
+
+    for (const l of entry.links) {
+      const row = document.createElement("div");
+      row.className = "ripple-link";
+
+      const top = document.createElement("div");
+      top.className = "ripple-link-top";
+      // Direction wording: declared control as source -> it also addresses the
+      // counterpart; declared control as target -> the counterpart is addressed by it.
+      const dir = document.createElement("span");
+      dir.className = "ripple-fw";
+      dir.textContent = l.direction === "outbound" ? "also addresses" : "addressed by";
+      top.appendChild(dir);
+
+      const fw = document.createElement("span");
+      fw.className = "ripple-fw";
+      fw.textContent = l.framework_name || l.framework;
+      top.appendChild(fw);
+
+      const rid = document.createElement("strong");
+      rid.textContent = l.id;
+      top.appendChild(rid);
+      top.appendChild(document.createTextNode(` — ${l.title}`));
+
+      top.appendChild(badge(data.relationship_labels[l.relationship] || l.relationship, "basis"));
+      top.appendChild(badge(l.verification, l.verification === "verified" ? "verified" : "candidate"));
+      row.appendChild(top);
+
+      const note = document.createElement("div");
+      note.className = "ripple-note";
+      note.textContent = l.rationale;
+      row.appendChild(note);
+
+      if (l.verified_against && l.verified_against.length) {
+        const refs = document.createElement("div");
+        refs.className = "crosswalk-refs";
+        refs.textContent = "Checked against: " + l.verified_against.join(" · ");
+        row.appendChild(refs);
+      }
 
       card.appendChild(row);
     }

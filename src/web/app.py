@@ -28,7 +28,7 @@ from .. import __version__
 from ..ai.client import BasaltClient
 from ..ai.grc_assistant import GrcAssistant
 from ..ai.summary_writer import write_executive_summary
-from ..engines import coverage_map, gap_analyzer, mapper
+from ..engines import coverage_map, crosswalk, gap_analyzer, mapper
 from ..engines import maturity as maturity_engine
 from ..engines import risk_scorer, summary_report, tpsa as tpsa_engine
 from ..models.db import (
@@ -58,6 +58,7 @@ def _ensure_initialized() -> None:
         _state["engine"] = engine
         _state["SessionFactory"] = sessionmaker(bind=engine)
         _state["catalogs"] = load_all()
+        _state["crosswalks"] = crosswalk.load_crosswalks()
         _state["matrix"] = risk_scorer.RiskMatrix()
 
 
@@ -503,6 +504,26 @@ def coverage_mapping(assessment_id: int) -> dict:
         catalog = _state["catalogs"][assessment.framework]
         states = _states_dict(session, assessment.id)
     return coverage_map.build_coverage_map(catalog, states, _state["catalogs"])
+
+
+@app.get("/api/assessments/{assessment_id}/crosswalk")
+def crosswalk_report(assessment_id: int) -> dict:
+    """Curated cross-framework mappings for the declared states.
+
+    Reads hand-verified pairing files from ``crosswalks/`` (each entry carries an
+    original rationale and a verification status). Entries still marked
+    ``candidate`` are surfaced with an explicit badge — they are proposed pairings
+    pending SME review, not authoritative mappings. Unlike /mapping, links here
+    come from curated human analysis rather than catalog structure.
+    """
+    _ensure_initialized()
+    with _session() as session:
+        assessment = _assessment_or_404(session, assessment_id)
+        catalog = _state["catalogs"][assessment.framework]
+        states = _states_dict(session, assessment.id)
+    return crosswalk.build_crosswalk_report(
+        catalog, states, _state["crosswalks"], _state["catalogs"]
+    )
 
 
 @app.get("/api/assessments/{assessment_id}/summary.md")

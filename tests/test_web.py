@@ -450,3 +450,59 @@ def test_mapping_empty_for_framework_without_links(api):
     assert body["links"] == []
     assert body["summary"]["declared_with_links"] == 0
     assert body["summary"]["total_links"] == 0
+
+
+# ---------------------------------------------------------------------------
+# Curated cross-framework crosswalk
+# ---------------------------------------------------------------------------
+
+def test_crosswalk_rmit_outbound(api):
+    """Declaring an RMiT clause surfaces its ISO 27001 counterpart(s)."""
+    assessment = _create_assessment(api, "Crosswalk: RMiT", framework="bnm-rmit")
+    aid = assessment["id"]
+    api.put(f"/api/assessments/{aid}/states", json=[
+        {"control_id": "8.1", "status": "implemented"}
+    ])
+
+    body = api.get(f"/api/assessments/{aid}/crosswalk").json()
+    assert body["framework"] == "bnm-rmit"
+    # JSON turns the tuple pairs into lists.
+    assert ["bnm-rmit", "iso27001"] in body["available_pairs"]
+    assert body["summary"]["declared_with_matches"] == 1
+
+    entry = body["matches"][0]
+    assert entry["control"]["id"] == "8.1"
+    link = entry["links"][0]
+    assert link["direction"] == "outbound"
+    assert link["framework"] == "iso27001"
+    assert link["id"] == "A.5.4"
+    assert link["rationale"] and link["relationship"] in body["relationship_labels"]
+    # Verification status must always be one of the two honest labels; which one
+    # applies depends on SME review progress, so we don't pin it here.
+    assert link["verification"] in {"candidate", "verified"}
+
+
+def test_crosswalk_iso_inbound(api):
+    """Declaring an ISO control surfaces what RMiT requirement it addresses."""
+    assessment = _create_assessment(api, "Crosswalk: ISO inbound", framework="iso27001")
+    aid = assessment["id"]
+    api.put(f"/api/assessments/{aid}/states", json=[
+        {"control_id": "A.5.4", "status": "implemented"}
+    ])
+
+    body = api.get(f"/api/assessments/{aid}/crosswalk").json()
+    inbound = [l for m in body["matches"] for l in m["links"] if l["direction"] == "inbound"]
+    assert any(l["framework"] == "bnm-rmit" and l["id"] == "8.1" for l in inbound)
+
+
+def test_crosswalk_empty_for_unmapped_control(api):
+    assessment = _create_assessment(api, "Crosswalk: unmapped", framework="iso27001")
+    aid = assessment["id"]
+    api.put(f"/api/assessments/{aid}/states", json=[
+        {"control_id": "A.5.2", "status": "implemented"}  # no curated mapping
+    ])
+
+    body = api.get(f"/api/assessments/{aid}/crosswalk").json()
+    assert body["matches"] == []
+    assert body["summary"]["declared_with_matches"] == 0
+    assert body["summary"]["total_links"] == 0

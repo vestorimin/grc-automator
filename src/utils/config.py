@@ -10,6 +10,7 @@ import yaml
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = PROJECT_ROOT / "config" / "settings.yaml"
 FRAMEWORKS_DIR = PROJECT_ROOT / "frameworks"
+CROSSWALKS_DIR = PROJECT_ROOT / "crosswalks"
 
 # Environment overrides let deployments (e.g. the Docker image on a NAS) retune
 # the app without editing config/settings.yaml. The value type follows the YAML
