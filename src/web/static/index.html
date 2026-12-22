@@ -21,6 +21,8 @@
     <button data-tab="dashboard" class="tab">Dashboard</button>
     <button data-tab="assessments" class="tab">Assessments</button>
     <button data-tab="frameworks" class="tab">Frameworks</button>
+    <button data-tab="unified" class="tab">Unified View</button>
+    <button data-tab="connections" class="tab">Connection Map</button>
     <button data-tab="risk" class="tab">Risk Register</button>
     <button data-tab="tpsa" class="tab">TPSA</button>
     <button data-tab="chat" class="tab">AI Assistant</button>
@@ -399,6 +401,52 @@
         </form>
         <textarea id="chat-question" rows="3" placeholder="e.g. Which ISO 27001 controls support access control for a cloud migration?"></textarea>
         <div id="chat-answer" hidden></div>
+      </div>
+    </section>
+
+    <!-- ========================== UNIFIED VIEW =========================== -->
+    <section id="tab-unified" class="tab-panel">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Unified control database</h2>
+          <span id="uni-count" class="chip"></span>
+        </div>
+        <p class="hint" id="uni-disclaimer"></p>
+        <div class="btn-row">
+          <input type="search" id="uni-search" placeholder="Filter across all columns (ID / title / statement)&hellip;">
+          <button type="button" class="btn" id="uni-statements">Show statements</button>
+        </div>
+        <div class="chip-row" id="uni-column-chips"></div>
+        <div class="chip-row" id="uni-link-chips"></div>
+        <div id="uni-grid" class="uni-grid"></div>
+      </div>
+    </section>
+
+    <!-- ========================= CONNECTION MAP ========================== -->
+    <section id="tab-connections" class="tab-panel">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Connection map</h2>
+          <span id="conn-count" class="chip"></span>
+        </div>
+        <p class="hint" id="conn-disclaimer"></p>
+        <div class="conn-layout">
+          <div class="conn-graph-wrap">
+            <svg id="conn-svg" viewBox="0 0 1000 640" role="img" aria-label="Framework connection graph"></svg>
+            <div class="chip-row" id="conn-legend"></div>
+          </div>
+          <div class="panel conn-detail">
+            <h3>Selection</h3>
+            <div id="conn-detail-body"><p class="hint">Select a framework node or an edge to inspect it.</p></div>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Edge inventory</h2></div>
+        <table class="table compact" id="conn-edge-table">
+          <thead><tr><th>From</th><th>To</th><th>Kind</th><th>Pairs</th><th>Verified</th><th>Candidate</th><th>Relationships</th></tr></thead>
+          <tbody></tbody>
+        </table>
       </div>
     </section>
   </main>

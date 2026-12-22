@@ -297,6 +297,167 @@ def browse_controls(key: str, q: str = "", group: str = "") -> list[dict]:
     return items
 
 
+# ---------------------------------------------------------------------------
+# Unified view + connection map (catalog-level, cross-framework)
+# ---------------------------------------------------------------------------
+
+# Presentational domain clusters for the connection map. Grouping is by subject
+# matter for layout only — it never implies an assessed relationship between
+# frameworks, and the UI labels it as presentational.
+_DOMAIN_GROUPS = {
+    "infosec": ("Information security", ["iso27001", "nist-csf", "cis-controls", "nist-sp800-53"]),
+    "ai-governance": ("AI governance", ["iso42001", "genai-profile", "nist-ai-rmf"]),
+    "malaysian-regulation": ("Malaysian regulation", ["bnm-rmit", "mas-trm"]),
+}
+
+
+def _domain_of(key: str) -> str:
+    for domain, (_label, members) in _DOMAIN_GROUPS.items():
+        if key in members:
+            return domain
+    return "other"
+
+
+@app.get("/api/unified")
+def unified_catalog() -> dict:
+    """Side-by-side control database across every loaded framework.
+
+    Each column is one catalog exactly as published — no shared taxonomy is
+    invented across frameworks, so the view never implies an equivalence that
+    has not been hand-checked. The only cross-framework links surfaced here are
+    curated crosswalk entries, each carrying its verification status; candidate
+    entries are reported as candidates, never as authoritative mappings.
+    """
+    _ensure_initialized()
+    columns = []
+    for key, catalog in sorted(_state["catalogs"].items()):
+        columns.append({
+            "framework": key,
+            "name": catalog.name,
+            "version": catalog.version,
+            "publisher": catalog.publisher,
+            "unit": catalog.unit,
+            "scope_status": catalog.scope_status,
+            "scope_label": catalog.scope_label,
+            "scope_detail": catalog.scope_detail,
+            "control_count": len(catalog.controls),
+            "controls": [
+                {
+                    "id": control.id,
+                    "title": control.title,
+                    "statement": control.statement,
+                    "group": control.extra.get("parent_label") or control.parent or "",
+                }
+                for control in catalog.controls
+            ],
+        })
+
+    links = []
+    for file in _state["crosswalks"]:
+        for entry in file["entries"]:
+            links.append({
+                "source_framework": file["source_framework"],
+                "source_id": entry["source"],
+                "target_framework": file["target_framework"],
+                "target_id": entry["target"],
+                "relationship": entry["relationship"],
+                "rationale": entry["rationale"],
+                "verification": entry["verification"],
+            })
+
+    return {
+        "columns": columns,
+        "links": links,
+        "relationship_labels": crosswalk.RELATIONSHIP_LABELS,
+        "disclaimer": (
+            "Columns are the source catalogs shown side by side; no shared taxonomy "
+            "is invented across frameworks. Cross-framework links come only from "
+            "curated crosswalk entries and carry their verification status."
+        ),
+    }
+
+
+@app.get("/api/connections")
+def connection_map() -> dict:
+    """Framework-level connection graph for the Connection Map tab.
+
+    Edges are drawn only from two honest sources:
+
+    1. ``crosswalk`` — curated, hand-verified control pairs between two
+       frameworks, aggregated per framework pair and split by verification.
+    2. ``structural`` — catalog-declared structural links, e.g. NIST GenAI
+       Profile actions whose parent IDs are NIST AI RMF subcategories.
+
+    Same-ID collisions and token-overlap suggestions are deliberately excluded:
+    neither is an authoritative mapping (see :mod:`coverage_map`).
+    """
+    _ensure_initialized()
+    catalogs = _state["catalogs"]
+
+    nodes = [
+        {
+            "key": key,
+            "name": catalog.name,
+            "version": catalog.version,
+            "publisher": catalog.publisher,
+            "unit": catalog.unit,
+            "scope_status": catalog.scope_status,
+            "scope_label": catalog.scope_label,
+            "control_count": len(catalog.controls),
+            "domain": _domain_of(key),
+        }
+        for key, catalog in sorted(catalogs.items())
+    ]
+
+    edges: list[dict] = []
+    for file in _state["crosswalks"]:
+        src, tgt = file["source_framework"], file["target_framework"]
+        if src not in catalogs or tgt not in catalogs:  # pragma: no cover - loader keeps these in sync
+            continue
+        relationships: dict[str, int] = {}
+        for entry in file["entries"]:
+            relationships[entry["relationship"]] = relationships.get(entry["relationship"], 0) + 1
+        verified = sum(1 for e in file["entries"] if e["verification"] == "verified")
+        edges.append({
+            "source": src,
+            "target": tgt,
+            "kind": "crosswalk",
+            "pairs": len(file["entries"]),
+            "verified": verified,
+            "candidate": len(file["entries"]) - verified,
+            "relationships": relationships,
+            "label": f"{len(file['entries'])} curated control pairs",
+        })
+
+    genai = catalogs.get("genai-profile")
+    rmf = catalogs.get("nist-ai-rmf")
+    if genai is not None and rmf is not None:
+        count = sum(1 for control in genai.controls if rmf.get(control.parent) is not None)
+        if count:
+            edges.append({
+                "source": "genai-profile",
+                "target": "nist-ai-rmf",
+                "kind": "structural",
+                "pairs": count,
+                "verified": count,
+                "candidate": 0,
+                "relationships": {},
+                "label": f"{count} actions operationalise RMF subcategories",
+            })
+
+    return {
+        "nodes": nodes,
+        "edges": edges,
+        "domains": {key: label for key, (label, _members) in _DOMAIN_GROUPS.items()},
+        "relationship_labels": crosswalk.RELATIONSHIP_LABELS,
+        "disclaimer": (
+            "Edges come only from curated crosswalk pairs and catalog-declared "
+            "structural links. Domain clusters are a presentational grouping by "
+            "subject matter, not an assessed relationship."
+        ),
+    }
+
+
 @app.get("/api/example/states")
 def example_states() -> dict:
     """Parsed example control states (ISO 27001) for the 'load example' button."""

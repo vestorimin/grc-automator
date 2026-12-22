@@ -107,6 +107,10 @@ const state = {
   assessments: [],         // from /api/assessments
   compliance: [],          // from /api/compliance (per-assessment entries)
   compExcluded: new Set(), // framework keys toggled off on the Compliance tab
+  unified: null,           // cached /api/unified payload (catalog-level; static per server run)
+  connections: null,       // cached /api/connections payload
+  uniExcluded: new Set(),  // framework keys hidden as columns in the Unified View
+  showStatements: false,   // Unified View row detail toggle
   currentAssessmentId: null,
   currentVendorId: null,
 };
@@ -131,7 +135,15 @@ $("#tabs").addEventListener("click", (event) => {
   activateTab(btn.dataset.tab);
   // Compliance figures can change whenever assessments are edited elsewhere.
   if (btn.dataset.tab === "compliance") loadCompliance();
+  ensureTabData(btn.dataset.tab);
 });
+
+// Catalog-level tabs fetch their payload once and cache it — the catalogs only
+// change when the server restarts with new framework files.
+function ensureTabData(name) {
+  if (name === "unified") return loadUnified();
+  if (name === "connections") return loadConnections();
+}
 
 // Deep links: opening /#risk lands directly on that tab; /#assessment/3 opens
 // that assessment's detail view once boot has loaded the data.
@@ -171,6 +183,10 @@ async function boot() {
   refreshDashboard();
   // Populate the remaining data-driven tabs so they are ready on first visit.
   await Promise.all([loadRisks(), loadVendors(), loadCompliance()]);
+
+  // Deep links like /#unified or /#connections landed on a catalog tab before
+  // its payload existed; fetch it now that boot has finished.
+  ensureTabData(location.hash.slice(1));
 
   // Handle /#assessment/<id> deep links now that assessments are loaded.
   if (pendingAssessmentId !== null) {
@@ -2087,6 +2103,531 @@ $("#chat-form").addEventListener("submit", async (event) => {
     $("#chat-ask").disabled = false;
   }
 });
+
+// ---------------------------------------------------------------------------
+// Unified View — side-by-side control database across every catalog
+// ---------------------------------------------------------------------------
+
+async function loadUnified() {
+  try {
+    if (!state.unified) state.unified = await api("/api/unified");
+  } catch (err) {
+    toast(err.message, "error");
+    return;
+  }
+  renderUnified();
+}
+
+function fwName(key) {
+  const fw = state.frameworks.find((f) => f.key === key);
+  return fw ? fw.name : key;
+}
+
+// Rows currently in the grid with a pre-lowercased search haystack, so typing
+// filters without rebuilding ~1,200 DOM nodes per keystroke.
+let uniRowRegistry = [];
+
+function renderUnified() {
+  const data = state.unified;
+  $("#uni-disclaimer").textContent = data.disclaimer;
+  const total = data.columns.reduce((sum, col) => sum + col.control_count, 0);
+  $("#uni-count").textContent = `${data.columns.length} frameworks · ${total.toLocaleString("en-US")} assessable units`;
+  renderUnifiedColumnChips(data);
+  renderUnifiedLinkChips(data);
+  renderUnifiedGrid(data);
+  applyUniFilter();
+}
+
+function renderUnifiedColumnChips(data) {
+  const wrap = $("#uni-column-chips");
+  wrap.innerHTML = "";
+  for (const col of data.columns) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    const off = state.uniExcluded.has(col.framework);
+    chip.className = "chip" + (off ? " off" : "");
+    chip.textContent = `${col.name} (${col.control_count})`;
+    chip.title = off ? "Hidden — click to show this column" : "Click to hide this column";
+    chip.addEventListener("click", () => {
+      if (state.uniExcluded.has(col.framework)) state.uniExcluded.delete(col.framework);
+      else state.uniExcluded.add(col.framework);
+      renderUnified();
+    });
+    wrap.appendChild(chip);
+  }
+}
+
+function renderUnifiedLinkChips(data) {
+  const wrap = $("#uni-link-chips");
+  wrap.innerHTML = "";
+  // Aggregate entries into one chip per framework pair so the summary stays readable.
+  const pairs = new Map();
+  for (const link of data.links) {
+    const key = `${link.source_framework}|${link.target_framework}`;
+    if (!pairs.has(key)) {
+      pairs.set(key, { source: link.source_framework, target: link.target_framework, total: 0, verified: 0 });
+    }
+    const pair = pairs.get(key);
+    pair.total += 1;
+    if (link.verification === "verified") pair.verified += 1;
+  }
+  for (const pair of pairs.values()) {
+    const candidate = pair.total - pair.verified;
+    const chip = document.createElement("span");
+    chip.className = "chip " + (candidate > 0 ? "warn" : "ok");
+    let text = `${fwName(pair.source)} ↔ ${fwName(pair.target)} · ${pair.total} curated pairs · ${pair.verified} verified`;
+    if (candidate) text += ` · ${candidate} candidate`;
+    chip.textContent = text;
+    wrap.appendChild(chip);
+  }
+}
+
+function renderUnifiedGrid(data) {
+  const grid = $("#uni-grid");
+  grid.innerHTML = "";
+  uniRowRegistry = [];
+  const visible = data.columns.filter((col) => !state.uniExcluded.has(col.framework));
+
+  if (!visible.length) {
+    const empty = document.createElement("p");
+    empty.className = "hint";
+    empty.textContent = "All columns are hidden — enable at least one framework above.";
+    grid.appendChild(empty);
+    return;
+  }
+
+  // Index curated links by "framework|controlId" so linked rows can be marked.
+  const linkIndex = new Map();
+  for (const link of data.links) {
+    for (const [fwKey, id] of [[link.source_framework, link.source_id], [link.target_framework, link.target_id]]) {
+      const key = `${fwKey}|${id}`;
+      if (!linkIndex.has(key)) linkIndex.set(key, []);
+      linkIndex.get(key).push(link);
+    }
+  }
+
+  for (const col of visible) {
+    const colEl = document.createElement("div");
+    colEl.className = "uni-col";
+
+    const head = document.createElement("div");
+    head.className = "uni-col-head";
+    const h3 = document.createElement("h3");
+    h3.textContent = col.name;
+    head.appendChild(h3);
+    const meta = document.createElement("div");
+    meta.className = "uni-col-meta";
+    meta.textContent = `v${col.version} · ${col.publisher} · ${col.control_count} ${pluralize(col.unit)}`;
+    head.appendChild(meta);
+    if (col.scope_status !== "complete") {
+      const scope = document.createElement("span");
+      scope.className = "chip warn";
+      scope.textContent = col.scope_label || "Partial scope";
+      if (col.scope_detail) scope.title = col.scope_detail;
+      head.appendChild(scope);
+    }
+    colEl.appendChild(head);
+
+    const body = document.createElement("div");
+    body.className = "uni-col-body";
+    for (const control of col.controls) {
+      const row = document.createElement("div");
+      row.className = "uni-row";
+      const links = linkIndex.get(`${col.framework}|${control.id}`) || [];
+      if (links.length) {
+        row.classList.add(links.some((l) => l.verification === "verified") ? "linked-verified" : "linked-candidate");
+      }
+
+      const idSpan = document.createElement("span");
+      idSpan.className = "uni-row-id";
+      idSpan.textContent = control.id;
+      row.appendChild(idSpan);
+
+      const titleSpan = document.createElement("span");
+      titleSpan.className = "uni-row-title";
+      titleSpan.textContent = control.title || control.statement.slice(0, 140);
+      row.appendChild(titleSpan);
+
+      if (links.length) {
+        const badge = document.createElement("span");
+        const allVerified = links.every((l) => l.verification === "verified");
+        badge.className = "badge " + (allVerified ? "implemented" : "partial");
+        const rels = [...new Set(links.map((l) => data.relationship_labels[l.relationship] || l.relationship))];
+        badge.textContent = `${rels.join(", ")} · ${allVerified ? "verified" : "candidate"}`;
+        row.appendChild(badge);
+      }
+
+      if (state.showStatements && control.statement) {
+        const stmt = document.createElement("div");
+        stmt.className = "uni-row-statement";
+        stmt.textContent = control.statement;
+        row.appendChild(stmt);
+      }
+
+      body.appendChild(row);
+      uniRowRegistry.push({ el: row, haystack: `${control.id} ${control.title} ${control.statement}`.toLowerCase() });
+    }
+    colEl.appendChild(body);
+    grid.appendChild(colEl);
+  }
+}
+
+function applyUniFilter() {
+  if (!state.unified) return;
+  const needle = $("#uni-search").value.trim().toLowerCase();
+  let shown = 0;
+  for (const entry of uniRowRegistry) {
+    const match = !needle || entry.haystack.includes(needle);
+    entry.el.hidden = !match;
+    if (match) shown += 1;
+  }
+  if (needle) {
+    $("#uni-count").textContent = `${shown.toLocaleString("en-US")} matching units`;
+  } else {
+    const total = state.unified.columns.reduce((sum, col) => sum + col.control_count, 0);
+    $("#uni-count").textContent = `${state.unified.columns.length} frameworks · ${total.toLocaleString("en-US")} assessable units`;
+  }
+}
+
+$("#uni-search").addEventListener("input", () => { if (state.unified) applyUniFilter(); });
+$("#uni-statements").addEventListener("click", () => {
+  state.showStatements = !state.showStatements;
+  $("#uni-statements").textContent = state.showStatements ? "Hide statements" : "Show statements";
+  if (state.unified) renderUnified();
+});
+
+// ---------------------------------------------------------------------------
+// Connection Map — framework-level graph. Hand-rolled SVG because Chart.js v4
+// has no network plugin and the dashboard must stay dependency-free/offline.
+// ---------------------------------------------------------------------------
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const DOMAIN_COLORS = {
+  infosec: "#4f8ef7",
+  "ai-governance": "#7b61ff",
+  "malaysian-regulation": "#2fbf71",
+  other: "#93a0b8",
+};
+
+// Presentational cluster centres — layout only, never an assessed relationship.
+const DOMAIN_CENTERS = {
+  infosec: { x: 235, y: 220 },
+  "ai-governance": { x: 765, y: 220 },
+  "malaysian-regulation": { x: 500, y: 470 },
+  other: { x: 500, y: 120 },
+};
+
+let connSelection = null; // { type: "node" | "edge", key } or null
+
+async function loadConnections() {
+  try {
+    if (!state.connections) state.connections = await api("/api/connections");
+  } catch (err) {
+    toast(err.message, "error");
+    return;
+  }
+  renderConnections();
+}
+
+function svgEl(tag, attrs = {}) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, String(value));
+  return el;
+}
+
+function connLayout(data) {
+  const byDomain = new Map();
+  for (const node of data.nodes) {
+    if (!byDomain.has(node.domain)) byDomain.set(node.domain, []);
+    byDomain.get(node.domain).push(node);
+  }
+  const positions = new Map();
+  for (const [domain, members] of byDomain) {
+    const center = DOMAIN_CENTERS[domain] || DOMAIN_CENTERS.other;
+    const radius = members.length > 1 ? 92 : 0;
+    members.forEach((node, i) => {
+      const angle = -Math.PI / 2 + (i * 2 * Math.PI) / members.length;
+      positions.set(node.key, { x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) });
+    });
+  }
+  return { positions, byDomain };
+}
+
+function edgeColor(edge) {
+  if (edge.kind === "structural") return "#2fbf71";
+  if (edge.verified > 0) return "#4f8ef7";
+  return "#f0a72e";
+}
+
+function renderConnections() {
+  const data = state.connections;
+  $("#conn-disclaimer").textContent = data.disclaimer;
+  const verifiedPairs = data.edges.reduce((sum, e) => sum + e.verified, 0);
+  $("#conn-count").textContent = `${data.nodes.length} frameworks · ${data.edges.length} documented connections · ${verifiedPairs} verified pairs`;
+  renderConnLegend(data);
+  renderConnGraph(data);
+  renderConnEdgeTable(data);
+  renderConnDetail();
+}
+
+function renderConnLegend(data) {
+  const wrap = $("#conn-legend");
+  wrap.innerHTML = "";
+  for (const [domain, label] of Object.entries(data.domains)) {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.innerHTML = "";
+    const dot = document.createElement("span");
+    dot.className = "conn-legend-dot";
+    dot.style.background = DOMAIN_COLORS[domain] || DOMAIN_COLORS.other;
+    chip.appendChild(dot);
+    chip.appendChild(document.createTextNode(label));
+    wrap.appendChild(chip);
+  }
+  const kinds = [
+    { color: "#4f8ef7", text: "Curated crosswalk (verified pairs)", dashed: false },
+    { color: "#f0a72e", text: "Curated crosswalk (candidate only)", dashed: true },
+    { color: "#2fbf71", text: "Catalog-declared structural link", dashed: true },
+  ];
+  for (const kind of kinds) {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    const line = document.createElement("span");
+    line.className = "conn-legend-line";
+    line.style.borderColor = kind.color;
+    if (kind.dashed) line.style.borderStyle = "dashed";
+    chip.appendChild(line);
+    chip.appendChild(document.createTextNode(kind.text));
+    wrap.appendChild(chip);
+  }
+}
+
+function renderConnGraph(data) {
+  const svg = $("#conn-svg");
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  const { positions, byDomain } = connLayout(data);
+  const nodeByKey = new Map(data.nodes.map((n) => [n.key, n]));
+
+  // Edges first so labels and nodes render on top of them.
+  for (const edge of data.edges) {
+    const a = positions.get(edge.source);
+    const b = positions.get(edge.target);
+    if (!a || !b) continue;
+    const key = `${edge.kind}:${edge.source}->${edge.target}`;
+    const color = edgeColor(edge);
+    const width = edge.kind === "structural" ? 2 : 1.5 + Math.sqrt(edge.pairs) * 1.4;
+    const line = svgEl("line", {
+      x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+      stroke: color,
+      "stroke-width": width.toFixed(1),
+      class: "conn-edge",
+      "data-edge": key,
+    });
+    if (edge.kind === "structural" || edge.verified === 0) line.setAttribute("stroke-dasharray", "7 5");
+    const title = svgEl("title");
+    title.textContent = `${nodeByKey.get(edge.source)?.name || edge.source} ↔ ${nodeByKey.get(edge.target)?.name || edge.target}: ${edge.label}`;
+    line.appendChild(title);
+    line.addEventListener("click", (event) => {
+      event.stopPropagation();
+      connSelection = { type: "edge", key };
+      renderConnGraph(data);
+      renderConnDetail();
+    });
+    svg.appendChild(line);
+  }
+
+  // Domain cluster labels — presentational grouping, stated as such in the hint.
+  // Drawn after edges so crossing lines never obscure the text.
+  for (const [domain] of byDomain) {
+    const center = DOMAIN_CENTERS[domain] || DOMAIN_CENTERS.other;
+    const label = svgEl("text", { x: center.x, y: Math.max(center.y - 150, 24), "text-anchor": "middle", class: "conn-domain-label" });
+    label.textContent = data.domains[domain] || domain;
+    svg.appendChild(label);
+  }
+
+  // Nodes.
+  for (const node of data.nodes) {
+    const pos = positions.get(node.key);
+    if (!pos) continue;
+    const radius = 12 + Math.sqrt(node.control_count) * 2.0;
+    const color = DOMAIN_COLORS[node.domain] || DOMAIN_COLORS.other;
+    const group = svgEl("g", { class: "conn-node", "data-node": node.key });
+
+    const circle = svgEl("circle", { cx: pos.x, cy: pos.y, r: radius.toFixed(1), fill: color, "fill-opacity": 0.22, stroke: color, "stroke-width": 2 });
+    if (node.scope_status !== "complete") circle.setAttribute("stroke-dasharray", "4 3");
+    group.appendChild(circle);
+
+    const countText = svgEl("text", { x: pos.x, y: pos.y + 4, "text-anchor": "middle", class: "conn-node-count" });
+    countText.textContent = String(node.control_count);
+    group.appendChild(countText);
+
+    const nameLines = node.name.length > 26 ? [node.name.slice(0, 24) + "…", node.name.slice(24, 50)] : [node.name];
+    nameLines.forEach((text, i) => {
+      const label = svgEl("text", { x: pos.x, y: pos.y + radius + 15 + i * 13, "text-anchor": "middle", class: "conn-node-label" });
+      label.textContent = text;
+      group.appendChild(label);
+    });
+
+    const title = svgEl("title");
+    title.textContent = `${node.name} v${node.version} · ${node.control_count} ${pluralize(node.unit)}${node.scope_status !== "complete" ? ` · ${node.scope_label || "partial scope"}` : ""}`;
+    group.appendChild(title);
+
+    group.addEventListener("click", (event) => {
+      event.stopPropagation();
+      connSelection = { type: "node", key: node.key };
+      renderConnGraph(data);
+      renderConnDetail();
+    });
+    svg.appendChild(group);
+  }
+
+  applyConnHighlight(data, positions);
+}
+
+// Click on empty canvas clears the selection. Attached once at module scope —
+// renderConnGraph re-runs on every selection change and must not stack listeners.
+$("#conn-svg").addEventListener("click", () => {
+  if (!state.connections) return;
+  connSelection = null;
+  renderConnGraph(state.connections);
+  renderConnDetail();
+});
+
+function applyConnHighlight(data, positions) {
+  const svg = $("#conn-svg");
+  const connectedNodes = new Set();
+  if (connSelection && connSelection.type === "node") connectedNodes.add(connSelection.key);
+
+  for (const line of $$(".conn-edge", svg)) {
+    const key = line.getAttribute("data-edge");
+    const [kind, pair] = [key.split(":")[0], key.slice(key.indexOf(":") + 1)];
+    const [source, target] = pair.split("->");
+    const active = connSelection
+      ? (connSelection.type === "edge" && key === connSelection.key)
+        || (connSelection.type === "node" && (source === connSelection.key || target === connSelection.key))
+      : true;
+    line.classList.toggle("dim", !active);
+    if (active && connSelection && connSelection.type === "node") {
+      connectedNodes.add(source);
+      connectedNodes.add(target);
+    }
+  }
+  for (const group of $$(".conn-node", svg)) {
+    const key = group.getAttribute("data-node");
+    const active = !connSelection || connSelection.type === "edge" || connectedNodes.has(key);
+    group.classList.toggle("dim", !active);
+  }
+}
+
+function renderConnDetail() {
+  const body = $("#conn-detail-body");
+  body.innerHTML = "";
+  const data = state.connections;
+  if (!data) return;
+
+  if (!connSelection) {
+    const hint = document.createElement("p");
+    hint.className = "hint";
+    hint.textContent = "Select a framework node or an edge to inspect it. Node size reflects control count; dashed rings mark partial-scope catalogs.";
+    body.appendChild(hint);
+    return;
+  }
+
+  if (connSelection.type === "node") {
+    const node = data.nodes.find((n) => n.key === connSelection.key);
+    if (!node) return;
+    const name = document.createElement("h4");
+    name.textContent = node.name;
+    body.appendChild(name);
+    const rows = [
+      ["Version", `v${node.version}`],
+      ["Publisher", node.publisher],
+      ["Unit", pluralize(node.unit)],
+      ["Controls", String(node.control_count)],
+      ["Scope", node.scope_status === "complete" ? "Complete catalog" : `${node.scope_label || "Partial scope"} — ${node.scope_detail || "see Frameworks tab"}`],
+    ];
+    for (const [label, value] of rows) {
+      const p = document.createElement("p");
+      p.className = "meta";
+      const strong = document.createElement("strong");
+      strong.textContent = `${label}: `;
+      p.appendChild(strong);
+      p.appendChild(document.createTextNode(value));
+      body.appendChild(p);
+    }
+    const edges = data.edges.filter((e) => e.source === node.key || e.target === node.key);
+    const edgeTitle = document.createElement("h4");
+    edgeTitle.textContent = `Connections (${edges.length})`;
+    body.appendChild(edgeTitle);
+    if (!edges.length) {
+      const none = document.createElement("p");
+      none.className = "hint";
+      none.textContent = "No documented cross-framework connections for this catalog yet.";
+      body.appendChild(none);
+    }
+    for (const edge of edges) {
+      const other = edge.source === node.key ? edge.target : edge.source;
+      const p = document.createElement("p");
+      p.className = "meta";
+      p.textContent = `${edge.source === node.key ? "→" : "←"} ${fwName(other)}: ${edge.label}`;
+      body.appendChild(p);
+    }
+    return;
+  }
+
+  const edge = data.edges.find((e) => `${e.kind}:${e.source}->${e.target}` === connSelection.key);
+  if (!edge) return;
+  const title = document.createElement("h4");
+  title.textContent = `${fwName(edge.source)} ↔ ${fwName(edge.target)}`;
+  body.appendChild(title);
+  const kindP = document.createElement("p");
+  kindP.className = "meta";
+  kindP.textContent = edge.kind === "crosswalk" ? "Curated crosswalk (hand-checked control pairs)" : "Structural link declared by the catalogs themselves";
+  body.appendChild(kindP);
+  const countsP = document.createElement("p");
+  countsP.className = "meta";
+  countsP.textContent = `${edge.pairs} pairs · ${edge.verified} verified · ${edge.candidate} candidate`;
+  body.appendChild(countsP);
+  const relEntries = Object.entries(edge.relationships || {});
+  if (relEntries.length) {
+    const relTitle = document.createElement("h4");
+    relTitle.textContent = "Relationship breakdown";
+    body.appendChild(relTitle);
+    for (const [rel, count] of relEntries) {
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      chip.textContent = `${data.relationship_labels[rel] || rel}: ${count}`;
+      body.appendChild(chip);
+    }
+  }
+}
+
+function renderConnEdgeTable(data) {
+  const tbody = $("#conn-edge-table tbody");
+  tbody.innerHTML = "";
+  for (const edge of data.edges) {
+    const tr = document.createElement("tr");
+    tr.className = "clickable";
+    tr.appendChild(cell(fwName(edge.source)));
+    tr.appendChild(cell(fwName(edge.target)));
+    tr.appendChild(cell(edge.kind === "crosswalk" ? "Curated crosswalk" : "Structural"));
+    tr.appendChild(cell(String(edge.pairs)));
+    tr.appendChild(cell(String(edge.verified)));
+    tr.appendChild(cell(String(edge.candidate)));
+    const relTd = cell(Object.entries(edge.relationships || {})
+      .map(([rel, count]) => `${data.relationship_labels[rel] || rel}: ${count}`)
+      .join(" · ") || "—");
+    tr.appendChild(relTd);
+    tr.addEventListener("click", () => {
+      connSelection = { type: "edge", key: `${edge.kind}:${edge.source}->${edge.target}` };
+      renderConnGraph(data);
+      renderConnDetail();
+      activateTab("connections");
+    });
+    tbody.appendChild(tr);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Boot

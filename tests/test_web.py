@@ -695,3 +695,86 @@ def test_status_filter_ui_wiring(api):
     js = api.get("/app.js").text
     for fn in ("fillStatusFilter", "applyStatusFilter", "GAP_STATUS_ORDER"):
         assert fn in js
+
+
+# ---------------------------------------------------------------------------
+# Unified view + connection map (catalog-level, cross-framework)
+# ---------------------------------------------------------------------------
+
+def test_unified_endpoint(api):
+    """Columns mirror source catalogs verbatim; links only from curated crosswalks."""
+    payload = api.get("/api/unified").json()
+
+    frameworks = {f["key"] for f in api.get("/api/frameworks").json()}
+    columns = {col["framework"]: col for col in payload["columns"]}
+    assert set(columns) == frameworks  # every loaded catalog gets exactly one column
+
+    for col in payload["columns"]:
+        assert col["control_count"] == len(col["controls"]) > 0
+        for control in col["controls"]:
+            assert control["id"] and control["statement"]
+            assert isinstance(control["group"], str)
+
+    # Every link must resolve to real controls in two loaded columns, and carry
+    # a verification status from the crosswalk vocabulary. Deliberately not
+    # pinned to counts: the curated file may grow or be re-verified over time.
+    for link in payload["links"]:
+        assert link["source_framework"] in columns and link["target_framework"] in columns
+        src_ids = {c["id"] for c in columns[link["source_framework"]]["controls"]}
+        tgt_ids = {c["id"] for c in columns[link["target_framework"]]["controls"]}
+        assert link["source_id"] in src_ids, f"unresolved source id {link['source_id']}"
+        assert link["target_id"] in tgt_ids, f"unresolved target id {link['target_id']}"
+        assert link["verification"] in ("candidate", "verified")
+        assert link["relationship"] in payload["relationship_labels"]
+
+    # The disclaimer must state the no-invented-taxonomy stance.
+    assert "no shared taxonomy" in payload["disclaimer"]
+    assert "curated crosswalk" in payload["disclaimer"]
+
+
+def test_connections_endpoint(api):
+    """Nodes = all frameworks; edges only from curated crosswalks + structural links."""
+    payload = api.get("/api/connections").json()
+
+    frameworks = {f["key"] for f in api.get("/api/frameworks").json()}
+    nodes = {node["key"]: node for node in payload["nodes"]}
+    assert set(nodes) == frameworks
+    for node in payload["nodes"]:
+        assert node["control_count"] > 0
+        assert node["domain"] in (*payload["domains"], "other")
+
+    kinds = {edge["kind"] for edge in payload["edges"]}
+    assert kinds <= {"crosswalk", "structural"}
+
+    # The curated BNM RMiT <-> ISO 27001 crosswalk must appear as one edge whose
+    # verification split is internally consistent (verified + candidate == pairs).
+    bnm_iso = [e for e in payload["edges"]
+               if e["kind"] == "crosswalk" and {e["source"], e["target"]} == {"bnm-rmit", "iso27001"}]
+    assert len(bnm_iso) == 1
+    edge = bnm_iso[0]
+    assert edge["pairs"] > 0
+    assert edge["verified"] + edge["candidate"] == edge["pairs"]
+    assert sum(edge["relationships"].values()) == edge["pairs"]
+
+    # GenAI Profile -> AI RMF structural edge: engine mirrors catalog parent IDs.
+    structural = [e for e in payload["edges"] if e["kind"] == "structural"]
+    assert len(structural) == 1
+    struct = structural[0]
+    assert (struct["source"], struct["target"]) == ("genai-profile", "nist-ai-rmf")
+    assert struct["pairs"] > 0 and struct["candidate"] == 0
+
+    # Disclaimer must label domain clusters as presentational, not assessed.
+    assert "presentational" in payload["disclaimer"]
+
+
+def test_unified_connections_ui_wiring(api):
+    """Guard against half-wired frontend states: tab markup + JS functions must exist."""
+    page = api.get("/").text
+    for marker in ('data-tab="unified"', 'id="tab-unified"', 'id="uni-grid"', 'id="uni-search"',
+                   'data-tab="connections"', 'id="tab-connections"', 'id="conn-svg"',
+                   'id="conn-detail-body"', 'id="conn-edge-table"'):
+        assert marker in page
+    js = api.get("/app.js").text
+    for fn in ("loadUnified", "renderUnifiedGrid", "applyUniFilter", "ensureTabData",
+               "loadConnections", "renderConnGraph", "renderConnDetail", "connLayout"):
+        assert fn in js
