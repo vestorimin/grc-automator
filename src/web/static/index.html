@@ -17,7 +17,8 @@
   </header>
 
   <nav class="tabs" id="tabs">
-    <button data-tab="dashboard" class="tab active">Dashboard</button>
+    <button data-tab="compliance" class="tab active">Compliance</button>
+    <button data-tab="dashboard" class="tab">Dashboard</button>
     <button data-tab="assessments" class="tab">Assessments</button>
     <button data-tab="frameworks" class="tab">Frameworks</button>
     <button data-tab="risk" class="tab">Risk Register</button>
@@ -26,8 +27,59 @@
   </nav>
 
   <main>
+    <!-- =========================== COMPLIANCE ============================ -->
+    <section id="tab-compliance" class="tab-panel active">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Compliance by standard</h2>
+          <span class="hint">weighted coverage of declared controls &middot; partial catalogs are labelled mapped-scope, never whole-standard</span>
+          <div class="btn-row">
+            <a class="btn small" href="/api/compliance/export.csv" download>Export CSV</a>
+            <a class="btn small" href="/api/compliance/export.pdf" download>Export PDF</a>
+            <a class="btn small" href="/api/compliance/export.docx" download>Export DOCX</a>
+          </div>
+        </div>
+        <p class="empty-note" id="compliance-empty" hidden>No assessments yet &mdash; create one on the Assessments tab.</p>
+        <div class="card-grid" id="compliance-cards"></div>
+        <table class="table compact" id="compliance-table">
+          <thead><tr><th>Assessment</th><th>Standard</th><th>Scope</th><th>Met / Applicable</th><th>Coverage</th><th>Maturity</th><th>Updated</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Maturity radar</h2>
+          <label class="inline-label">Assessment
+            <select id="comp-assessment-select"><option value="">— none —</option></select>
+          </label>
+          <span id="comp-overall" class="chip" hidden></span>
+        </div>
+        <div class="chart-grid">
+          <div class="chart-box">
+            <h3 id="comp-radar-title">Current vs target by domain</h3>
+            <canvas id="chart-comp-radar"></canvas>
+            <p class="empty-note" id="comp-radar-empty" hidden>Select an assessment with declared states.</p>
+          </div>
+          <div class="chart-box">
+            <h3>Domains</h3>
+            <p class="hint">Click a legend entry to toggle a series. Tab through the domains below for details &middot; Enter or click opens that domain's gaps.</p>
+            <div id="comp-domain-chips" class="chip-row"></div>
+            <p id="comp-domain-info"></p>
+          </div>
+        </div>
+        <div id="comp-drilldown" hidden>
+          <h3 id="comp-drilldown-title"></h3>
+          <table class="table compact" id="comp-drilldown-table">
+            <thead><tr><th>ID</th><th>Title</th><th>Status</th><th>Evidence</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <!-- ============================ DASHBOARD ============================ -->
-    <section id="tab-dashboard" class="tab-panel active">
+    <section id="tab-dashboard" class="tab-panel">
       <div class="kpi-row" id="kpi-row"></div>
 
       <div class="panel">

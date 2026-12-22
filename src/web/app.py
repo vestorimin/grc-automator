@@ -13,6 +13,7 @@ Design notes:
 
 import re
 import socket
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +29,7 @@ from .. import __version__
 from ..ai.client import BasaltClient
 from ..ai.grc_assistant import GrcAssistant
 from ..ai.summary_writer import write_executive_summary
-from ..engines import coverage_map, crosswalk, gap_analyzer, mapper
+from ..engines import compliance_report, coverage_map, crosswalk, gap_analyzer, mapper
 from ..engines import maturity as maturity_engine
 from ..engines import risk_scorer, summary_report, tpsa as tpsa_engine
 from ..models.db import (
@@ -261,6 +262,9 @@ def list_frameworks() -> list[dict]:
             "license": catalog.license,
             "verified_date": catalog.verified_date,
             "unit": catalog.unit,
+            "scope_status": catalog.scope_status,
+            "scope_label": catalog.scope_label,
+            "scope_detail": catalog.scope_detail,
             "control_count": len(catalog.controls),
             "source_url": catalog.source_url,
         }
@@ -623,6 +627,95 @@ def unified_maturity() -> dict:
     result = maturity_engine.unified_maturity(pairs)
     result["frameworks"] = sorted(merged)
     return result
+
+
+# ---------------------------------------------------------------------------
+# Compliance overview (cross-standard dashboard + exports)
+# ---------------------------------------------------------------------------
+
+def _compliance_entries(session) -> list[dict]:
+    """One entry per assessment: gap summary, maturity and catalog scope labelling.
+
+    Assessments whose framework is no longer loaded are skipped rather than
+    reported with invented numbers; the frontend surfaces this honestly.
+    """
+    assessments = session.query(Assessment).order_by(Assessment.updated_at.desc()).all()
+    entries: list[dict] = []
+    for a in assessments:
+        catalog = _state["catalogs"].get(a.framework)
+        if catalog is None:  # pragma: no cover - loader and DB stay in sync
+            continue
+        states = _states_dict(session, a.id)
+        gap = gap_analyzer.analyze(catalog, states)
+        entries.append(
+            {
+                "assessment_id": a.id,
+                "name": a.name,
+                "framework": a.framework,
+                "framework_name": catalog.name,
+                "version": catalog.version,
+                "scope_status": catalog.scope_status,
+                "scope_label": catalog.scope_label,
+                "scope_detail": catalog.scope_detail,
+                "summary": gap["summary"],
+                "maturity": maturity_engine.overall_maturity(catalog, states),
+                "updated_at": a.updated_at.isoformat(timespec="seconds"),
+            }
+        )
+    return entries
+
+
+@app.get("/api/compliance")
+def compliance_overview() -> dict:
+    """Cross-standard compliance overview for the Compliance dashboard.
+
+    Each entry carries met/assessable counts, coverage %, overall maturity and
+    the catalog's scope labelling, so a partial-scope percentage is always
+    presented as mapped-scope — never as a whole-standard figure.
+    """
+    _ensure_initialized()
+    with _session() as session:
+        entries = _compliance_entries(session)
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "entries": entries,
+    }
+
+
+@app.get("/api/compliance/export.csv")
+def compliance_export_csv() -> Response:
+    _ensure_initialized()
+    with _session() as session:
+        entries = _compliance_entries(session)
+    return Response(
+        content=compliance_report.render_csv(entries),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="compliance_overview.csv"'},
+    )
+
+
+@app.get("/api/compliance/export.pdf")
+def compliance_export_pdf() -> Response:
+    _ensure_initialized()
+    with _session() as session:
+        entries = _compliance_entries(session)
+    return Response(
+        content=compliance_report.render_pdf(entries),
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="compliance_overview.pdf"'},
+    )
+
+
+@app.get("/api/compliance/export.docx")
+def compliance_export_docx() -> Response:
+    _ensure_initialized()
+    with _session() as session:
+        entries = _compliance_entries(session)
+    return Response(
+        content=compliance_report.render_docx(entries),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": 'attachment; filename="compliance_overview.docx"'},
+    )
 
 
 # ---------------------------------------------------------------------------

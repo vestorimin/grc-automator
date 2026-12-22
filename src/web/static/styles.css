@@ -51,6 +51,16 @@ body {
 .chip.ok { color: var(--green); border-color: rgba(47, 191, 113, 0.4); }
 .chip.warn { color: var(--amber); border-color: rgba(240, 167, 46, 0.4); }
 
+/* Keyboard-focusable domain chips on the Compliance radar panel. */
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+button.chip { cursor: pointer; font: inherit; color: var(--text); }
+button.chip:hover { border-color: var(--accent); }
+button.chip:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+
+/* Compliance card headline figure — amber when the catalog scope is partial. */
+.comp-value { font-size: 20px; font-weight: 700; margin: 6px 0 2px; }
+.fw-card.partial .comp-value { color: var(--amber); }
+
 .tabs {
   display: flex;
   gap: 4px;

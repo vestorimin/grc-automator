@@ -21,6 +21,8 @@ FRAMEWORK_FILES = {
     "nist-ai-rmf": "nist_ai_rmf.yaml",
     "iso42001": "iso42001.yaml",
     "genai-profile": "genai_profile.yaml",
+    "nist-sp800-53": "nist_sp800_53.yaml",
+    "mas-trm": "mas_trm.yaml",
 }
 
 # Friendly aliases (matched after lowercasing and stripping non-alphanumerics).
@@ -34,6 +36,14 @@ ALIASES = {
     "genai-profile": {
         "genai", "genaiprofile", "gaiprofile", "generativeai", "generativeaiprofile",
         "nistgenai", "nistgenerativeaiprofile", "genaiplaybook",
+    },
+    "nist-sp800-53": {
+        "sp80053", "nistsp80053", "80053", "nistsp80053rev5", "sp80053rev5",
+        "sp80053r5", "securityandprivacycontrols",
+    },
+    "mas-trm": {
+        "trm", "mas", "mastrm", "mastrmguidelines", "technologyriskmanagement",
+        "masguidelines",
     },
 }
 
@@ -56,6 +66,7 @@ def load_framework(key: str) -> FrameworkCatalog:
     path = FRAMEWORKS_DIR / FRAMEWORK_FILES[key]
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
 
+    scope = data.get("scope") or {}
     base = {
         "framework": key,
         "name": data["name"],
@@ -64,6 +75,9 @@ def load_framework(key: str) -> FrameworkCatalog:
         "source_url": data.get("source_url", ""),
         "license": data.get("license", ""),
         "verified_date": str(data.get("verified_date", "")),
+        "scope_status": scope.get("status", "complete"),
+        "scope_label": scope.get("label", ""),
+        "scope_detail": scope.get("detail", ""),
     }
 
     if key == "iso27001":
@@ -219,6 +233,40 @@ def load_framework(key: str) -> FrameworkCatalog:
             for c in data["annex_a_controls"]
         )
         unit = "requirement"
+    elif key == "nist-sp800-53":
+        # 300 active base controls grouped by the 20 control families.
+        family_names = {f["id"]: f["name"] for f in data.get("families", [])}
+        controls = [
+            Control(
+                id=c["id"],
+                framework=key,
+                title=c["title"],
+                statement=c["statement"],
+                parent=c.get("family"),
+                extra={"parent_label": family_names.get(c.get("family"), "")},
+            )
+            for c in data["controls"]
+        ]
+        unit = "control"
+    elif key == "mas-trm":
+        # 64 units: 61 subsections (Sections 3-15) + Annexes A/B/C. Each clause
+        # carries its own verbatim heading title; there is no S/G type split
+        # because TRM is guidance throughout ("should" language).
+        section_titles = {str(s["id"]): s["title"] for s in data.get("sections", [])}
+        controls = [
+            Control(
+                id=str(c["id"]),
+                framework=key,
+                title=c["title"],
+                statement=c["requirement"],
+                parent=str(c["section"]),
+                extra={
+                    "parent_label": section_titles.get(str(c["section"]), ""),
+                },
+            )
+            for c in data["clauses"]
+        ]
+        unit = "clause"
     else:  # pragma: no cover — guarded by the key check above
         raise KeyError(f"No parser for framework '{key}'")
 

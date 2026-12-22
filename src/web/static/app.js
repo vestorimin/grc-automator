@@ -89,6 +89,7 @@ Chart.defaults.font.family = CHART_DEFAULTS.font.family;
 const state = {
   frameworks: [],          // from /api/frameworks
   assessments: [],         // from /api/assessments
+  compliance: [],          // from /api/compliance (per-assessment entries)
   currentAssessmentId: null,
   currentVendorId: null,
 };
@@ -111,6 +112,8 @@ $("#tabs").addEventListener("click", (event) => {
   const btn = event.target.closest(".tab");
   if (!btn) return;
   activateTab(btn.dataset.tab);
+  // Compliance figures can change whenever assessments are edited elsewhere.
+  if (btn.dataset.tab === "compliance") loadCompliance();
 });
 
 // Deep links: opening /#risk lands directly on that tab; /#assessment/3 opens
@@ -150,7 +153,7 @@ async function boot() {
   renderDashboardKpis();
   refreshDashboard();
   // Populate the remaining data-driven tabs so they are ready on first visit.
-  await Promise.all([loadRisks(), loadVendors()]);
+  await Promise.all([loadRisks(), loadVendors(), loadCompliance()]);
 
   // Handle /#assessment/<id> deep links now that assessments are loaded.
   if (pendingAssessmentId !== null) {
@@ -181,6 +184,250 @@ async function loadAssessments() {
   state.assessments = await api("/api/assessments");
   renderAssessmentTable();
   renderAssessmentSelect();
+}
+
+// ---------------------------------------------------------------------------
+// Compliance dashboard
+// ---------------------------------------------------------------------------
+
+async function loadCompliance() {
+  try {
+    const data = await api("/api/compliance");
+    state.compliance = data.entries;
+  } catch (err) {
+    toast(err.message, "error");
+    return;
+  }
+  renderComplianceCards();
+  renderComplianceTable();
+  renderCompAssessmentSelect();
+}
+
+function isPartialScope(entry) {
+  return entry.scope_status === "partial";
+}
+
+// Partial catalogs never quote a whole-standard percentage: the figure is
+// always labelled as mapped-scope coverage of the portion we catalogued.
+function complianceFigureLabel(entry) {
+  return isPartialScope(entry) ? "Mapped-Scope Compliance %" : "Compliance %";
+}
+
+function renderComplianceCards() {
+  const grid = $("#compliance-cards");
+  $("#compliance-empty").hidden = state.compliance.length > 0;
+  grid.innerHTML = "";
+  for (const e of state.compliance) {
+    const card = document.createElement("div");
+    card.className = "fw-card" + (isPartialScope(e) ? " partial" : "");
+    card.innerHTML = `
+      <h3></h3>
+      <p class="meta comp-framework"></p>
+      <p class="meta comp-scope"></p>
+      <p class="comp-value"></p>
+      <p class="meta comp-figure-label"></p>
+      <p class="meta comp-meta"></p>`;
+    $("h3", card).textContent = e.name;
+    $(".comp-framework", card).textContent = `${e.framework_name} v${e.version}`;
+    const scopeP = $(".comp-scope", card);
+    scopeP.appendChild(badge(isPartialScope(e) ? "Mapped scope" : "Full catalog", isPartialScope(e) ? "partial" : "implemented"));
+    scopeP.append(` ${e.scope_label}`);
+    if (e.scope_detail) scopeP.title = e.scope_detail;
+    $(".comp-value", card).textContent = `${e.summary.coverage_pct}%`;
+    $(".comp-figure-label", card).textContent = complianceFigureLabel(e);
+    const m = e.maturity || {};
+    $(".comp-meta", card).textContent =
+      `Maturity ${m.level === null ? "—" : `L${m.level} ${m.label}`} · ${e.summary.gap_count} open gaps · updated ${(e.updated_at || "").slice(0, 10)}`;
+    grid.appendChild(card);
+  }
+}
+
+function renderComplianceTable() {
+  const tbody = $("#compliance-table tbody");
+  tbody.innerHTML = "";
+  for (const e of state.compliance) {
+    const tr = document.createElement("tr");
+    tr.appendChild(cell(e.name));
+    tr.appendChild(cell(`${e.framework_name} v${e.version}`));
+    const scopeTd = document.createElement("td");
+    scopeTd.appendChild(badge(isPartialScope(e) ? "Mapped scope" : "Full catalog", isPartialScope(e) ? "partial" : "implemented"));
+    if (e.scope_detail) scopeTd.title = e.scope_detail;
+    tr.appendChild(scopeTd);
+    tr.appendChild(cell(`${e.summary.by_status.implemented} / ${e.summary.assessable}`));
+    const covTd = document.createElement("td");
+    if (isPartialScope(e)) {
+      // Amber badge keeps the mapped-scope caveat visible on every row.
+      covTd.appendChild(badge(`Mapped-scope ${e.summary.coverage_pct}%`, "partial"));
+    } else {
+      covTd.textContent = `${e.summary.coverage_pct}%`;
+    }
+    tr.appendChild(covTd);
+    const matTd = document.createElement("td");
+    const m = e.maturity || {};
+    if (m.level !== null && m.level !== undefined) {
+      matTd.appendChild(badge(`L${m.level} ${m.label}`, m.level >= 3 ? "implemented" : "partial"));
+    } else {
+      matTd.textContent = "—";
+    }
+    tr.appendChild(matTd);
+    tr.appendChild(cell((e.updated_at || "").slice(0, 10)));
+    tbody.appendChild(tr);
+  }
+}
+
+function renderCompAssessmentSelect() {
+  const select = $("#comp-assessment-select");
+  const previous = select.value;
+  select.innerHTML = '<option value="">— none —</option>';
+  for (const e of state.compliance) {
+    const opt = document.createElement("option");
+    opt.value = String(e.assessment_id);
+    opt.textContent = `${e.name} (${e.framework_name})`;
+    select.appendChild(opt);
+  }
+  // Keep a still-valid selection; otherwise default to the most recent entry.
+  const valid = previous && state.compliance.some((e) => String(e.assessment_id) === previous);
+  select.value = valid ? previous : (state.compliance.length ? String(state.compliance[0].assessment_id) : "");
+  renderCompRadar(select.value ? Number(select.value) : null);
+}
+
+$("#comp-assessment-select").addEventListener("change", (event) => {
+  renderCompRadar(event.target.value ? Number(event.target.value) : null);
+});
+
+async function renderCompRadar(assessmentId) {
+  const chip = $("#comp-overall");
+  const empty = $("#comp-radar-empty");
+  const chipsWrap = $("#comp-domain-chips");
+  const info = $("#comp-domain-info");
+  const drill = $("#comp-drilldown");
+  chip.hidden = true;
+  chipsWrap.innerHTML = "";
+  info.textContent = "";
+  drill.hidden = true;
+
+  if (!assessmentId) {
+    empty.hidden = false;
+    if (charts["chart-comp-radar"]) { charts["chart-comp-radar"].destroy(); delete charts["chart-comp-radar"]; }
+    return;
+  }
+
+  let maturity;
+  try {
+    maturity = await api(`/api/assessments/${assessmentId}/maturity`);
+  } catch (err) {
+    toast(err.message, "error");
+    return;
+  }
+
+  const entry = state.compliance.find((e) => e.assessment_id === assessmentId);
+  $("#comp-radar-title").textContent =
+    `Current vs target by domain — ${entry ? entry.framework_name : maturity.framework_name}`;
+
+  const overall = maturity.overall || {};
+  if (overall.score !== null && overall.score !== undefined) {
+    chip.hidden = false;
+    chip.textContent = `Overall L${overall.level} ${overall.label} · score ${Number(overall.score).toFixed(2)} (${overall.assessed}/${overall.total} assessed)`;
+    chip.className = "chip " + (overall.level >= 3 ? "ok" : "warn");
+  }
+
+  const domains = maturity.domains.filter((d) => d.score !== null);
+  empty.hidden = domains.length > 0;
+  if (!domains.length) {
+    if (charts["chart-comp-radar"]) { charts["chart-comp-radar"].destroy(); delete charts["chart-comp-radar"]; }
+    return;
+  }
+
+  makeChart("chart-comp-radar", {
+    type: "radar",
+    data: {
+      labels: domains.map((d) => d.domain),
+      datasets: [
+        {
+          label: "Current",
+          data: domains.map((d) => d.score * 5), // score is 0-1; radar axis is 0-5 levels
+          borderColor: "#4f8ef7",
+          backgroundColor: "rgba(79,142,247,0.25)",
+          pointBackgroundColor: "#4f8ef7",
+        },
+        {
+          label: "Target (level 4)",
+          data: domains.map(() => 4),
+          borderColor: "#2fbf71",
+          backgroundColor: "transparent",
+          borderDash: [6, 4],
+          pointRadius: 0,
+        },
+      ],
+    },
+    options: {
+      scales: { r: { min: 0, max: 5, ticks: { stepSize: 1 } } },
+      plugins: {
+        legend: { position: "bottom" }, // clicking a legend entry toggles its series
+        tooltip: {
+          callbacks: {
+            label: (ctx) => `${ctx.dataset.label}: ${Number(ctx.raw).toFixed(2)} / 5`,
+          },
+        },
+      },
+      onClick: (evt, _elements, chart) => {
+        const points = chart.getElementsAtEventForMode(evt, "nearest", { intersect: false }, true);
+        if (!points.length) return;
+        compDrillDown(domains[points[0].index].domain);
+      },
+    },
+  });
+
+  // Keyboard-accessible domain chips: canvas points cannot be focused, so each
+  // domain also gets a real button (Tab to focus, Enter/Space or click to drill).
+  for (const d of domains) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip";
+    btn.textContent = `${d.domain} · ${d.score.toFixed(2)}`;
+    btn.title = `${d.assessed}/${d.total} assessed — level ${d.level} (${d.label}). Open this domain's gaps.`;
+    const showInfo = () => {
+      info.textContent = `${d.domain}: ${d.assessed}/${d.total} assessed · level ${d.level} (${d.label})${d.description ? ` — ${d.description}` : ""}`;
+    };
+    btn.addEventListener("mouseenter", showInfo);
+    btn.addEventListener("focus", showInfo);
+    btn.addEventListener("click", () => compDrillDown(d.domain));
+    chipsWrap.appendChild(btn);
+  }
+}
+
+async function compDrillDown(domain) {
+  const assessmentId = $("#comp-assessment-select").value;
+  if (!assessmentId) return;
+  try {
+    const gap = await api(`/api/assessments/${assessmentId}/gap`);
+    const rows = (gap.gaps || []).filter((g) => g.group === domain);
+    $("#comp-drilldown").hidden = false;
+    $("#comp-drilldown-title").textContent = `${domain} — ${rows.length} open ${pluralize("gap")}`;
+    const tbody = $("#comp-drilldown-table tbody");
+    tbody.innerHTML = "";
+    if (!rows.length) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 4;
+      td.textContent = "No open gaps in this domain — nothing declared is missing or partial.";
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+    for (const g of rows) {
+      const tr = document.createElement("tr");
+      tr.appendChild(cell(g.id));
+      tr.appendChild(cell(g.title));
+      const statusTd = document.createElement("td");
+      statusTd.appendChild(statusBadge(g.status));
+      tr.appendChild(statusTd);
+      tr.appendChild(cell(g.evidence || "—"));
+      tbody.appendChild(tr);
+    }
+  } catch (err) {
+    toast(err.message, "error");
+  }
 }
 
 // ---------------------------------------------------------------------------

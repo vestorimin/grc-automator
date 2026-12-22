@@ -5,22 +5,28 @@ the first call. We point it at a throwaway database and force the Basalt probe
 to fail (port 1 is never listening) so chat behaviour is deterministic.
 """
 
+import csv
+import io
 import os
 import tempfile
+import zipfile
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from src.engines import compliance_report
 from src.web.app import app
 
 EXPECTED_FRAMEWORKS = {
     "iso27001", "nist-csf", "cis-controls", "bnm-rmit",
     "nist-ai-rmf", "iso42001", "genai-profile",
+    "nist-sp800-53", "mas-trm",
 }
 EXPECTED_COUNTS = {
     "iso27001": 93, "nist-csf": 106, "cis-controls": 153, "bnm-rmit": 121,
     "nist-ai-rmf": 72, "iso42001": 68, "genai-profile": 212,
+    "nist-sp800-53": 300, "mas-trm": 64,
 }
 
 _ENV_KEYS = ("GRC_DB_PATH", "GRC_BASALT_HOST", "GRC_BASALT_PORT")
@@ -506,3 +512,98 @@ def test_crosswalk_empty_for_unmapped_control(api):
     assert body["matches"] == []
     assert body["summary"]["declared_with_matches"] == 0
     assert body["summary"]["total_links"] == 0
+
+
+# ---------------------------------------------------------------------------
+# Compliance dashboard (cross-standard overview + report exports)
+# ---------------------------------------------------------------------------
+
+def _compliance_entry(api, aid):
+    entries = api.get("/api/compliance").json()["entries"]
+    return next(e for e in entries if e["assessment_id"] == aid)
+
+
+def test_compliance_overview_shape_and_counts(api):
+    """Per-assessment entries carry counts, maturity and honest scope labelling."""
+    partial = _create_assessment(api, "Compliance: TRM", framework="mas-trm")
+    complete = _create_assessment(api, "Compliance: RMiT", framework="bnm-rmit")
+    api.put(f"/api/assessments/{partial['id']}/states", json=[
+        {"control_id": "3.1", "status": "implemented"},
+        {"control_id": "3.2", "status": "partial"},
+    ])
+    api.put(f"/api/assessments/{complete['id']}/states", json=[
+        {"control_id": "8.1", "status": "implemented"},
+    ])
+
+    body = api.get("/api/compliance").json()
+    assert "generated_at" in body
+
+    pe = _compliance_entry(api, partial["id"])
+    assert pe["scope_status"] == "partial"
+    assert pe["scope_label"] and pe["scope_detail"]
+    assert pe["summary"]["total_controls"] == 64   # TRM subsections + annexes
+    assert pe["summary"]["declared"] == 2
+    assert pe["summary"]["assessable"] == 2        # neither state is not_applicable
+    assert pe["summary"]["by_status"]["implemented"] == 1
+    assert pe["summary"]["by_status"]["partial"] == 1
+    # Weighted coverage: (1.0 + 0.5) / 2 = 75.0% of the mapped scope.
+    assert pe["summary"]["coverage_pct"] == 75.0
+
+    ce = _compliance_entry(api, complete["id"])
+    assert ce["scope_status"] == "complete"
+    assert ce["summary"]["total_controls"] == 121
+    assert ce["summary"]["declared"] == 1
+
+    # Maturity block must carry the keys the radar consumes.
+    for e in (pe, ce):
+        assert {"total", "assessed", "score", "level", "label"} <= set(e["maturity"])
+
+
+def test_compliance_iso27001_scope_is_annex_a_only(api):
+    """Honest scope: the iso27001 catalog covers Annex A (93), not the whole standard."""
+    a = _create_assessment(api, "Compliance: ISO scope", framework="iso27001")
+    e = _compliance_entry(api, a["id"])
+    assert e["scope_status"] == "partial"
+    assert e["summary"]["total_controls"] == 93
+
+
+def test_compliance_export_endpoints(api):
+    # Self-contained: create our own assessment so this test does not depend
+    # on another test's ordering.
+    _create_assessment(api, "Compliance: export probe", framework="mas-trm")
+
+    csv_resp = api.get("/api/compliance/export.csv")
+    assert csv_resp.status_code == 200
+    assert csv_resp.headers["content-type"].startswith("text/csv")
+    assert "compliance_overview.csv" in csv_resp.headers["content-disposition"]
+    rows = list(csv.reader(io.StringIO(csv_resp.text)))
+    assert rows[0] == compliance_report.CSV_COLUMNS
+    # Column 2 is the framework key; the partial-scope flag must ride along.
+    trm_rows = [r for r in rows[1:] if r[2] == "mas-trm"]
+    assert trm_rows, "mas-trm assessment missing from CSV export"
+    assert all(r[5] == "partial" for r in trm_rows)
+
+    pdf_resp = api.get("/api/compliance/export.pdf")
+    assert pdf_resp.status_code == 200
+    assert pdf_resp.headers["content-type"] == "application/pdf"
+    assert "compliance_overview.pdf" in pdf_resp.headers["content-disposition"]
+    assert pdf_resp.content.startswith(b"%PDF-")
+
+    docx_resp = api.get("/api/compliance/export.docx")
+    assert docx_resp.status_code == 200
+    assert docx_resp.headers["content-type"].startswith(
+        "application/vnd.openxmlformats-officedocument.wordprocessingml")
+    assert "compliance_overview.docx" in docx_resp.headers["content-disposition"]
+    assert docx_resp.content.startswith(b"PK")  # OOXML ZIP container
+    with zipfile.ZipFile(io.BytesIO(docx_resp.content)) as zf:
+        assert "word/document.xml" in zf.namelist()
+
+
+def test_compliance_ui_wiring(api):
+    """Guard against half-wired frontend states: tab markup + JS functions must exist."""
+    page = api.get("/").text
+    assert 'data-tab="compliance"' in page
+    assert 'id="tab-compliance"' in page
+    js = api.get("/app.js").text
+    for fn in ("loadCompliance", "renderComplianceCards", "renderCompRadar", "compDrillDown"):
+        assert fn in js

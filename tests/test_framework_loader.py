@@ -12,7 +12,12 @@ EXPECTED_COUNTS = {
     "nist-ai-rmf": 72,
     "iso42001": 68,
     "genai-profile": 212,
+    "nist-sp800-53": 300,
+    "mas-trm": 64,
 }
+
+# Frameworks whose catalog deliberately covers only part of the standard.
+PARTIAL_SCOPE = {"iso27001", "nist-sp800-53", "mas-trm"}
 
 
 def test_resolve_aliases():
@@ -27,6 +32,10 @@ def test_resolve_aliases():
     assert resolve_framework_key("42001") == "iso42001"
     assert resolve_framework_key("GenAI Profile") == "genai-profile"
     assert resolve_framework_key("NIST Generative AI Profile") == "genai-profile"
+    assert resolve_framework_key("SP 800-53") == "nist-sp800-53"
+    assert resolve_framework_key("NIST SP 800-53 Rev 5") == "nist-sp800-53"
+    assert resolve_framework_key("MAS TRM") == "mas-trm"
+    assert resolve_framework_key("TRM") == "mas-trm"
 
 
 def test_unknown_framework_raises():

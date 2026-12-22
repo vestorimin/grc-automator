@@ -31,6 +31,9 @@ class FrameworkCatalog(BaseModel):
     license: str = ""
     verified_date: str = ""
     unit: str = "control"  # what one Control represents: control/subcategory/clause/safeguard
+    scope_status: str = "complete"  # complete | partial — does the catalog cover the whole standard?
+    scope_label: str = ""  # short honest label for partial scopes, e.g. "Active base controls only"
+    scope_detail: str = ""  # what is and is not mapped; shown next to compliance percentages
     controls: list[Control] = Field(default_factory=list)
 
     def get(self, control_id: str) -> Control | None:

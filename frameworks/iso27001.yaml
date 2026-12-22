@@ -14,6 +14,13 @@ publisher: ISO/IEC
 source_url: https://www.iso.org/standard/27001
 license: proprietary (IDs/titles used as factual identifiers; descriptions are original work)
 verified_date: '2026-12-21'
+scope:
+  status: partial
+  label: Annex A reference controls only
+  detail: >-
+    Maps the 93 Annex A reference controls of ISO/IEC 27001:2022 (themes A.5-A.8).
+    The management-system clauses (Sections 4-10) are not part of this catalog,
+    so compliance percentages against it are Mapped-Scope figures for Annex A only.
 themes:
 - id: A.5
   name: Organizational

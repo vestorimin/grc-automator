@@ -1,0 +1,858 @@
+# =============================================================================
+# Monetary Authority of Singapore — Technology Risk Management (TRM) Guidelines
+# Source document: MAS TRM Guidelines, 18 January 2021 edition; issued and
+#   effective 18 January 2021 per the official publication page. Scope: main
+#   body sections 3 to 15 at subsection level, plus Annexes A, B and C.
+#   Sections 1 (Preface) and 2 (Application) are contextual and excluded.
+# MAS holds copyright in the guidelines: NO verbatim requirement text is
+#   reproduced. Clause IDs and subsection titles are factual identifiers;
+#   all requirement statements below are original practitioner-written
+#   paraphrases produced for this project. The document is guidance ("should"
+#   language) with no mandatory/guidance type distinction, so clauses carry no
+#   type field. Structure verified 2026-12-22 against the official PDF:
+#   64 units = 61 subsections across 13 sections (3-15) + 3 annexes (A/B/C).
+# =============================================================================
+framework: mas-trm
+name: Technology Risk Management Guidelines (TRM)
+document_reference: MAS TRM Guidelines, 18 January 2021
+version: January 2021
+publisher: Monetary Authority of Singapore
+source_url: https://www.mas.gov.sg/regulation/guidelines/technology-risk-management-guidelines
+issued_date: '2021-01-18'
+effective_date: '2021-01-18'
+license: 'MAS copyright: IDs and titles are factual identifiers; requirement statements are original paraphrases'
+verified_date: '2026-12-22'
+scope:
+  status: partial
+  label: Subsection-level mapping of Sections 3–15 plus Annexes A/B/C
+  detail: >-
+    Each unit corresponds to a document subsection (x.y) rather than a numbered
+    paragraph; paragraph-level detail is not mapped. Sections 1 (Preface) and
+    2 (Application) are contextual and excluded from the mapping. Each annex
+    (A, B, C) is treated as a single unit. Compliance percentages computed from
+    this catalog reflect mapped scope only.
+sections:
+- id: 3
+  title: Technology Risk Governance and Oversight
+  clause_count: 6
+- id: 4
+  title: Technology Risk Management Framework
+  clause_count: 5
+- id: 5
+  title: IT Project Management and Security-by-Design
+  clause_count: 8
+- id: 6
+  title: Software Application Development and Management
+  clause_count: 5
+- id: 7
+  title: IT Service Management
+  clause_count: 8
+- id: 8
+  title: IT Resilience
+  clause_count: 5
+- id: 9
+  title: Access Control
+  clause_count: 3
+- id: 10
+  title: Cryptography
+  clause_count: 2
+- id: 11
+  title: Data and Infrastructure Security
+  clause_count: 5
+- id: 12
+  title: Cyber Security Operations
+  clause_count: 3
+- id: 13
+  title: Cyber Security Assessment
+  clause_count: 6
+- id: 14
+  title: Online Financial Services
+  clause_count: 4
+- id: 15
+  title: IT Audit
+  clause_count: 1
+- id: A
+  title: Application Security Testing
+  clause_count: 1
+- id: B
+  title: BYOD Security
+  clause_count: 1
+- id: C
+  title: Mobile Application Security
+  clause_count: 1
+clauses:
+- id: '3.1'
+  section: 3
+  title: Role of the Board of Directors and Senior Management
+  requirement: >-
+    The board and senior management make sure that sound internal control and
+    risk-management practices are in place so that the IT operating environment
+    stays secure, reliable and resilient, and its composition includes
+    individuals knowledgeable enough to comprehend and manage technology risks
+    such as cyber threats. They appoint a chief information or technology
+    officer, together with a chief information security officer — or the head
+    of information security — each holding the requisite expertise; appointments
+    receive at minimum the chief executive's approval. The board approves the
+    technology risk appetite and tolerance statement, ensures a sound risk
+    management framework and an independent technology risk management function,
+    reviews the strategy regularly, assesses management competencies and
+    maintains an independent audit function. Senior management establishes the
+    framework and strategy, maintains prudent policies and procedures,
+    delineates staff roles and reports salient adverse developments to the board
+    in a timely manner.
+- id: '3.2'
+  section: 3
+  title: Policies, Standards and Procedures
+  requirement: >-
+    The FI establishes policies, standards and procedures — incorporating
+    industry standards and best practices where appropriate — to manage
+    technology risks and safeguard information assets, and reviews them
+    regularly against the evolving technology and cyber threat landscape. Risks
+    from deviations are thoroughly assessed with senior management approval,
+    and approved deviations are periodically reviewed so residual risk stays
+    within acceptable levels. Compliance processes verify adherence, including
+    follow-up actions for non-compliance.
+- id: '3.3'
+  section: 3
+  title: Management of Information Assets
+  requirement: >-
+    The FI establishes information asset management practices covering
+    identification of assets, classification by criticality or security level,
+    clear ownership with defined staff roles and responsibilities, and handling
+    rules matched to each asset's classification. An inventory of all
+    information assets is maintained, reviewed periodically and updated
+    whenever changes occur.
+- id: '3.4'
+  section: 3
+  title: Management of Third Party Services
+  requirement: >-
+    Although some third party arrangements may not amount to outsourcing,
+    IT-delivered services involving confidential or sensitive customer data can
+    harm the FI's operations and customers if the provider suffers a failure or
+    breach. The FI assesses and manages its exposure to technology risks
+    affecting the confidentiality, integrity and availability of the third
+    party's systems and data before entering any contractual agreement or
+    partnership. On an ongoing basis it satisfies itself that the provider
+    upholds a high standard of care and diligence when safeguarding the
+    confidentiality and integrity of data, as well as system resilience.
+- id: '3.5'
+  section: 3
+  title: Competency and Background Review
+  requirement: >-
+    The FI ensures that its personnel — including contractors and service
+    providers — possess the competence and skills needed to perform IT functions
+    and manage technology risks. Because insider threats such as data theft,
+    system sabotage and staff fraud are recognised risks, background checks are
+    carried out for any person able to reach the FI's data or its IT systems.
+- id: '3.6'
+  section: 3
+  title: Security Awareness and Training
+  requirement: >-
+    The FI maintains a comprehensive security awareness training programme
+    covering the prevailing cyber threat landscape, its IT security policies and
+    standards, each individual's responsibility to safeguard information assets,
+    and the laws and guidelines governing access to those assets. Training is
+    delivered at least annually to all staff, contractors and service providers
+    with access to information assets, and the board receives training on
+    technology risks and risk management practices. The programme is reviewed
+    periodically to keep its content current against policy changes, emerging
+    risks and the evolving threat landscape.
+- id: '4.1'
+  section: 4
+  title: Risk Management Framework
+  requirement: >-
+    The FI establishes a technology risk management framework with governance
+    structures and processes that set out clearly defined roles, accountabilities
+    and unambiguous reporting lines spanning the organisation's functions. It
+    institutes risk management practices and internal controls that safeguard
+    the confidentiality and integrity of data, the security and reliability of
+    systems, and the stability and resilience of the IT operating environment. A
+    named risk owner is accountable for implementing and enforcing treatment
+    measures for each technology risk, and the framework covers risk
+    identification, assessment, treatment, and monitoring, review and reporting —
+    including risks customers face and changes in business strategy, systems or
+    operating conditions. Key risks are reported to the board and senior
+    management, and the framework's adequacy and effectiveness are reviewed
+    regularly as environments and threats evolve.
+- id: '4.2'
+  section: 4
+  title: Risk Identification
+  requirement: >-
+    The FI works out which threats and vulnerabilities could apply to its own IT
+    environment, covering information assets that third party service providers
+    maintain or support on its behalf. Threats capable of severely impacting the
+    institution and its stakeholders — such as internal sabotage, malware and
+    data theft — are explicitly considered.
+- id: '4.3'
+  section: 4
+  title: Risk Assessment
+  requirement: >-
+    The FI analyses the potential impact and consequences that threats and
+    vulnerabilities could have on its business and operations, taking into
+    account financial, operational, legal, reputational and regulatory factors.
+    Criteria for measuring the likelihood and impact of risk scenarios are
+    established so that technology risks can be prioritised effectively.
+- id: '4.4'
+  section: 4
+  title: Risk Treatment
+  requirement: >-
+    The FI develops and implements risk mitigation and control measures aligned
+    with the criticality of its information assets and its risk tolerance,
+    reviewing the approach regularly as the threat landscape and risk profile
+    change. Residual risks that cannot be fully eliminated are assessed against
+    clearly defined acceptance criteria and approving authorities consistent
+    with the institution's risk tolerance. Insurance cover is taken for insurable
+    technology risks to reduce financial impacts such as recovery and restitution
+    costs.
+- id: '4.5'
+  section: 4
+  title: Risk Monitoring, Review and Reporting
+  requirement: >-
+    The FI puts in place a process to evaluate how well its IT controls are
+    designed and whether they operate effectively against the risks that have
+    been identified. A risk register supports monitoring and reporting, with
+    significant risks tracked closely and escalated to the board and senior
+    management at a frequency proportionate to their level. Technology risk
+    metrics are developed — informed by risk events, audit observations and
+    regulatory requirements — to highlight the information assets carrying the
+    highest exposure.
+- id: '5.1'
+  section: 5
+  title: Project Management Framework
+  requirement: >-
+    The FI establishes a project management framework covering policies,
+    standards, procedures and activities from initiation through closure so that
+    project practices are consistent and outcomes meet objectives. Detailed
+    project plans define scope, activities, milestones and phase deliverables,
+    with staff roles clearly assigned. Key documents — feasibility, cost-benefit
+    and business case analyses, the project plan and implementation plan — are
+    maintained and approved by relevant business and IT management, and a risk
+    management process identifies, assesses, treats and monitors risks across
+    the project life cycle.
+- id: '5.2'
+  section: 5
+  title: Project Steering Committee
+  requirement: >-
+    For large, complex projects that affect the business, the FI sets up a
+    project steering committee drawn from key stakeholders, among them the
+    business owners and IT representatives, to provide direction, guidance and
+    oversight so milestones are met and deliverables are realised on time. Risks
+    and issues that cannot be resolved at project management level are escalated
+    to the steering committee and senior management.
+- id: '5.3'
+  section: 5
+  title: System Acquisition
+  requirement: >-
+    The FI defines the standards and procedures governing how vendors are
+    evaluated and selected, so that chosen vendors are qualified to meet project
+    requirements, with due diligence commensurate with the criticality of
+    deliverables. It assesses the robustness of a vendor's development and
+    quality assurance practices, requires stringent security measures for any
+    sensitive data the vendor can access, and controls and monitors vendor access
+    to its IT systems. Where a commercial off-the-shelf solution falls short of
+    security requirements, risks are assessed and mitigating controls implemented
+    before deployment. The FI also considers source code escrow arrangements
+    based on software criticality, identifying replacement alternatives if escrow
+    cannot be secured.
+- id: '5.4'
+  section: 5
+  title: System Development Life Cycle and Security-By-Design
+  requirement: >-
+    The FI establishes a system development life cycle framework that defines
+    processes, procedures and controls for each phase — from initiation and
+    planning through requirements analysis, design, implementation, testing up
+    to acceptance — with standards maintained for every phase. Security-by-design
+    principles are applied throughout, with security specifications built into
+    the system design, security continuously evaluated, and the IT security
+    function participating in each phase where relevant. Security requirements
+    minimally cover access controls, authentication, authorisation, the integrity
+    and confidentiality of data, logging of activity, tracking of security events
+    and the handling of exceptions.
+- id: '5.5'
+  section: 5
+  title: System Requirements Analysis
+  requirement: >-
+    The FI identifies, defines and documents the functional requirements of each
+    IT system, and also establishes and documents key non-functional requirements
+    such as performance, resilience and security controls. When setting security
+    requirements, it assesses the threats and risks relevant to the system and
+    determines the level of security needed to satisfy business needs.
+- id: '5.6'
+  section: 5
+  title: System Design and Implementation
+  requirement: >-
+    Before implementation, the FI reviews the architecture and design proposed
+    for the IT system — including the controls intended to be built in — to
+    confirm they satisfy the defined requirements. It verifies that current
+    design and implementation meet those requirements, with any changes or
+    deviations endorsed by relevant stakeholders. Domain experts participate in
+    design reviews — for instance, IT security specialists or qualified
+    consultants review the security design and architecture.
+- id: '5.7'
+  section: 5
+  title: System Testing and Acceptance
+  requirement: >-
+    The FI establishes a system testing methodology whose scope covers business
+    logic, system function, security controls and performance under load and
+    stress conditions, with an approved test plan prepared before testing begins.
+    Requirements are traced through testing so every one is covered by suitable
+    test cases, and separate physical or logical environments with need-based
+    access are maintained for unit, integration and user acceptance testing.
+    Regression testing validates that changes do not disrupt existing
+    functionality. Issues found in testing are tracked and addressed, major
+    issues are reported to the project steering committee and resolved before
+    production deployment, and all test results are documented in a report signed
+    off by relevant stakeholders.
+- id: '5.8'
+  section: 5
+  title: Quality Management
+  requirement: >-
+    During project planning the FI defines the expected quality attributes and
+    assessment metrics for deliverables based on its quality control standards.
+    An independent quality assurance function carries out quality assurance so
+    that project activities and deliverables conform to the FI's policies,
+    procedures and standards.
+- id: '6.1'
+  section: 6
+  title: Secure Coding, Source Code Review and Application Security Testing
+  requirement: >-
+    To keep bugs and vulnerabilities in its software to a minimum, the FI adopts
+    standards covering secure coding practices, source code reviews and
+    application security testing — including the practices of secure programming
+    (input validation, output encoding, access control, authentication,
+    cryptography and error handling). Third party and open-source code is subject
+    to review and testing before integration, and updates and reported
+    vulnerabilities for such code are tracked to enable timely remediation.
+    Developers are trained or hold the knowledge needed to apply these standards.
+    The FI maintains a comprehensive application security validation strategy
+    that may combine static, dynamic and interactive testing methods, with rules
+    reviewed periodically, and all defects found are tracked with major issues
+    remediated before production deployment.
+- id: '6.2'
+  section: 6
+  title: Agile Software Development
+  requirement: >-
+    When adopting agile methods — an iterative, incremental model that
+    accelerates delivery in response to business and customer needs — the FI
+    keeps embedding the SDLC and security-by-design principles its process
+    requires. Secure coding standards, source code review practices and
+    application security testing all apply across agile development.
+- id: '6.3'
+  section: 6
+  title: DevSecOps Management
+  requirement: >-
+    The FI ensures its DevSecOps activities — the automation and integration of
+    IT operations, quality assurance and security practices for continuous
+    integration and delivery — line up with its SDLC framework and its IT service
+    management processes, such as configuration, change and software release
+    management. Adequate security measures are implemented and segregation of
+    duties is enforced across the development, testing and release functions in
+    DevSecOps processes.
+- id: '6.4'
+  section: 6
+  title: Application Programming Interface Development
+  requirement: >-
+    Where the FI collaborates through open APIs, it applies safeguards over the
+    interfaces and the data they expose. It operates a vetting process for third
+    parties and performs risk assessments commensurate with the sensitivity and
+    criticality of the data involved. Secure API design standards protect API
+    keys and access tokens, with token expiry enforced; strong encryption and key
+    management safeguard data transmitted through APIs. Security screening and
+    testing occur before production, third party access sessions are logged,
+    detective measures and real-time monitoring support prompt revocation of keys
+    or tokens upon breach, and capacity is adequate for high API volumes with
+    denial-of-service mitigation in place.
+- id: '6.5'
+  section: 6
+  title: Management of End User Computing and Applications
+  requirement: >-
+    The FI manages end user computing tools and shadow IT — hardware, software
+    and services outside IT department control that raise exposure to data
+    leakage and malware — as part of its information assets, with measures to
+    control and monitor shadow IT use. A process assesses the risks that end user
+    developed or acquired applications pose to the FI, ensures appropriate
+    controls and security measures address identified risks, obtains approval
+    before use, and verifies proper testing before deployment.
+- id: '7.1'
+  section: 7
+  title: IT Service Management Framework
+  requirement: >-
+    The FI maintains a robust IT service management framework that underpins its
+    IT services and operations, tracks information assets, manages changes and
+    responds to incidents while ensuring production environment stability. The
+    framework comprises the governance structure, processes and procedures for
+    activities such as configuration management, technology refresh management
+    and patch management, change management, as well as software release
+    management, incident management together with problem management.
+- id: '7.2'
+  section: 7
+  title: Configuration Management
+  requirement: >-
+    The FI implements a configuration management process that maintains accurate
+    information — such as model, version and specifications — on the hardware and
+    software making up each IT system, giving visibility and effective control.
+    Configuration information is reviewed and verified regularly to ensure it
+    stays accurate and up to date.
+- id: '7.3'
+  section: 7
+  title: Technology Refresh Management
+  requirement: >-
+    The FI avoids outdated or unsupported hardware and software that increase
+    exposure to security and stability risks, closely monitoring end-of-support
+    dates since providers typically stop issuing patches — including for
+    vulnerabilities found afterwards. A technology refresh plan is developed
+    before assets reach end of support, with risk assessments of continued use
+    and effective mitigation measures. Where outdated assets remain in use,
+    management dispensation is obtained with a validity period commensurate with
+    the identified risks and mitigations, reviewed periodically to keep risk at
+    acceptable levels.
+- id: '7.4'
+  section: 7
+  title: Patch Management
+  requirement: >-
+    The FI establishes a patch management process ensuring that applicable
+    functional and non-functional patches — for instance, fixes addressing
+    software bugs as well as security vulnerabilities — are put in place within
+    timeframes matched to how critical the patches and the affected systems are. Patches are
+    tested before application to production so they remain compatible with
+    existing systems and do not introduce new problems.
+- id: '7.5'
+  section: 7
+  title: Change Management
+  requirement: >-
+    The FI operates a change process in which changes are assessed, tested,
+    reviewed and approved. Risk and impact analysis precedes each change; testing
+    occurs in a test environment using approved test plans, with sign-off obtained
+    before production deployment. A change advisory board oversees changes,
+    backup and rollback plans are prepared, emergency change procedures with
+    designated authorisers handle urgent cases, and logging is maintained
+    throughout the change process.
+- id: '7.6'
+  section: 7
+  title: Software Release Management
+  requirement: >-
+    The FI practises segregation of duties in software release so no single
+    individual can develop, compile and move software codes between environments.
+    Controls preserve traceability of every software code moved between IT
+    environments and safeguard its integrity.
+- id: '7.7'
+  section: 7
+  title: Incident Management
+  requirement: >-
+    The FI establishes an incident management framework that restores systems to
+    a secure and stable state, with sufficient resources — potentially including
+    external incident response or forensics experts for round-the-clock coverage.
+    The framework covers processes and procedures for cyber incidents, evidence
+    protection, and roles and responsibilities. System events and alerts are
+    configured with active monitoring; senior management is apprised of major
+    incidents and crises such as disaster recovery activation; a communications
+    plan defines spokespersons and channels; and customers receive timely updates
+    along with protective advice.
+- id: '7.8'
+  section: 7
+  title: Problem Management
+  requirement: >-
+    The FI establishes problem management processes and procedures to identify
+    and eliminate the root cause of incidents so similar incidents do not recur.
+    Records of past incidents, including lessons learnt, are maintained to aid
+    the diagnosis and resolution of future incidents that share similar
+    characteristics. Trend analysis of past incidents identifies commonalities
+    and patterns, verifies that root causes were properly identified and resolved,
+    and determines whether further corrective or preventive measures are needed.
+- id: '8.1'
+  section: 8
+  title: System Availability
+  requirement: >-
+    The FI designs and implements IT systems to achieve availability levels
+    commensurate with business needs, since availability underpins confidence and
+    trust in its operational capabilities. Redundant or fault-tolerant solutions
+    are implemented for systems requiring high availability; the system and
+    network architecture is reviewed periodically — mapping internal and external
+    dependencies to expose single points of failure — and resilience is tested
+    regularly against business requirements. Resource utilisation is continuously
+    monitored against pre-defined thresholds to support capacity management, and
+    procedures define responses when thresholds for system resources or
+    performance are breached.
+- id: '8.2'
+  section: 8
+  title: System Recoverability
+  requirement: >-
+    The FI establishes recovery time and recovery point objectives aligned with
+    its business resumption and system recovery priorities. Its disaster recovery
+    plan covers procedures for recovering systems from various disaster scenarios
+    and the roles and responsibilities of personnel involved, and is reviewed at
+    least annually and updated when business operations, information assets or
+    environmental factors change materially. Recovery follows the tested,
+    management-approved plan; untested measures are used only in exceptional
+    circumstances after risk assessment, adequate controls and senior management
+    approval. The FI periodically operates from its recovery, secondary or
+    alternate site to assure that infrastructure there can support business needs
+    for an extended period during production failover.
+- id: '8.3'
+  section: 8
+  title: Testing of Disaster Recovery Plan
+  requirement: >-
+    The FI regularly tests its disaster recovery plan to validate effectiveness
+    and confirm systems meet defined recovery objectives, with relevant business
+    and IT stakeholders participating so they familiarise themselves with recovery
+    processes. Test plans include objectives and scope, scenarios, scripts
+    detailing activities during and after testing, recovery procedures and success
+    criteria. Testing covers plausible disruption scenarios — including complete
+    or partial incapacitation of the production site, major system failures, and
+    the recovery dependencies that exist among its information assets, including
+    assets managed by third parties. For service-provider-managed assets, the FI
+    assesses the provider's disaster recovery capability, ensures arrangements are
+    established, tested and verified, and engages the provider to test recovery
+    steps requiring coordinated action.
+- id: '8.4'
+  section: 8
+  title: System Backup and Recovery
+  requirement: >-
+    The FI establishes a system and data backup strategy and a plan for regular
+    backups so systems and data can be recovered after disruption, corruption or
+    deletion. A policy manages the backup data life cycle — backup frequency,
+    retention periods, the mechanisms used for storage, and secure destruction of
+    backup data — aligning availability with business requirements. Restoration
+    of backups is tested periodically to validate recovery procedures, and
+    confidential data in backup media is secured (for example through encryption),
+    with media stored offline or offsite to protect it from unauthorised access
+    and modification.
+- id: '8.5'
+  section: 8
+  title: Data Centre Resilience
+  requirement: >-
+    The FI conducts threat and vulnerability risk assessments for its data
+    centres, considering the political and economic climate, and reviews them when
+    threats or the environment change. Power, network, cooling, electrical and
+    mechanical provisions are redundant with no single point of failure —
+    diversified communication paths, UPS and backup generators, and redundant
+    cooling. Fire detection and suppression systems (smoke and heat detectors,
+    inert gas, wet or dry sprinklers) are in place. A secondary or disaster
+    recovery data centre is geographically separated from the primary. Physical
+    and environmental controls are monitored around the clock with tested
+    escalation and response plans; physical access follows need-to-have principles
+    with prompt revocation, visitor notification, approval and escort, secured
+    access points, rack and key restrictions, and segregation of sensitive areas.
+- id: '9.1'
+  section: 9
+  title: User Access Management
+  requirement: >-
+    The FI applies never-alone rules, segregation of duties and least privilege
+    to sensitive functions. A user access management process governs provisioning,
+    modification and revocation of access, with approvals from asset owners. User
+    access is uniquely identified and logged; password policies enforce strong
+    controls, and multi-factor authentication protects users with access to
+    sensitive system functions. Periodic reviews of user access — including
+    dormant and redundant accounts — resolve exceptions; access follows
+    need-to-use principles and is revoked upon job or status changes, and service
+    providers are subject to the same monitoring and restrictions.
+- id: '9.2'
+  section: 9
+  title: Privileged Access Management
+  requirement: >-
+    Because privileged users are capable of causing severe harm to the FI's IT
+    environment — undermining its stability and security — privileged accounts
+    are granted only on a need-to-use basis, and their activities are logged and
+    ongoing monitoring. A process manages and monitors system and service
+    accounts — which operating systems, applications and databases rely on to
+    interact with or access the resources of other systems — for suspicious or
+    unauthorised activities.
+- id: '9.3'
+  section: 9
+  title: Remote Access Management
+  requirement: >-
+    Remote connections into the FI's internal network are encrypted to prevent
+    data leakage through sniffing or eavesdropping, and strong authentication such
+    as multi-factor authentication safeguards against unauthorised access to the
+    IT environment. The FI ensures remote access to its information assets is
+    permitted only from devices secured according to its own security standards.
+- id: '10.1'
+  section: 10
+  title: Cryptographic Algorithm and Protocol
+  requirement: >-
+    The FI applies cryptography to safeguard the confidentiality of data and to
+    preserve data integrity and authenticity — for example through encryption of
+    sensitive data and digital signatures that verify origin and integrity.
+    Algorithms are drawn from well-established international standards with
+    appropriate key lengths, random seeds or numbers of sufficient length and
+    randomness, and algorithms are rigorously tested and vetted before use. The FI
+    monitors cryptanalysis developments and updates its algorithms and key lengths
+    accordingly.
+- id: '10.2'
+  section: 10
+  title: Cryptographic Key Management
+  requirement: >-
+    The FI maintains a key management policy covering how keys are generated,
+    distributed, installed, renewed, revoked, recovered and eventually expire.
+    Keys are generated securely, protected from disclosure, and generating data is
+    destroyed; key lifespans reflect sensitivity, criticality and threats, with
+    replacement before expiry. Sensitive keys are stored in hardened or
+    tamper-resistant modules, keys are never exposed during transmission (using
+    out-of-band or secure distribution), and single-purpose keys are enforced so
+    encryption keys differ from signing keys. Compromised keys and related keys
+    are revoked and replaced, expired or revoked keys are securely destroyed, new
+    keys are not derivable from old ones, and backups of keys receive high
+    protection.
+- id: '11.1'
+  section: 11
+  title: Data Security
+  requirement: >-
+    The FI implements data loss prevention policies covering data in motion, at
+    rest and in use, and prevents or detects theft and unauthorised modification —
+    extending the same protection to service provider systems. Confidential data
+    is encrypted with strong access controls on systems and endpoints, and only
+    authorised media, systems and devices may hold confidential data.
+    Unauthorised internet services — social media, cloud storage, file sharing,
+    email and messaging — are prevented or detected; sensitive production data in
+    non-production environments is restricted, requiring senior management
+    approval with controls and masking; and irrevocable deletion precedes disposal
+    or redeployment of media.
+- id: '11.2'
+  section: 11
+  title: Network Security
+  requirement: >-
+    The FI protects the network connecting it to the internet and third parties,
+    with security mechanisms against lateral movement and insider threats —
+    segmenting by criticality, function and data sensitivity. Network intrusion
+    prevention and access controls guard against unauthorised devices; firewall,
+    router, switch and access point rules are reviewed regularly, with obsolete
+    rules and insecure protocols removed. Internet web browsing is isolated from
+    endpoints, denial-of-service protection and mitigation providers are engaged,
+    and the network architecture is reviewed periodically.
+- id: '11.3'
+  section: 11
+  title: System Security
+  requirement: >-
+    The FI sets security standards for hardware and software that minimise
+    exposure, reviewing them periodically, and verifies uniform application while
+    identifying and timely addressing deviations. Endpoint protection combines
+    behavioural and signature-based defences against malware channels, with
+    up-to-date anti-malware signatures and regular scans; detection and response
+    mechanisms scan for indicators of compromise and monitor proactively for
+    anomalies. Application white-listing permits only authorised software, and
+    before personal devices join the network a comprehensive risk assessment and
+    corresponding measures are applied, per Annex B.
+- id: '11.4'
+  section: 11
+  title: Virtualisation Security
+  requirement: >-
+    The FI establishes security standards for every component of its
+    virtualisation solution, because virtualisation lets several virtual machines
+    hosting different business applications run on one physical system — a failure
+    or breach in any single VM can spread to the others. Strong access controls
+    restrict who may administer the hypervisor and host operating system, since
+    both govern guest OSes and the remaining components of the virtual
+    environment. Policies and standards also cover how virtual images and
+    snapshots are created, distributed, stored, used, retired and destroyed —
+    including their security — so that these assets are protected from
+    unauthorised access or modification.
+- id: '11.5'
+  section: 11
+  title: Internet of Things
+  requirement: >-
+    The FI maintains an inventory of IoT devices — including the networks they
+    connect to and their physical locations — and assesses and mitigates risks
+    posed by minimally secured devices. IoT devices operate on a secure network
+    with access controls in a separate network segment, unauthorised access to
+    devices is prevented, and monitoring for suspicious or anomalous activity
+    supports isolation of compromised devices.
+- id: '12.1'
+  section: 12
+  title: Cyber Threat Intelligence and Information Sharing
+  requirement: >-
+    The FI establishes a process for gathering, processing and analysing
+    cyber-related information — including cyber events, threat intelligence and
+    vulnerability information — to judge its relevance and potential impact on the
+    business and IT environment. It procures cyber intelligence monitoring services
+    and actively participates in information-sharing arrangements with trusted
+    parties to exchange timely, actionable threat information. The FI also detects
+    and responds to misinformation about it propagated online, considering external
+    media monitoring services to evaluate and identify such content.
+- id: '12.2'
+  section: 12
+  title: Cyber Event Monitoring and Detection
+  requirement: >-
+    The FI operates a security operations centre or managed security services with
+    defined processes, roles and responsibilities. System logs are collected,
+    processed, reviewed and retained under protection against unauthorised access;
+    baseline profiles of routine activities are analysed and updated; user
+    behavioural analytics — including real-time machine learning on logs —
+    correlate multiple log events, and a timely escalation process routes findings
+    to relevant stakeholders.
+- id: '12.3'
+  section: 12
+  title: Cyber Incident Response and Management
+  requirement: >-
+    The FI establishes a cyber incident response and management plan that swiftly
+    isolates and neutralises threats and securely resumes affected services,
+    describing communication, coordination and response procedures for plausible
+    threat scenarios. As part of the plan, a process investigates and identifies
+    the security or control deficiencies behind breaches and evaluates the full
+    extent of impact. Cyber intelligence and lessons learnt from incidents are used
+    to enhance existing controls and improve the incident management plan.
+- id: '13.1'
+  section: 13
+  title: Vulnerability Assessment
+  requirement: >-
+    The FI conducts regular vulnerability assessments on its IT systems so that
+    security vulnerabilities are identified and the resulting risks are addressed
+    in a timely manner, with frequency commensurate with system criticality and
+    exposure. Assessment scope minimally includes vulnerability discovery, weak
+    security configurations, open network ports and application vulnerabilities;
+    for web-based systems it also covers common web-based vulnerabilities.
+- id: '13.2'
+  section: 13
+  title: Penetration Testing
+  requirement: >-
+    The FI performs penetration testing combining blackbox and greybox approaches
+    to evaluate defences against realistic attack techniques. Bug bounty programmes
+    may serve as an optional complement to — not a replacement for — structured
+    penetration testing. Where testing is conducted on production systems,
+    appropriate safeguards are applied. Testing frequency reflects system
+    criticality and exposure, occurring at least annually or after major changes.
+- id: '13.3'
+  section: 13
+  title: Cyber Exercises
+  requirement: >-
+    The FI conducts scenario-based cyber exercises — such as social engineering
+    drills, table-top exercises and cyber range exercises — to validate
+    preparedness. Relevant stakeholders participate, including senior management,
+    business units, crisis management teams, service providers and technical staff.
+- id: '13.4'
+  section: 13
+  title: Adversarial Attack Simulation Exercise
+  requirement: >-
+    The FI conducts adversarial attack simulation exercises to validate its
+    defence and response capabilities against realistic adversaries. Objectives,
+    scope and rules of engagement are defined in advance, and the exercise is
+    controlled under supervision so that simulated attacks do not disrupt
+    production systems.
+- id: '13.5'
+  section: 13
+  title: Intelligence-Based Scenario Design
+  requirement: >-
+    Threat scenarios for cyber security assessments are designed around
+    challenging but plausible threats to simulate realistic adversarial attacks.
+    The FI may use threat intelligence relevant to its IT environment to identify
+    the threat actors most likely to target it and the tactics, techniques and
+    procedures such attacks would employ.
+- id: '13.6'
+  section: 13
+  title: Remediation Management
+  requirement: >-
+    The FI establishes a comprehensive remediation process to track and resolve
+    issues identified from cyber security assessments or exercises. The process
+    minimally includes severity assessment and classification of each issue,
+    timeframes for remediating issues of different severity, and risk assessment
+    with mitigation strategies for managing deviations from the framework.
+- id: '14.1'
+  section: 14
+  title: Security of Online Financial Services
+  requirement: >-
+    The FI secures online financial services — banking, trading, insurance and
+    payment services delivered over the internet — with protections commensurate
+    with their risk. Secure communication channels use encryption and digital
+    signatures, and exposure to code injection, cross-site scripting,
+    man-in-the-middle attacks, DNS hijacking, denial of service, malware and
+    spoofing is minimised. Mobile application risks are addressed per Annex C, and
+    mobile apps are distributed only through official app stores or secure
+    channels. The FI actively monitors phishing campaigns, reports them to relevant
+    providers and alerts customers; rooted or jailbroken devices are disallowed
+    from financial transactions unless sandboxed or containerised.
+- id: '14.2'
+  section: 14
+  title: Customer Authentication and Transaction Signing
+  requirement: >-
+    The FI applies multi-factor authentication at login for online financial
+    services, combining factors of what the customer knows, has and is.
+    End-to-end encryption protects customer passwords in transmission so they are
+    not exposed at intermediate nodes, with verification confined to hardened or
+    tamper-resistant systems. Transaction signing — such as digital signatures —
+    authorises high-risk activities including changes to sensitive customer data,
+    registration of third party payees, high-value transfers and revisions of
+    transfer limits. One-time passwords have validity periods as short as
+    practicable; biometric data and credentials are encrypted in storage and
+    transmission, with false acceptance and rejection rates calibrated to risk.
+    Soft token provisioning verifies identity, detects and blocks rooted or
+    jailbroken devices, and binds tokens to devices; authenticated sessions and
+    encryption protocols remain intact, with hijacked sessions detected and
+    terminated and idle sessions closed after pre-defined inactivity. Where
+    alternate authorisation controls such as maker-checker processes serve
+    corporate customers, their security risk is assessed to ensure they match the
+    risk of the activities authorised.
+- id: '14.3'
+  section: 14
+  title: Fraud Monitoring
+  requirement: >-
+    The FI puts in place real-time fraud monitoring systems that identify and
+    block online transactions which appear suspicious or fraudulent, with a process
+    to investigate suspicious transactions or payments and ensure issues are
+    adequately and promptly addressed. Customers are notified of suspicious
+    activities or funds transfers above thresholds defined by the FI or the
+    customers, with notifications containing meaningful information such as
+    transaction type and payment amount plus instructions to report suspicious or
+    unauthorised activity.
+- id: '14.4'
+  section: 14
+  title: Customer Education and Communication
+  requirement: >-
+    The FI informs customers of security best practices for using online financial
+    services, including measures to secure the electronic devices used to access
+    them. Customers are alerted in a timely manner whenever new cyber threats
+    emerge, so they can take precautionary measures, and are advised how to spot
+    unauthorised transactions and how to promptly report any suspected fraud,
+    suspicious activities or security issues to the FI.
+- id: '15.1'
+  section: 15
+  title: Audit Function
+  requirement: >-
+    The FI ensures IT audit is performed to give the board and senior management
+    an independent, objective opinion on how adequate and effective risk
+    management, governance and internal controls are with respect to existing and
+    emerging technology risks. A comprehensive set of auditable areas — covering
+    all IT operations, functions and processes — is identified so effective risk
+    assessment can inform audit planning, and how often each asset, function or
+    process is audited matches the criticality of that item and the risk it poses.
+    IT auditors possess the competency and skills needed to assess whether IT
+    policies, procedures, processes and controls are adequate.
+- id: 'A'
+  section: A
+  title: Application Security Testing
+  requirement: >-
+    Annex A explains that application security testing aims to identify and fix
+    exploitable loopholes and weaknesses in software that could cause data
+    leakage, business disruption, financial loss or reputational damage; sound
+    practice builds proactive security assurance into each phase of the SDLC. It
+    describes four common methods — static application security testing (SAST),
+    which analyses source code, byte codes and binaries with full internal
+    knowledge of the system; dynamic application security testing (DAST), which
+    detects exploitable conditions while a system is running, with limited or no
+    prior knowledge; interactive application security testing (IAST), which
+    combines SAST and DAST techniques to analyse code, run-time libraries,
+    requests, responses and data flows; and fuzzing, an automated technique that
+    feeds random data to uncover coding errors and bugs.
+- id: 'B'
+  section: B
+  title: BYOD Security
+  requirement: >-
+    For personal devices accessing the FI's network, data loss prevention controls
+    apply on the device itself, supported by mobile device or application
+    management. The FI verifies devices are not jailbroken, rooted or otherwise
+    compromised, enforces storage encryption, lock-and-wipe capability and strong
+    authentication, and may use virtualisation to provide on-demand access subject
+    to strict restrictions on peripheral connections.
+- id: 'C'
+  section: C
+  title: Mobile Application Security
+  requirement: >-
+    Annex C lists seven security measures that should be considered for mobile
+    applications — refraining from storing or caching data within the app so
+    device compromise is mitigated, with any stored data kept in a protected,
+    trusted area of the device; protecting private cryptographic keys; deploying
+    anti-hooking or anti-tampering mechanisms that block malicious code injection
+    which could alter or monitor the application at runtime; applying integrity
+    checks such as checksums and digital signatures together with code obfuscation
+    to verify authenticity and deter reverse engineering; pinning certificates or
+    public keys to guard against man-in-the-middle attacks (MITMA); using a secure
+    in-app keypad to resist keystroke-capturing malware; and binding soft tokens
+    to devices so they cannot be cloned.
