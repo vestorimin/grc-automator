@@ -111,6 +111,8 @@ const state = {
   connections: null,       // cached /api/connections payload
   uniExcluded: new Set(),  // framework keys hidden as columns in the Unified View
   showStatements: false,   // Unified View row detail toggle
+  uniFocus: null,          // { source, target } framework keys narrowing the grid to one pair
+  uniSelected: null,       // { fw, id } row currently open in the Unified View detail panel
   currentAssessmentId: null,
   currentVendorId: null,
 };
@@ -2124,19 +2126,54 @@ function fwName(key) {
 }
 
 // Rows currently in the grid with a pre-lowercased search haystack, so typing
-// filters without rebuilding ~1,200 DOM nodes per keystroke.
+// filters without rebuilding ~1,200 DOM nodes per keystroke. Keyed by
+// "framework|controlId" for ribbon endpoints and selection highlighting.
 let uniRowRegistry = [];
+let uniRowByKey = new Map();
 
 function renderUnified() {
   const data = state.unified;
   $("#uni-disclaimer").textContent = data.disclaimer;
   const total = data.columns.reduce((sum, col) => sum + col.control_count, 0);
   $("#uni-count").textContent = `${data.columns.length} frameworks · ${total.toLocaleString("en-US")} assessable units`;
+  renderUniFocusBanner(data);
   renderUnifiedColumnChips(data);
   renderUnifiedLinkChips(data);
   renderUnifiedGrid(data);
   applyUniFilter();
+  renderUniRibbons(data);
+  renderUniDetail();
 }
+
+// When the Connection Map (or a link chip) focuses one framework pair, the grid
+// narrows to exactly those two columns so the curated ribbons are the whole story.
+function renderUniFocusBanner(data) {
+  const banner = $("#uni-focus");
+  if (!state.uniFocus) { banner.hidden = true; return; }
+  const { source, target } = state.uniFocus;
+  const pairLinks = data.links.filter((l) =>
+    (l.source_framework === source && l.target_framework === target) ||
+    (l.source_framework === target && l.target_framework === source));
+  const verified = pairLinks.filter((l) => l.verification === "verified").length;
+  $("#uni-focus-label").textContent =
+    `Focused on ${fwName(source)} ↔ ${fwName(target)} · ${pairLinks.length} curated pairs · ${verified} verified`;
+  banner.hidden = false;
+}
+
+// Click-through entry point: narrow the Unified View to one framework pair.
+function openUnifiedFocus(source, target) {
+  state.uniFocus = { source, target };
+  state.uniExcluded.delete(source);
+  state.uniExcluded.delete(target);
+  activateTab("unified");
+  if (!state.unified) loadUnified();
+  else renderUnified();
+}
+
+$("#uni-focus-clear").addEventListener("click", () => {
+  state.uniFocus = null;
+  if (state.unified) renderUnified();
+});
 
 function renderUnifiedColumnChips(data) {
   const wrap = $("#uni-column-chips");
@@ -2149,6 +2186,7 @@ function renderUnifiedColumnChips(data) {
     chip.textContent = `${col.name} (${col.control_count})`;
     chip.title = off ? "Hidden — click to show this column" : "Click to hide this column";
     chip.addEventListener("click", () => {
+      if (state.uniFocus) state.uniFocus = null; // toggling a column exits the focused-pair view
       if (state.uniExcluded.has(col.framework)) state.uniExcluded.delete(col.framework);
       else state.uniExcluded.add(col.framework);
       renderUnified();
@@ -2173,20 +2211,29 @@ function renderUnifiedLinkChips(data) {
   }
   for (const pair of pairs.values()) {
     const candidate = pair.total - pair.verified;
-    const chip = document.createElement("span");
-    chip.className = "chip " + (candidate > 0 ? "warn" : "ok");
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip link-chip " + (candidate > 0 ? "warn" : "ok");
     let text = `${fwName(pair.source)} ↔ ${fwName(pair.target)} · ${pair.total} curated pairs · ${pair.verified} verified`;
     if (candidate) text += ` · ${candidate} candidate`;
     chip.textContent = text;
+    chip.title = "Click to focus the Unified View on this framework pair";
+    chip.addEventListener("click", () => openUnifiedFocus(pair.source, pair.target));
     wrap.appendChild(chip);
   }
 }
 
 function renderUnifiedGrid(data) {
   const grid = $("#uni-grid");
+  const ribbonLayer = $("#uni-ribbons"); // preserved across rebuilds; it scrolls with the content
   grid.innerHTML = "";
+  if (ribbonLayer) grid.appendChild(ribbonLayer);
   uniRowRegistry = [];
-  const visible = data.columns.filter((col) => !state.uniExcluded.has(col.framework));
+  uniRowByKey = new Map();
+  // A focused pair overrides the column chips: exactly those two columns show.
+  const visible = data.columns.filter((col) => state.uniFocus
+    ? col.framework === state.uniFocus.source || col.framework === state.uniFocus.target
+    : !state.uniExcluded.has(col.framework));
 
   if (!visible.length) {
     const empty = document.createElement("p");
@@ -2264,13 +2311,191 @@ function renderUnifiedGrid(data) {
         row.appendChild(stmt);
       }
 
+      row.addEventListener("click", () => {
+        state.uniSelected = { fw: col.framework, id: control.id };
+        renderUniRibbons(state.unified);
+        renderUniDetail();
+      });
+
       body.appendChild(row);
-      uniRowRegistry.push({ el: row, haystack: `${control.id} ${control.title} ${control.statement}`.toLowerCase() });
+      const entry = { el: row, fw: col.framework, id: control.id, haystack: `${control.id} ${control.title} ${control.statement}`.toLowerCase() };
+      uniRowRegistry.push(entry);
+      uniRowByKey.set(`${col.framework}|${control.id}`, entry);
     }
     colEl.appendChild(body);
     grid.appendChild(colEl);
   }
 }
+
+// Curated crosswalk links are drawn as quadratic Bezier ribbons between the two
+// rows they connect. The layer is pointer-events:none so rows stay clickable, and
+// because it lives inside the scroll container it tracks horizontally scrolled
+// content; column-body scrolls re-sync via the capture listener below.
+function uniLinkKey(link) {
+  return `${link.source_framework}|${link.source_id}->${link.target_framework}|${link.target_id}`;
+}
+
+function renderUniRibbons(data) {
+  const svg = $("#uni-ribbons");
+  const grid = $("#uni-grid");
+  if (!svg || !grid || !data) return;
+
+  // Size the layer to the full scrollable content so ribbons track scrolled rows.
+  const w = Math.max(grid.scrollWidth, grid.clientWidth);
+  const h = Math.max(grid.scrollHeight, grid.clientHeight);
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svg.style.width = `${w}px`;
+  svg.style.height = `${h}px`;
+
+  const gridRect = grid.getBoundingClientRect();
+  for (const link of data.links) {
+    const a = uniRowByKey.get(`${link.source_framework}|${link.source_id}`);
+    const b = uniRowByKey.get(`${link.target_framework}|${link.target_id}`);
+    if (!a || !b || a.el.hidden || b.el.hidden) continue; // endpoint column hidden or filtered out
+    const ra = a.el.getBoundingClientRect();
+    const rb = b.el.getBoundingClientRect();
+    const x1 = ra.right - gridRect.left + grid.scrollLeft;
+    const y1 = ra.top + ra.height / 2 - gridRect.top + grid.scrollTop;
+    const x2 = rb.right - gridRect.left + grid.scrollLeft;
+    const y2 = rb.top + rb.height / 2 - gridRect.top + grid.scrollTop;
+    // Bow the ribbon away from the columns (downward) so it never crosses row text.
+    const mx = (x1 + x2) / 2;
+    const my = Math.max(y1, y2) + 26;
+    const path = svgEl("path", {
+      d: `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`,
+      fill: "none",
+      stroke: link.verification === "verified" ? "#2fbf71" : "#f0a72e",
+      "stroke-width": "1.6",
+      "stroke-opacity": "0.55",
+      class: "uni-ribbon",
+      "data-link": uniLinkKey(link),
+    });
+    const title = svgEl("title");
+    title.textContent = `${link.source_id} ↔ ${link.target_id}: ${data.relationship_labels[link.relationship] || link.relationship} · ${link.verification}`;
+    path.appendChild(title);
+    svg.appendChild(path);
+  }
+
+  // Highlight ribbons (and their endpoint rows) belonging to the selected row.
+  if (state.uniSelected) {
+    const selKey = `${state.uniSelected.fw}|${state.uniSelected.id}`;
+    for (const path of $$(".uni-ribbon", svg)) {
+      const parts = path.getAttribute("data-link").split("->");
+      const active = parts[0] === selKey || parts[1] === selKey;
+      path.classList.toggle("active", active);
+      if (active) {
+        for (const endpoint of parts) {
+          const rowEl = uniRowByKey.get(endpoint)?.el;
+          if (rowEl) rowEl.classList.add("ribbon-active");
+        }
+      }
+    }
+  }
+}
+
+// Scroll events do not bubble, but a capture-phase listener on the grid catches
+// scrolls of its column bodies too — ribbons re-sync on the next animation frame.
+let ribbonSyncPending = false;
+function scheduleRibbonSync() {
+  if (ribbonSyncPending) return;
+  ribbonSyncPending = true;
+  requestAnimationFrame(() => {
+    ribbonSyncPending = false;
+    if (state.unified) renderUniRibbons(state.unified);
+  });
+}
+$("#uni-grid").addEventListener("scroll", scheduleRibbonSync, true);
+window.addEventListener("resize", scheduleRibbonSync);
+
+function renderUniDetail() {
+  const panel = $("#uni-detail");
+  const body = $("#uni-detail-body");
+  body.innerHTML = "";
+  const data = state.unified;
+  if (!state.uniSelected || !data) { panel.hidden = true; return; }
+
+  const col = data.columns.find((c) => c.framework === state.uniSelected.fw);
+  const control = col && col.controls.find((c) => c.id === state.uniSelected.id);
+  if (!col || !control) { state.uniSelected = null; panel.hidden = true; return; }
+
+  $("#uni-detail-title").textContent = `${control.id} — ${col.name}`;
+  panel.hidden = false;
+
+  const fwP = document.createElement("p");
+  fwP.className = "meta";
+  fwP.textContent = `${col.name} · v${col.version} · ${col.publisher}`;
+  body.appendChild(fwP);
+
+  const titleP = document.createElement("h4");
+  titleP.textContent = control.title || control.id;
+  body.appendChild(titleP);
+
+  if (control.group) {
+    const groupP = document.createElement("p");
+    groupP.className = "meta";
+    groupP.textContent = `Group: ${control.group}`;
+    body.appendChild(groupP);
+  }
+
+  const stmtP = document.createElement("p");
+  stmtP.className = "uni-detail-statement";
+  stmtP.textContent = control.statement;
+  body.appendChild(stmtP);
+
+  // Every curated link touching this row: counterpart, relationship, verification,
+  // rationale and the primary sources the pair was verified against.
+  const links = data.links.filter((l) =>
+    (l.source_framework === col.framework && l.source_id === control.id) ||
+    (l.target_framework === col.framework && l.target_id === control.id));
+  const linkTitle = document.createElement("h4");
+  linkTitle.textContent = `Curated mappings (${links.length})`;
+  body.appendChild(linkTitle);
+  if (!links.length) {
+    const none = document.createElement("p");
+    none.className = "hint";
+    none.textContent = "No curated cross-framework mapping for this unit yet — candidate mappings are never inferred automatically.";
+    body.appendChild(none);
+    return;
+  }
+
+  for (const link of links) {
+    const otherFw = link.source_framework === col.framework ? link.target_framework : link.source_framework;
+    const otherId = link.source_framework === col.framework ? link.target_id : link.source_id;
+    const block = document.createElement("div");
+    block.className = "uni-detail-link";
+
+    const head = document.createElement("div");
+    head.className = "uni-detail-link-head";
+    const target = document.createElement("strong");
+    target.textContent = `${fwName(otherFw)} · ${otherId}`;
+    head.appendChild(target);
+    head.appendChild(badge(data.relationship_labels[link.relationship] || link.relationship, "basis"));
+    head.appendChild(badge(link.verification === "verified" ? "Verified" : "Candidate", link.verification));
+    block.appendChild(head);
+
+    const rationale = document.createElement("p");
+    rationale.className = "meta";
+    rationale.textContent = link.rationale;
+    block.appendChild(rationale);
+
+    if (Array.isArray(link.verified_against) && link.verified_against.length) {
+      const srcTitle = document.createElement("p");
+      srcTitle.className = "meta";
+      const strong = document.createElement("strong");
+      strong.textContent = "Verified against: ";
+      srcTitle.appendChild(strong);
+      srcTitle.appendChild(document.createTextNode(link.verified_against.join(" · ")));
+      block.appendChild(srcTitle);
+    }
+    body.appendChild(block);
+  }
+}
+
+$("#uni-detail-close").addEventListener("click", () => {
+  state.uniSelected = null;
+  renderUniDetail();
+  if (state.unified) renderUniRibbons(state.unified);
+});
 
 function applyUniFilter() {
   if (!state.unified) return;
@@ -2320,6 +2545,56 @@ const DOMAIN_CENTERS = {
 
 let connSelection = null; // { type: "node" | "edge", key } or null
 
+// Compact labels for the 9x9 framework matrix — full catalog names are too long
+// for grid headers. Canonical keys stay untouched; only display is shortened.
+const COMPACT_FW_LABELS = {
+  "bnm-rmit": "BNM RMiT",
+  "cis-controls": "CIS v8",
+  "genai-profile": "GenAI Profile",
+  "iso27001": "ISO 27001",
+  "iso42001": "ISO 42001",
+  "mas-trm": "MAS TRM",
+  "nist-ai-rmf": "NIST AI RMF",
+  "nist-csf": "NIST CSF 2.0",
+  "nist-sp800-53": "NIST 800-53",
+};
+
+function fwShort(key) { return COMPACT_FW_LABELS[key] || fwName(key); }
+
+// Floating tooltip for the SVG map — richer than native <title> and built with
+// textContent only (no innerHTML), matching the rest of the dashboard.
+const connTooltip = $("#conn-tooltip");
+
+function showConnTooltip(entries, event) {
+  connTooltip.textContent = "";
+  for (const entry of entries) {
+    const p = document.createElement("p");
+    if (entry.strong) {
+      const s = document.createElement("strong");
+      s.textContent = entry.text;
+      p.appendChild(s);
+    } else {
+      p.textContent = entry.text;
+    }
+    connTooltip.appendChild(p);
+  }
+  connTooltip.hidden = false;
+  moveConnTooltip(event);
+}
+
+function moveConnTooltip(event) {
+  const pad = 14;
+  const rect = connTooltip.getBoundingClientRect();
+  let x = event.clientX + pad;
+  let y = event.clientY + pad;
+  if (x + rect.width > window.innerWidth - 8) x = event.clientX - rect.width - pad;
+  if (y + rect.height > window.innerHeight - 8) y = event.clientY - rect.height - pad;
+  connTooltip.style.left = `${Math.max(4, x)}px`;
+  connTooltip.style.top = `${Math.max(4, y)}px`;
+}
+
+function hideConnTooltip() { connTooltip.hidden = true; }
+
 async function loadConnections() {
   try {
     if (!state.connections) state.connections = await api("/api/connections");
@@ -2368,6 +2643,7 @@ function renderConnections() {
   renderConnLegend(data);
   renderConnGraph(data);
   renderConnEdgeTable(data);
+  renderConnMatrix(data);
   renderConnDetail();
 }
 
@@ -2406,10 +2682,14 @@ function renderConnLegend(data) {
 function renderConnGraph(data) {
   const svg = $("#conn-svg");
   while (svg.firstChild) svg.removeChild(svg.firstChild);
+  hideConnTooltip();
   const { positions, byDomain } = connLayout(data);
   const nodeByKey = new Map(data.nodes.map((n) => [n.key, n]));
 
-  // Edges first so labels and nodes render on top of them.
+  // Edges first so labels and nodes render on top of them. Quadratic Bezier
+  // curves bow each edge sideways (source->target vector rotated 90 degrees) so
+  // edges leaving the same cluster never overlap. A transparent wide "hit" path
+  // carries the interaction events — thin strokes are otherwise hard to hover.
   for (const edge of data.edges) {
     const a = positions.get(edge.source);
     const b = positions.get(edge.target);
@@ -2417,24 +2697,41 @@ function renderConnGraph(data) {
     const key = `${edge.kind}:${edge.source}->${edge.target}`;
     const color = edgeColor(edge);
     const width = edge.kind === "structural" ? 2 : 1.5 + Math.sqrt(edge.pairs) * 1.4;
-    const line = svgEl("line", {
-      x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const bend = Math.min(60, dist * 0.18);
+    const cx = (a.x + b.x) / 2 - (dy / dist) * bend;
+    const cy = (a.y + b.y) / 2 + (dx / dist) * bend;
+    const d = `M ${a.x.toFixed(1)} ${a.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+
+    const path = svgEl("path", {
+      d,
+      fill: "none",
       stroke: color,
       "stroke-width": width.toFixed(1),
       class: "conn-edge",
       "data-edge": key,
     });
-    if (edge.kind === "structural" || edge.verified === 0) line.setAttribute("stroke-dasharray", "7 5");
-    const title = svgEl("title");
-    title.textContent = `${nodeByKey.get(edge.source)?.name || edge.source} ↔ ${nodeByKey.get(edge.target)?.name || edge.target}: ${edge.label}`;
-    line.appendChild(title);
-    line.addEventListener("click", (event) => {
+    if (edge.kind === "structural" || edge.verified === 0) path.setAttribute("stroke-dasharray", "7 5");
+
+    const hit = svgEl("path", { d, fill: "none", class: "conn-edge-hit", "data-edge": key });
+    hit.addEventListener("click", (event) => {
       event.stopPropagation();
       connSelection = { type: "edge", key };
       renderConnGraph(data);
       renderConnDetail();
     });
-    svg.appendChild(line);
+    hit.addEventListener("mouseenter", (event) => showConnTooltip([
+      { text: `${nodeByKey.get(edge.source)?.name || edge.source} ↔ ${nodeByKey.get(edge.target)?.name || edge.target}`, strong: true },
+      { text: edge.kind === "crosswalk" ? "Curated crosswalk — hand-checked control pairs" : "Structural link — declared by the catalogs themselves" },
+      { text: `${edge.pairs} pairs · ${edge.verified} verified · ${edge.candidate} candidate` },
+    ], event));
+    hit.addEventListener("mousemove", moveConnTooltip);
+    hit.addEventListener("mouseleave", hideConnTooltip);
+
+    svg.appendChild(path);
+    svg.appendChild(hit);
   }
 
   // Domain cluster labels — presentational grouping, stated as such in the hint.
@@ -2469,9 +2766,15 @@ function renderConnGraph(data) {
       group.appendChild(label);
     });
 
-    const title = svgEl("title");
-    title.textContent = `${node.name} v${node.version} · ${node.control_count} ${pluralize(node.unit)}${node.scope_status !== "complete" ? ` · ${node.scope_label || "partial scope"}` : ""}`;
-    group.appendChild(title);
+    group.addEventListener("mouseenter", (event) => showConnTooltip([
+      { text: `${node.name} v${node.version}`, strong: true },
+      { text: `${node.publisher} · ${node.control_count} ${pluralize(node.unit)}` },
+      ...(node.scope_status !== "complete"
+        ? [{ text: `Scope: ${node.scope_label || "partial scope"} — see Frameworks tab` }]
+        : []),
+    ], event));
+    group.addEventListener("mousemove", moveConnTooltip);
+    group.addEventListener("mouseleave", hideConnTooltip);
 
     group.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -2556,6 +2859,12 @@ function renderConnDetail() {
       p.appendChild(document.createTextNode(value));
       body.appendChild(p);
     }
+    const soloBtn = document.createElement("button");
+    soloBtn.type = "button";
+    soloBtn.className = "btn small";
+    soloBtn.textContent = "Show this framework in the Unified View";
+    soloBtn.addEventListener("click", () => openUnifiedSingle(node.key));
+    body.appendChild(soloBtn);
     const edges = data.edges.filter((e) => e.source === node.key || e.target === node.key);
     const edgeTitle = document.createElement("h4");
     edgeTitle.textContent = `Connections (${edges.length})`;
@@ -2601,6 +2910,35 @@ function renderConnDetail() {
       body.appendChild(chip);
     }
   }
+  if (edge.kind === "crosswalk") {
+    // Click-through: narrow the Unified View to exactly this framework pair so
+    // the curated ribbons between the two columns are the whole story.
+    const openBtn = document.createElement("button");
+    openBtn.type = "button";
+    openBtn.className = "btn small";
+    openBtn.textContent = "Open curated pairs in Unified View";
+    openBtn.addEventListener("click", () => openUnifiedFocus(edge.source, edge.target));
+    body.appendChild(openBtn);
+  } else {
+    const note = document.createElement("p");
+    note.className = "hint";
+    note.textContent = "Structural links are catalog-declared parent/child relationships — there are no curated crosswalk pairs to open in the Unified View.";
+    body.appendChild(note);
+  }
+}
+
+// Node click-through: narrow the Unified View to a single column.
+async function openUnifiedSingle(framework) {
+  state.uniFocus = null;
+  activateTab("unified");
+  if (!state.unified) await loadUnified();
+  if (!state.unified) return;
+  const known = state.unified.columns.some((c) => c.framework === framework);
+  if (!known) { toast(`No Unified View column for ${fwName(framework)}.`, "error"); return; }
+  state.uniExcluded = new Set(state.unified.columns
+    .filter((c) => c.framework !== framework)
+    .map((c) => c.framework));
+  renderUnified();
 }
 
 function renderConnEdgeTable(data) {
@@ -2626,6 +2964,108 @@ function renderConnEdgeTable(data) {
       activateTab("connections");
     });
     tbody.appendChild(tr);
+  }
+}
+
+// Framework x framework matrix: pair counts per cell, computed client-side from
+// the same documented edges the map draws — no new endpoint, no invented data.
+// Diagonal shows each catalog's own size; off-diagonal cells with curated pairs
+// open that framework pair in the Unified View on click.
+function renderConnMatrix(data) {
+  const wrap = $("#conn-matrix");
+  wrap.innerHTML = "";
+  const keys = data.nodes.map((n) => n.key); // backend sorts nodes by key
+
+  // Aggregate edges per unordered framework pair (an edge direction is arbitrary).
+  const cellMap = new Map();
+  for (const edge of data.edges) {
+    const pairKey = [edge.source, edge.target].sort().join("|");
+    let agg = cellMap.get(pairKey);
+    if (!agg) {
+      agg = { total: 0, verified: 0, candidate: 0, crosswalk: false, structural: false };
+      cellMap.set(pairKey, agg);
+    }
+    agg.total += edge.pairs;
+    agg.verified += edge.verified;
+    agg.candidate += edge.candidate;
+    if (edge.kind === "crosswalk") agg.crosswalk = true;
+    else agg.structural = true;
+  }
+
+  const maxTotal = Math.max(1, ...[...cellMap.values()].map((c) => c.total));
+  const combos = (keys.length * (keys.length - 1)) / 2;
+  let connected = 0;
+  for (const agg of cellMap.values()) if (agg.total > 0) connected += 1;
+  $("#matrix-count").textContent = `${connected} of ${combos} framework pairs carry documented connections`;
+
+  wrap.style.gridTemplateColumns = `minmax(88px, auto) repeat(${keys.length}, minmax(0, 1fr))`;
+
+  const corner = document.createElement("div");
+  corner.className = "matrix-cell matrix-corner";
+  corner.textContent = "Framework";
+  wrap.appendChild(corner);
+  for (const key of keys) {
+    const head = document.createElement("div");
+    head.className = "matrix-cell matrix-head";
+    head.textContent = fwShort(key);
+    head.title = fwName(key);
+    wrap.appendChild(head);
+  }
+
+  for (const rowKey of keys) {
+    const rowNode = data.nodes.find((n) => n.key === rowKey);
+    const rowLabel = document.createElement("div");
+    rowLabel.className = "matrix-cell matrix-head matrix-rowhead";
+    rowLabel.textContent = fwShort(rowKey);
+    rowLabel.title = rowNode ? rowNode.name : fwName(rowKey);
+    wrap.appendChild(rowLabel);
+
+    for (const colKey of keys) {
+      const cellEl = document.createElement("div");
+      if (rowKey === colKey) {
+        cellEl.className = "matrix-cell matrix-diag";
+        cellEl.textContent = rowNode ? String(rowNode.control_count) : "—";
+        cellEl.title = rowNode
+          ? `${rowNode.name} — ${rowNode.control_count} ${pluralize(rowNode.unit)} in this catalog`
+          : "";
+        wrap.appendChild(cellEl);
+        continue;
+      }
+      const pairKey = [rowKey, colKey].sort().join("|");
+      const agg = cellMap.get(pairKey);
+      if (!agg || !agg.total) {
+        cellEl.className = "matrix-cell matrix-empty";
+        cellEl.textContent = "·";
+        wrap.appendChild(cellEl);
+        continue;
+      }
+
+      const intensity = agg.total / maxTotal;
+      cellEl.className = "matrix-cell matrix-pair" + (agg.crosswalk ? " clickable" : "");
+      cellEl.style.background = `rgba(79, 142, 247, ${(0.10 + 0.55 * intensity).toFixed(3)})`;
+      const num = document.createElement("span");
+      num.className = "matrix-num";
+      num.textContent = String(agg.total);
+      cellEl.appendChild(num);
+      if (agg.verified > 0) {
+        const sub = document.createElement("span");
+        sub.className = "matrix-sub";
+        sub.textContent = `${agg.verified} verified`;
+        cellEl.appendChild(sub);
+      }
+      const tipLines = [
+        `${fwName(rowKey)} ↔ ${fwName(colKey)}`,
+        `${agg.total} pairs · ${agg.verified} verified · ${agg.candidate} candidate`,
+      ];
+      if (agg.crosswalk && agg.structural) tipLines.push("Curated crosswalk + structural link");
+      else if (agg.structural) tipLines.push("Structural link only — no curated crosswalk pairs");
+      else tipLines.push("Click to open this pair in the Unified View");
+      cellEl.title = tipLines.join("\n");
+      if (agg.crosswalk) {
+        cellEl.addEventListener("click", () => openUnifiedFocus(rowKey, colKey));
+      }
+      wrap.appendChild(cellEl);
+    }
   }
 }
 

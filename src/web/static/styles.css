@@ -531,6 +531,7 @@ label.checkbox { color: var(--muted); font-size: 12.5px; display: flex; gap: 6px
   align-items: flex-start;
   margin-top: 12px;
   padding-bottom: 6px;
+  position: relative; /* positioning context for the ribbon layer */
 }
 
 .uni-col {
@@ -579,6 +580,53 @@ label.checkbox { color: var(--muted); font-size: 12.5px; display: flex; gap: 6px
   font-size: 12px;
   line-height: 1.45;
   padding: 2px 0 4px;
+}
+
+/* Curated crosswalk ribbons drawn between rows across columns. The layer is
+   absolutely positioned inside the scrollable grid so it tracks scrolled
+   content; pointer-events stay off so rows remain clickable underneath. */
+.uni-ribbon-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.uni-ribbon { transition: stroke-opacity 0.15s, stroke-width 0.15s; }
+.uni-ribbon.active { stroke-opacity: 0.95; stroke-width: 2.4; }
+.uni-row.ribbon-active { background: rgba(47, 191, 113, 0.10); }
+
+/* Focused-pair banner — set from the Connection Map or a link chip. */
+.uni-focus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  background: rgba(79, 142, 247, 0.08);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+
+/* Row detail panel: full statement + curated mapping rationale and sources. */
+.uni-detail { margin-top: 14px; }
+.uni-detail h4 { margin: 12px 0 4px; font-size: 13.5px; }
+.uni-detail-statement { line-height: 1.55; font-size: 13px; }
+.uni-detail-link {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  padding: 8px 10px;
+  margin-top: 8px;
+}
+.uni-detail-link-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
 }
 
 /* ---------- connection map ---------- */
@@ -644,3 +692,78 @@ label.checkbox { color: var(--muted); font-size: 12.5px; display: flex; gap: 6px
 .conn-detail h4:first-child { margin-top: 0; }
 .conn-detail .meta { color: var(--muted); font-size: 12.5px; margin: 3px 0; }
 .conn-detail .chip { margin-top: 6px; }
+
+/* Invisible wide stroke riding on each edge path so thin curves are still easy
+   to hover/click. Fill none keeps it from swallowing clicks inside node areas. */
+.conn-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  cursor: pointer;
+}
+
+/* Floating tooltip for the SVG map — positioned by JS on mousemove. */
+#conn-tooltip {
+  position: fixed;
+  z-index: 60;
+  max-width: 320px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  padding: 8px 11px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  pointer-events: none;
+}
+#conn-tooltip p { margin: 0 0 3px; }
+#conn-tooltip p:last-child { margin-bottom: 0; }
+#conn-tooltip strong { color: var(--text); }
+
+/* ---------- framework x framework matrix ---------- */
+
+#conn-matrix {
+  display: grid;
+  gap: 3px;
+  margin-top: 8px;
+}
+
+.matrix-cell {
+  border-radius: 6px;
+  padding: 5px 6px;
+  min-height: 34px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.25;
+  border: 1px solid transparent;
+}
+
+.matrix-head {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  min-height: 0;
+  padding: 3px 4px;
+  overflow-wrap: anywhere;
+}
+.matrix-rowhead { justify-content: flex-end; text-align: right; }
+.matrix-corner { color: var(--muted); font-size: 11px; font-weight: 600; }
+
+.matrix-diag {
+  background: var(--panel-2);
+  border-color: var(--border);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.matrix-empty { color: var(--gray); background: rgba(42, 53, 80, 0.25); }
+
+.matrix-pair { border-color: var(--border); }
+.matrix-pair.clickable { cursor: pointer; border-color: var(--accent); }
+.matrix-pair.clickable:hover { filter: brightness(1.25); }
+.matrix-num { font-weight: 700; font-variant-numeric: tabular-nums; }
+.matrix-sub { color: var(--muted); font-size: 10px; }

@@ -363,6 +363,7 @@ def unified_catalog() -> dict:
                 "relationship": entry["relationship"],
                 "rationale": entry["rationale"],
                 "verification": entry["verification"],
+                "verified_against": entry["verified_against"],
             })
 
     return {

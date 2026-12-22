@@ -418,7 +418,20 @@
         </div>
         <div class="chip-row" id="uni-column-chips"></div>
         <div class="chip-row" id="uni-link-chips"></div>
-        <div id="uni-grid" class="uni-grid"></div>
+        <div id="uni-focus" class="uni-focus" hidden>
+          <span id="uni-focus-label"></span>
+          <button type="button" class="btn small" id="uni-focus-clear">Clear focus</button>
+        </div>
+        <div id="uni-grid" class="uni-grid">
+          <svg id="uni-ribbons" class="uni-ribbon-layer" aria-hidden="true"></svg>
+        </div>
+        <div id="uni-detail" class="panel uni-detail" hidden>
+          <div class="panel-head">
+            <h3 id="uni-detail-title">Control detail</h3>
+            <button type="button" class="btn small" id="uni-detail-close">Close</button>
+          </div>
+          <div id="uni-detail-body"></div>
+        </div>
       </div>
     </section>
 
@@ -448,12 +461,24 @@
           <tbody></tbody>
         </table>
       </div>
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Framework matrix</h2>
+          <span id="matrix-count" class="chip"></span>
+        </div>
+        <p class="hint">Pair counts between every framework pair, computed from the same documented edges as the map above.
+          Shading scales with pair count; a cell with pairs opens that framework pair in the Unified View.
+          The diagonal shows each catalog's own size.</p>
+        <div id="conn-matrix" class="conn-matrix"></div>
+      </div>
     </section>
   </main>
 
   <footer class="footer">
     <span>GRC Automator &middot; local-first GRC toolkit &middot; data stays in SQLite on this server</span>
   </footer>
+
+  <div id="conn-tooltip" class="conn-tooltip" hidden></div>
 
   <div id="toast" hidden></div>
 

@@ -726,6 +726,10 @@ def test_unified_endpoint(api):
         assert link["target_id"] in tgt_ids, f"unresolved target id {link['target_id']}"
         assert link["verification"] in ("candidate", "verified")
         assert link["relationship"] in payload["relationship_labels"]
+        # Every link carries its verification references (possibly empty for
+        # candidates) so the row-detail panel can cite sources without guessing.
+        assert isinstance(link["verified_against"], list)
+        assert all(isinstance(ref, str) for ref in link["verified_against"])
 
     # The disclaimer must state the no-invented-taxonomy stance.
     assert "no shared taxonomy" in payload["disclaimer"]
@@ -772,9 +776,21 @@ def test_unified_connections_ui_wiring(api):
     page = api.get("/").text
     for marker in ('data-tab="unified"', 'id="tab-unified"', 'id="uni-grid"', 'id="uni-search"',
                    'data-tab="connections"', 'id="tab-connections"', 'id="conn-svg"',
-                   'id="conn-detail-body"', 'id="conn-edge-table"'):
+                   'id="conn-detail-body"', 'id="conn-edge-table"',
+                   # Enhancement round: ribbons, focus banner, row detail, tooltips, matrix.
+                   'id="uni-ribbons"', 'id="uni-focus"', 'id="uni-focus-label"',
+                   'id="uni-focus-clear"', 'id="uni-detail"', 'id="uni-detail-body"',
+                   'id="conn-tooltip"', 'id="matrix-count"', 'id="conn-matrix"'):
         assert marker in page
     js = api.get("/app.js").text
     for fn in ("loadUnified", "renderUnifiedGrid", "applyUniFilter", "ensureTabData",
-               "loadConnections", "renderConnGraph", "renderConnDetail", "connLayout"):
+               "loadConnections", "renderConnGraph", "renderConnDetail", "connLayout",
+               "renderUniRibbons", "renderUniDetail", "openUnifiedFocus",
+               "renderConnMatrix", "showConnTooltip"):
         assert fn in js
+    # Edges are curved hit-path SVG (not bare <line>): the invisible wide stroke
+    # class must exist in both JS and CSS or hover/click silently breaks.
+    assert "conn-edge-hit" in js
+    css = api.get("/styles.css").text
+    assert ".conn-edge-hit" in css
+    assert ".uni-ribbon-layer" in css
