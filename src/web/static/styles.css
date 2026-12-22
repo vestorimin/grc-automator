@@ -86,6 +86,9 @@ button.chip { cursor: pointer; font: inherit; color: var(--text); }
 button.chip:hover { border-color: var(--accent); }
 button.chip:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 
+/* Compliance standard on/off toggles: excluded standards read as visibly off. */
+button.chip.off { color: var(--muted); border-style: dashed; opacity: 0.65; }
+
 /* Compliance card headline figure — amber when the catalog scope is partial. */
 .comp-value { font-size: 20px; font-weight: 700; margin: 6px 0 2px; }
 .fw-card.partial .comp-value { color: var(--amber); }

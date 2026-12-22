@@ -676,6 +676,16 @@ def test_compliance_ui_wiring(api):
         assert fn in js
 
 
+def test_compliance_standard_filter_ui_wiring(api):
+    """Guard the per-standard on/off filter: markup ids + JS helpers must exist."""
+    page = api.get("/").text
+    for marker in ('id="comp-standard-filter"', 'id="comp-standard-chips"'):
+        assert marker in page
+    js = api.get("/app.js").text
+    for fn in ("renderCompStandardFilter", "applyCompFilter", "filteredCompliance"):
+        assert fn in js
+
+
 def test_status_filter_ui_wiring(api):
     """Guard the assessment-detail status filters: markup + JS helpers must exist."""
     page = api.get("/").text

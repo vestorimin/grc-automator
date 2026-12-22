@@ -106,6 +106,7 @@ const state = {
   frameworks: [],          // from /api/frameworks
   assessments: [],         // from /api/assessments
   compliance: [],          // from /api/compliance (per-assessment entries)
+  compExcluded: new Set(), // framework keys toggled off on the Compliance tab
   currentAssessmentId: null,
   currentVendorId: null,
 };
@@ -214,9 +215,59 @@ async function loadCompliance() {
     toast(err.message, "error");
     return;
   }
-  renderComplianceCards();
-  renderComplianceTable();
-  renderCompAssessmentSelect();
+  renderCompStandardFilter();
+  applyCompFilter();
+}
+
+// Per-standard on/off filtering: cards, table rows and the radar assessment
+// options all reflect only the enabled standards. Exclusions are framework keys.
+function filteredCompliance() {
+  return state.compliance.filter((e) => !state.compExcluded.has(e.framework));
+}
+
+function renderCompStandardFilter() {
+  const wrap = $("#comp-standard-filter");
+  const row = $("#comp-standard-chips");
+  // Standards appear/disappear as assessments are created or deleted; drop
+  // stale exclusions so a re-added standard is never silently hidden.
+  const present = new Set(state.compliance.map((e) => e.framework));
+  for (const key of [...state.compExcluded]) {
+    if (!present.has(key)) state.compExcluded.delete(key);
+  }
+  wrap.hidden = state.compliance.length === 0;
+  row.innerHTML = "";
+  // One chip per distinct standard, ordered by display name.
+  const seen = new Set();
+  const standards = [];
+  for (const e of state.compliance) {
+    if (!seen.has(e.framework)) { seen.add(e.framework); standards.push(e); }
+  }
+  standards.sort((a, b) => a.framework_name.localeCompare(b.framework_name));
+  for (const s of standards) {
+    const off = state.compExcluded.has(s.framework);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip" + (off ? " off" : "");
+    btn.setAttribute("aria-pressed", String(!off));
+    btn.textContent = s.framework_name;
+    btn.title = off
+      ? `${s.framework_name} is excluded — click to include it.`
+      : `${s.framework_name} is included — click to exclude it.`;
+    btn.addEventListener("click", () => {
+      if (state.compExcluded.has(s.framework)) state.compExcluded.delete(s.framework);
+      else state.compExcluded.add(s.framework);
+      renderCompStandardFilter();
+      applyCompFilter();
+    });
+    row.appendChild(btn);
+  }
+}
+
+function applyCompFilter() {
+  const visible = filteredCompliance();
+  renderComplianceCards(visible);
+  renderComplianceTable(visible);
+  renderCompAssessmentSelect(visible);
 }
 
 function isPartialScope(entry) {
@@ -229,11 +280,17 @@ function complianceFigureLabel(entry) {
   return isPartialScope(entry) ? "Mapped-Scope Compliance %" : "Compliance %";
 }
 
-function renderComplianceCards() {
+function renderComplianceCards(visible) {
   const grid = $("#compliance-cards");
-  $("#compliance-empty").hidden = state.compliance.length > 0;
+  const empty = $("#compliance-empty");
+  if (state.compliance.length === 0) {
+    empty.textContent = "No assessments yet — create one on the Assessments tab.";
+  } else if (visible.length === 0) {
+    empty.textContent = "All standards are toggled off — enable at least one above to see results.";
+  }
+  empty.hidden = visible.length > 0;
   grid.innerHTML = "";
-  for (const e of state.compliance) {
+  for (const e of visible) {
     const card = document.createElement("div");
     card.className = "fw-card" + (isPartialScope(e) ? " partial" : "");
     card.innerHTML = `
@@ -258,10 +315,10 @@ function renderComplianceCards() {
   }
 }
 
-function renderComplianceTable() {
+function renderComplianceTable(visible) {
   const tbody = $("#compliance-table tbody");
   tbody.innerHTML = "";
-  for (const e of state.compliance) {
+  for (const e of visible) {
     const tr = document.createElement("tr");
     tr.appendChild(cell(e.name));
     tr.appendChild(cell(`${e.framework_name} v${e.version}`));
@@ -291,19 +348,19 @@ function renderComplianceTable() {
   }
 }
 
-function renderCompAssessmentSelect() {
+function renderCompAssessmentSelect(visible) {
   const select = $("#comp-assessment-select");
   const previous = select.value;
   select.innerHTML = '<option value="">— none —</option>';
-  for (const e of state.compliance) {
+  for (const e of visible) {
     const opt = document.createElement("option");
     opt.value = String(e.assessment_id);
     opt.textContent = `${e.name} (${e.framework_name})`;
     select.appendChild(opt);
   }
-  // Keep a still-valid selection; otherwise default to the most recent entry.
-  const valid = previous && state.compliance.some((e) => String(e.assessment_id) === previous);
-  select.value = valid ? previous : (state.compliance.length ? String(state.compliance[0].assessment_id) : "");
+  // Keep a still-visible selection; otherwise default to the most recent entry.
+  const valid = previous && visible.some((e) => String(e.assessment_id) === previous);
+  select.value = valid ? previous : (visible.length ? String(visible[0].assessment_id) : "");
   renderCompRadar(select.value ? Number(select.value) : null);
 }
 
