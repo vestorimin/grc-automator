@@ -45,6 +45,20 @@
           <thead><tr><th>Assessment</th><th>Standard</th><th>Scope</th><th>Met / Applicable</th><th>Coverage</th><th>Maturity</th><th>Updated</th></tr></thead>
           <tbody></tbody>
         </table>
+        <div class="weight-strip" id="weight-strip">
+          <div class="weight-item">
+            <span class="weight-title">Coverage weighting</span>
+            <span class="weight-body">Implemented <b>1.0</b> &middot; Partial <b>0.5</b> &middot; Planned / not implemented <b>0</b> &middot; Not applicable excluded from the denominator</span>
+          </div>
+          <div class="weight-item">
+            <span class="weight-title">Coverage formula</span>
+            <span class="weight-body">Weighted score &divide; applicable controls &times; 100, rounded to 0.1%</span>
+          </div>
+          <div class="weight-item">
+            <span class="weight-title">Maturity weighting</span>
+            <span class="weight-body">Planned earns <b>0.25</b> credit in the maturity score &middot; bands at <b>0.1 / 0.3 / 0.5 / 0.7 / 0.9</b> map to L1&ndash;L5</span>
+          </div>
+        </div>
       </div>
 
       <div class="panel">
@@ -62,8 +76,8 @@
             <p class="empty-note" id="comp-radar-empty" hidden>Select an assessment with declared states.</p>
           </div>
           <div class="chart-box">
-            <h3>Domains</h3>
-            <p class="hint">Click a legend entry to toggle a series. Tab through the domains below for details &middot; Enter or click opens that domain's gaps.</p>
+            <h3>Domain mapping</h3>
+            <p class="hint">Each radar spoke is one framework domain &mdash; the catalog's clause group a control belongs to. Hover a chip for its assessed count and level; click a chip or radar point to open that domain's gaps.</p>
             <div id="comp-domain-chips" class="chip-row"></div>
             <p id="comp-domain-info"></p>
           </div>

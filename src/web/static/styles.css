@@ -14,6 +14,10 @@
   --red: #e5484d;
   --gray: #6b7690;
   --radius: 10px;
+  --shadow-sm: 0 2px 10px rgba(5, 9, 20, 0.35);
+  --shadow-md: 0 10px 30px rgba(5, 9, 20, 0.45);
+  /* System stack only — the dashboard must render identically offline on the NAS. */
+  --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -22,23 +26,48 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
+
+/* Scores, percentages and counts read as aligned figures in tables and cards. */
+.kpi .value, .comp-value, .table td, .chip { font-variant-numeric: tabular-nums; }
+
+::selection { background: rgba(79, 142, 247, 0.35); }
 
 /* ---------- top bar + tabs ---------- */
 
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 22px 10px;
+  padding: 12px 22px 10px;
+  background: rgba(15, 20, 32, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
 }
 
 .brand { display: flex; align-items: center; gap: 10px; }
-.brand h1 { font-size: 18px; margin: 0; font-weight: 600; letter-spacing: 0.3px; }
-.logo { color: var(--accent); font-size: 18px; }
+.brand h1 { font-size: 17px; margin: 0; font-weight: 650; letter-spacing: 0.2px; }
+.logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: linear-gradient(135deg, var(--accent), #7b61ff);
+  color: #fff;
+  font-size: 12px;
+  box-shadow: 0 2px 10px rgba(79, 142, 247, 0.4);
+}
 
 .chip {
   background: var(--panel-2);
@@ -62,9 +91,15 @@ button.chip:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px;
 .fw-card.partial .comp-value { color: var(--amber); }
 
 .tabs {
+  position: sticky;
+  top: 49px;
+  z-index: 39;
   display: flex;
   gap: 4px;
   padding: 0 18px;
+  background: rgba(15, 20, 32, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
   flex-wrap: wrap;
 }
@@ -73,15 +108,17 @@ button.chip:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px;
   background: none;
   border: none;
   color: var(--muted);
-  padding: 9px 14px;
+  padding: 10px 14px;
   cursor: pointer;
   font-size: 13.5px;
+  font-family: inherit;
   border-bottom: 2px solid transparent;
+  transition: color 0.15s ease;
 }
 .tab:hover { color: var(--text); }
 .tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
 
-main { padding: 18px 22px 40px; max-width: 1280px; margin: 0 auto; }
+main { padding: 20px 22px 40px; max-width: 1280px; margin: 0 auto; }
 
 .tab-panel { display: none; }
 .tab-panel.active { display: block; }
@@ -94,9 +131,10 @@ main { padding: 18px 22px 40px; max-width: 1280px; margin: 0 auto; }
   border-radius: var(--radius);
   padding: 16px 18px;
   margin-bottom: 16px;
+  box-shadow: var(--shadow-sm);
 }
 
-.panel h2 { margin: 0 0 12px; font-size: 15.5px; }
+.panel h2 { margin: 0 0 12px; font-size: 15.5px; font-weight: 650; letter-spacing: 0.15px; }
 .panel h3 { margin: 14px 0 8px; font-size: 13.5px; color: var(--muted); font-weight: 600; }
 
 .panel-head {
@@ -122,6 +160,12 @@ main { padding: 18px 22px 40px; max-width: 1280px; margin: 0 auto; }
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 12px 14px;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.fw-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(79, 142, 247, 0.55);
+  box-shadow: var(--shadow-md);
 }
 .fw-card h3 { margin: 0 0 6px; font-size: 14px; color: var(--text); }
 .fw-card .meta { color: var(--muted); font-size: 12px; margin: 2px 0; }
@@ -141,8 +185,9 @@ main { padding: 18px 22px 40px; max-width: 1280px; margin: 0 auto; }
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 12px 14px;
+  box-shadow: var(--shadow-sm);
 }
-.kpi .value { font-size: 22px; font-weight: 700; }
+.kpi .value { font-size: 24px; font-weight: 700; letter-spacing: -0.3px; }
 .kpi .label { color: var(--muted); font-size: 12px; margin-top: 2px; }
 .kpi.green .value { color: var(--green); }
 .kpi.amber .value { color: var(--amber); }
@@ -162,9 +207,12 @@ main { padding: 18px 22px 40px; max-width: 1280px; margin: 0 auto; }
   background: var(--panel-2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 12px;
+  padding: 14px;
 }
-.chart-box h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+.chart-box h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
+
+/* The compliance maturity radar is the executive headline visual — give it room. */
+#chart-comp-radar { max-height: 420px; }
 
 .empty-note { color: var(--muted); font-size: 12.5px; padding: 18px 6px; }
 
@@ -181,7 +229,9 @@ canvas { max-height: 340px; }
   text-align: left;
   color: var(--muted);
   font-weight: 600;
-  font-size: 12px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
   padding: 7px 8px;
   border-bottom: 1px solid var(--border);
 }
@@ -296,13 +346,21 @@ label.checkbox { color: var(--muted); font-size: 12.5px; display: flex; gap: 6px
   border-radius: 7px;
   padding: 8px 14px;
   font-size: 13px;
+  font-family: inherit;
   cursor: pointer;
   text-decoration: none;
   display: inline-block;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .btn:hover { border-color: var(--accent); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-.btn.primary:hover { filter: brightness(1.1); }
+.btn.primary {
+  background: linear-gradient(135deg, #4f8ef7, #3f6fe0);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 2px 10px rgba(79, 142, 247, 0.35);
+}
+.btn.primary:hover { filter: brightness(1.08); box-shadow: 0 4px 14px rgba(79, 142, 247, 0.45); }
 .btn.danger { color: var(--red); border-color: rgba(229, 72, 77, 0.4); }
 .btn.small { padding: 3px 9px; font-size: 12px; }
 .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -356,6 +414,33 @@ label.checkbox { color: var(--muted); font-size: 12.5px; display: flex; gap: 6px
   padding: 14px;
   color: #f3b1b3;
 }
+
+/* ---------- scoring model strip (weightage transparency) ---------- */
+
+.weight-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.weight-item {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 9px 12px;
+}
+.weight-item .weight-title {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+.weight-item .weight-body { font-size: 12.5px; color: var(--text); }
+.weight-item .weight-body b { color: var(--accent); font-weight: 700; }
 
 /* ---------- toast ---------- */
 

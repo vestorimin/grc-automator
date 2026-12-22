@@ -76,7 +76,7 @@ function makeChart(id, config) {
 const CHART_DEFAULTS = {
   color: "#93a0b8",
   borderColor: "rgba(42,53,80,0.9)",
-  font: { family: "'Segoe UI', system-ui, sans-serif" },
+  font: { family: "'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" },
 };
 Chart.defaults.color = CHART_DEFAULTS.color;
 Chart.defaults.borderColor = CHART_DEFAULTS.borderColor;
@@ -338,6 +338,20 @@ async function renderCompRadar(assessmentId) {
     return;
   }
 
+  // Executive radar: soft radial fill, crisp points, quiet gridlines. The fill
+  // gradient is scriptable because the canvas geometry only exists after layout.
+  const radarFill = (ctx) => {
+    const chart = ctx && ctx.chart;
+    const area = chart ? chart.chartArea : null;
+    if (!chart || !area) return "rgba(79,142,247,0.25)";
+    const cx = (area.left + area.right) / 2;
+    const cy = (area.top + area.bottom) / 2;
+    const g = chart.ctx.createRadialGradient(cx, cy, 8, cx, cy, Math.max(area.right - area.left, area.bottom - area.top) / 1.7);
+    g.addColorStop(0, "rgba(79,142,247,0.06)");
+    g.addColorStop(1, "rgba(79,142,247,0.32)");
+    return g;
+  };
+
   makeChart("chart-comp-radar", {
     type: "radar",
     data: {
@@ -347,26 +361,54 @@ async function renderCompRadar(assessmentId) {
           label: "Current",
           data: domains.map((d) => d.score * 5), // score is 0-1; radar axis is 0-5 levels
           borderColor: "#4f8ef7",
-          backgroundColor: "rgba(79,142,247,0.25)",
+          backgroundColor: radarFill,
+          borderWidth: 2.5,
           pointBackgroundColor: "#4f8ef7",
+          pointBorderColor: "#0f1420",
+          pointBorderWidth: 1.5,
+          pointRadius: 3.5,
+          pointHoverRadius: 6,
         },
         {
           label: "Target (level 4)",
           data: domains.map(() => 4),
           borderColor: "#2fbf71",
           backgroundColor: "transparent",
+          borderWidth: 1.5,
           borderDash: [6, 4],
           pointRadius: 0,
+          pointHoverRadius: 0,
         },
       ],
     },
     options: {
-      scales: { r: { min: 0, max: 5, ticks: { stepSize: 1 } } },
+      scales: {
+        r: {
+          min: 0,
+          max: 5,
+          ticks: { stepSize: 1, backdropColor: "transparent", color: "#6b7690", font: { size: 10 } },
+          grid: { color: "rgba(42,53,80,0.7)" },
+          angleLines: { color: "rgba(42,53,80,0.7)" },
+          pointLabels: { color: "#c3cde0", font: { size: 12, weight: 600 } },
+        },
+      },
       plugins: {
-        legend: { position: "bottom" }, // clicking a legend entry toggles its series
+        legend: { position: "bottom", labels: { usePointStyle: true, boxWidth: 9, padding: 14 } }, // clicking a legend entry toggles its series
         tooltip: {
+          backgroundColor: "rgba(23,30,46,0.95)",
+          borderColor: "rgba(42,53,80,0.9)",
+          borderWidth: 1,
+          padding: 10,
+          titleColor: "#e6ebf5",
           callbacks: {
-            label: (ctx) => `${ctx.dataset.label}: ${Number(ctx.raw).toFixed(2)} / 5`,
+            title: (items) => (items.length ? domains[items[0].dataIndex].domain : ""),
+            label: (ctx) => {
+              const d = domains[ctx.dataIndex];
+              if (ctx.datasetIndex === 0) {
+                return ` Current · L${d.level} ${d.label} · ${Number(ctx.raw).toFixed(2)} / 5 · ${d.assessed}/${d.total} assessed`;
+              }
+              return " Target · level 4";
+            },
           },
         },
       },
