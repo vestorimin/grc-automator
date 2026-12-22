@@ -774,6 +774,8 @@ async function renderUnifiedMaturity() {
 // ---------------------------------------------------------------------------
 
 const STATUSES = ["implemented", "partial", "planned", "not_implemented", "not_applicable"];
+// Gap statuses in severity order (mirrors the backend's GAP_STATUSES).
+const GAP_STATUS_ORDER = ["not_implemented", "planned", "partial"];
 
 function fillStatusSelect(select, includeBlank = false) {
   select.innerHTML = "";
@@ -789,6 +791,54 @@ function fillStatusSelect(select, includeBlank = false) {
     opt.textContent = statusLabel(s);
     select.appendChild(opt);
   }
+}
+
+// Populate a status filter dropdown. The current selection is preserved when
+// it is still a valid option (e.g. across re-renders after saving states).
+function fillStatusFilter(select, entries, allLabel) {
+  const prev = select.value;
+  select.innerHTML = "";
+  const all = document.createElement("option");
+  all.value = "";
+  all.textContent = allLabel;
+  select.appendChild(all);
+  for (const [value, label] of entries) {
+    const opt = document.createElement("option");
+    opt.value = value;
+    opt.textContent = label;
+    select.appendChild(opt);
+  }
+  select.value = entries.some(([v]) => v === prev) ? prev : "";
+}
+
+// Show/hide table rows by their data-status and refresh the count hint.
+// Rows without a data-status (e.g. the "no gaps" placeholder) are ignored.
+function applyStatusFilter(tableSel, selectId, countId, noun) {
+  const tbody = $(`${tableSel} tbody`);
+  const rows = Array.from(tbody.querySelectorAll("tr")).filter((tr) => tr.dataset.status);
+  const value = $(selectId).value;
+  let shown = 0;
+  for (const tr of rows) {
+    const visible = !value || tr.dataset.status === value;
+    tr.hidden = !visible;
+    if (visible) shown += 1;
+  }
+  const emptyRow = tbody.querySelector(".filter-empty");
+  if (shown === 0 && rows.length > 0) {
+    let row = emptyRow;
+    if (!row) {
+      row = document.createElement("tr");
+      row.className = "filter-empty";
+      const td = cell(`No ${noun} match this filter.`);
+      td.colSpan = $(`${tableSel} thead th`).length;
+      row.appendChild(td);
+      tbody.appendChild(row);
+    }
+    row.hidden = false;
+  } else if (emptyRow) {
+    emptyRow.remove();
+  }
+  $(countId).textContent = value ? `Showing ${shown} of ${rows.length} ${noun}` : `${rows.length} ${noun}`;
 }
 
 fillStatusSelect($("#add-state-status"));
@@ -878,6 +928,7 @@ async function renderAssessmentDetail(assessment) {
   tbody.innerHTML = "";
   for (const s of assessment.states) {
     const tr = document.createElement("tr");
+    tr.dataset.status = s.status;
     tr.appendChild(cell(s.control_id));
     tr.appendChild(cell(titles[s.control_id] || s.control_id));
 
@@ -917,6 +968,9 @@ async function renderAssessmentDetail(assessment) {
     tbody.appendChild(tr);
     autoGrow(evidenceArea);
   }
+  fillStatusFilter($("#state-filter"), STATUSES.map((s) => [s, statusLabel(s)]), "All statuses");
+  $("#state-filter-row").hidden = !assessment.states.length;
+  applyStatusFilter("#state-table", "#state-filter", "#state-filter-count", "states");
 
   // Gap summary + gap table.
   try {
@@ -949,6 +1003,7 @@ async function renderAssessmentDetail(assessment) {
     }
     for (const g of gap.gaps) {
       const tr = document.createElement("tr");
+      tr.dataset.status = g.status;
       tr.appendChild(cell(g.id));
       tr.appendChild(cell(g.title));
       tr.appendChild(cell(g.group));
@@ -958,6 +1013,11 @@ async function renderAssessmentDetail(assessment) {
       tr.appendChild(cell(g.evidence));
       gapBody.appendChild(tr);
     }
+    const presentGapStatuses = [...new Set(gap.gaps.map((g) => g.status))]
+      .sort((a, b) => GAP_STATUS_ORDER.indexOf(a) - GAP_STATUS_ORDER.indexOf(b));
+    fillStatusFilter($("#gap-filter"), presentGapStatuses.map((s) => [s, statusLabel(s)]), "All gaps");
+    $("#gap-filter-row").hidden = !gap.gaps.length;
+    applyStatusFilter("#gap-table", "#gap-filter", "#gap-filter-count", "gaps");
   } catch (err) {
     toast(err.message, "error");
   }
@@ -1145,6 +1205,14 @@ async function renderCrosswalk(assessment) {
 
 // Save all edited rows in one bulk PUT.
 $("#state-table").addEventListener("change", () => { /* handled on explicit save below */ });
+
+// Status filters (client-side row hiding; saved-state vocabulary only).
+$("#state-filter").addEventListener("change", () => {
+  applyStatusFilter("#state-table", "#state-filter", "#state-filter-count", "states");
+});
+$("#gap-filter").addEventListener("change", () => {
+  applyStatusFilter("#gap-table", "#gap-filter", "#gap-filter-count", "gaps");
+});
 
 async function saveStates(assessmentId) {
   const items = [];

@@ -324,6 +324,13 @@ textarea.state-evidence {
   align-items: end;
 }
 
+.filter-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
 input[type="text"], input[type="search"], select, textarea {
   background: var(--panel-2);
   border: 1px solid var(--border);

@@ -607,3 +607,14 @@ def test_compliance_ui_wiring(api):
     js = api.get("/app.js").text
     for fn in ("loadCompliance", "renderComplianceCards", "renderCompRadar", "compDrillDown"):
         assert fn in js
+
+
+def test_status_filter_ui_wiring(api):
+    """Guard the assessment-detail status filters: markup + JS helpers must exist."""
+    page = api.get("/").text
+    for marker in ('id="state-filter-row"', 'id="state-filter"', 'id="state-filter-count"',
+                   'id="gap-filter-row"', 'id="gap-filter"', 'id="gap-filter-count"'):
+        assert marker in page
+    js = api.get("/app.js").text
+    for fn in ("fillStatusFilter", "applyStatusFilter", "GAP_STATUS_ORDER"):
+        assert fn in js

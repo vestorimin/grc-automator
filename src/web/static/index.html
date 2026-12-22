@@ -216,6 +216,11 @@
         </div>
 
         <h3>Declared control states</h3>
+        <div class="filter-row" id="state-filter-row" hidden>
+          <label for="state-filter" class="inline-label">Status</label>
+          <select id="state-filter"></select>
+          <span class="hint" id="state-filter-count"></span>
+        </div>
         <table class="table" id="state-table">
           <thead><tr><th>Control</th><th>Title</th><th>Status</th><th>Evidence</th><th></th></tr></thead>
           <tbody></tbody>
@@ -237,6 +242,11 @@
         <div id="crosswalk-matches"></div>
 
         <h3>Gaps</h3>
+        <div class="filter-row" id="gap-filter-row" hidden>
+          <label for="gap-filter" class="inline-label">Status</label>
+          <select id="gap-filter"></select>
+          <span class="hint" id="gap-filter-count"></span>
+        </div>
         <table class="table" id="gap-table">
           <thead><tr><th>ID</th><th>Title</th><th>Domain</th><th>Status</th><th>Evidence</th></tr></thead>
           <tbody></tbody>
