@@ -28,7 +28,7 @@ from .. import __version__
 from ..ai.client import BasaltClient
 from ..ai.grc_assistant import GrcAssistant
 from ..ai.summary_writer import write_executive_summary
-from ..engines import gap_analyzer, mapper
+from ..engines import coverage_map, gap_analyzer, mapper
 from ..engines import maturity as maturity_engine
 from ..engines import risk_scorer, summary_report, tpsa as tpsa_engine
 from ..models.db import (
@@ -485,6 +485,24 @@ def gap_report_markdown(assessment_id: int) -> Response:
     return _markdown_response(
         gap_analyzer.render_markdown(report), f"gap_{_slug(assessment.framework)}_{_slug(assessment.name)}.md"
     )
+
+
+@app.get("/api/assessments/{assessment_id}/mapping")
+def coverage_mapping(assessment_id: int) -> dict:
+    """Verified coverage ripple for the declared states.
+
+    Reports only standard-sanctioned cross-references (ISO/IEC 42001 ``related``
+    pairs) and structural parent links (GenAI Profile <-> AI RMF). Same-ID
+    cross-framework matching is deliberately excluded because every observed ID
+    collision is a coincidental numbering clash; heuristic token-overlap
+    suggestions remain behind /api/map, labelled for human review.
+    """
+    _ensure_initialized()
+    with _session() as session:
+        assessment = _assessment_or_404(session, assessment_id)
+        catalog = _state["catalogs"][assessment.framework]
+        states = _states_dict(session, assessment.id)
+    return coverage_map.build_coverage_map(catalog, states, _state["catalogs"])
 
 
 @app.get("/api/assessments/{assessment_id}/summary.md")

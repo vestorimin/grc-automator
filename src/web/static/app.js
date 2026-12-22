@@ -51,6 +51,12 @@ function badge(text, cls) {
 
 function statusBadge(status) { return badge(status.replace(/_/g, " "), status); }
 
+// Grow a textarea to fit its content (used for evidence notes in tables).
+function autoGrow(el) {
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight}px`;
+}
+
 function cell(text) {
   const td = document.createElement("td");
   td.textContent = text == null ? "" : String(text);
@@ -577,13 +583,14 @@ async function renderAssessmentDetail(assessment) {
     statusSelect.className = "state-status";
     tr.appendChild(statusSelect);
 
-    const evidenceInput = document.createElement("input");
-    evidenceInput.type = "text";
-    evidenceInput.value = s.evidence || "";
-    evidenceInput.placeholder = "Evidence note";
-    evidenceInput.dataset.controlId = s.control_id;
-    evidenceInput.className = "state-evidence";
-    tr.appendChild(evidenceInput);
+    const evidenceArea = document.createElement("textarea");
+    evidenceArea.rows = 1;
+    evidenceArea.value = s.evidence || "";
+    evidenceArea.placeholder = "Evidence note";
+    evidenceArea.dataset.controlId = s.control_id;
+    evidenceArea.className = "state-evidence";
+    evidenceArea.addEventListener("input", () => autoGrow(evidenceArea));
+    tr.appendChild(evidenceArea);
 
     const actionsTd = document.createElement("td");
     const delBtn = document.createElement("button");
@@ -603,6 +610,7 @@ async function renderAssessmentDetail(assessment) {
     actionsTd.appendChild(delBtn);
     tr.appendChild(actionsTd);
     tbody.appendChild(tr);
+    autoGrow(evidenceArea);
   }
 
   // Gap summary + gap table.
@@ -647,6 +655,87 @@ async function renderAssessmentDetail(assessment) {
     }
   } catch (err) {
     toast(err.message, "error");
+  }
+
+  // Coverage ripple: verified relationships only (see /api/.../mapping).
+  await renderMapping(assessment);
+}
+
+// Verified coverage ripple: standard cross-references + structural parent links.
+async function renderMapping(assessment) {
+  const hint = $("#mapping-hint");
+  const wrap = $("#mapping-links");
+  wrap.innerHTML = "";
+  let data;
+  try {
+    data = await api(`/api/assessments/${assessment.id}/mapping`);
+  } catch (err) {
+    hint.textContent = err.message;
+    return;
+  }
+
+  const s = data.summary;
+  if (!assessment.states.length) {
+    hint.textContent = "Declare control states to see verified coverage relationships.";
+    return;
+  }
+  if (!s.declared_with_links) {
+    hint.textContent =
+      "This standard does not declare cross-references between its own controls, " +
+      "so no verified ripple applies. For review candidates, use the heuristic " +
+      "mapping tool on the Frameworks tab.";
+    return;
+  }
+  hint.textContent =
+    `${s.declared_with_links} of ${assessment.states.length} declared control(s) have verified relationships ` +
+    `(${s.total_links} link${s.total_links === 1 ? "" : "s"}; ${s.undeclared_related} related control(s) not yet declared). ` +
+    "Links come from the standard itself or catalog structure — never inferred from matching IDs.";
+
+  for (const entry of data.links) {
+    const card = document.createElement("div");
+    card.className = "ripple-card";
+
+    const head = document.createElement("div");
+    head.className = "ripple-head";
+    const idEl = document.createElement("strong");
+    idEl.textContent = entry.control.id;
+    head.appendChild(idEl);
+    head.appendChild(document.createTextNode(` — ${entry.control.title}`));
+    head.appendChild(statusBadge(entry.control.status));
+    card.appendChild(head);
+
+    for (const r of entry.related) {
+      const row = document.createElement("div");
+      row.className = "ripple-link";
+
+      const top = document.createElement("div");
+      top.className = "ripple-link-top";
+      if (r.status) {
+        top.appendChild(statusBadge(r.status));
+      } else {
+        top.appendChild(badge("not declared", "none"));
+      }
+      if (r.framework !== data.framework) {
+        const fw = document.createElement("span");
+        fw.className = "ripple-fw";
+        fw.textContent = r.framework_name || r.framework;
+        top.appendChild(fw);
+      }
+      const rid = document.createElement("strong");
+      rid.textContent = r.id;
+      top.appendChild(rid);
+      top.appendChild(document.createTextNode(` — ${r.title}`));
+      top.appendChild(badge(data.basis_labels[r.basis] || r.basis, "basis"));
+      row.appendChild(top);
+
+      const note = document.createElement("div");
+      note.className = "ripple-note";
+      note.textContent = r.note;
+      row.appendChild(note);
+
+      card.appendChild(row);
+    }
+    wrap.appendChild(card);
   }
 }
 

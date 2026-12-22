@@ -198,7 +198,12 @@ def load_framework(key: str) -> FrameworkCatalog:
                 title=c["title"],
                 statement=c["description"],
                 parent=c["clause"],
-                extra={"parent_label": clause_titles.get(c["clause"], "")},
+                extra={
+                    "parent_label": clause_titles.get(c["clause"], ""),
+                    # Standard-sanctioned cross-references (e.g. 6.1.2 <-> 8.2),
+                    # preserved for the coverage-ripple mapping view.
+                    "related": [str(r) for r in (c.get("related") or [])],
+                },
             )
             for c in data["clauses"]
         ]

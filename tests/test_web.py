@@ -376,3 +376,77 @@ def test_static_frontend_served(api):
 
     for asset in ("/styles.css", "/app.js", "/vendor/chart.umd.js"):
         assert api.get(asset).status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Coverage ripple (verified mapping)
+# ---------------------------------------------------------------------------
+
+def test_mapping_iso42001_cross_reference(api):
+    assessment = _create_assessment(api, "Ripple: ISO 42001", framework="iso42001")
+    aid = assessment["id"]
+    api.put(f"/api/assessments/{aid}/states", json=[
+        {"control_id": "8.2", "status": "implemented"}
+    ])
+
+    body = api.get(f"/api/assessments/{aid}/mapping").json()
+    assert body["framework"] == "iso42001"
+    assert body["summary"]["declared_with_links"] == 1
+    assert body["summary"]["total_links"] == 1
+    assert body["summary"]["undeclared_related"] == 1
+
+    entry = body["links"][0]
+    assert entry["control"]["id"] == "8.2"
+    related = entry["related"][0]
+    assert related["id"] == "6.1.2"
+    assert related["basis"] == "standard_cross_reference"
+    # Counterpart is not declared in this assessment, so no status is claimed.
+    assert related["status"] is None
+
+
+def test_mapping_genai_action_links_parent_subcategory(api):
+    assessment = _create_assessment(
+        api, "Ripple: GenAI action", framework="genai-profile"
+    )
+    aid = assessment["id"]
+    api.put(f"/api/assessments/{aid}/states", json=[
+        {"control_id": "GV-1.1-001", "status": "implemented"}
+    ])
+
+    body = api.get(f"/api/assessments/{aid}/mapping").json()
+    related = body["links"][0]["related"][0]
+    assert related["id"] == "GV-1.1"
+    assert related["framework"] == "nist-ai-rmf"
+    assert related["basis"] == "structural_parent"
+    assert related["status"] is None
+
+
+def test_mapping_rmf_subcategory_lists_child_actions(api):
+    assessment = _create_assessment(
+        api, "Ripple: RMF subcategory", framework="nist-ai-rmf"
+    )
+    aid = assessment["id"]
+    api.put(f"/api/assessments/{aid}/states", json=[
+        {"control_id": "GV-1.1", "status": "partial"}
+    ])
+
+    body = api.get(f"/api/assessments/{aid}/mapping").json()
+    related = body["links"][0]["related"]
+    # GV-1.1 has exactly one GenAI Profile action in the shipped catalog.
+    assert len(related) == 1
+    assert related[0]["id"] == "GV-1.1-001"
+    assert related[0]["framework"] == "genai-profile"
+    assert related[0]["basis"] == "structural_parent"
+
+
+def test_mapping_empty_for_framework_without_links(api):
+    assessment = _create_assessment(api, "Ripple: no links", framework="iso27001")
+    aid = assessment["id"]
+    api.put(f"/api/assessments/{aid}/states", json=[
+        {"control_id": "A.5.1", "status": "implemented"}
+    ])
+
+    body = api.get(f"/api/assessments/{aid}/mapping").json()
+    assert body["links"] == []
+    assert body["summary"]["declared_with_links"] == 0
+    assert body["summary"]["total_links"] == 0

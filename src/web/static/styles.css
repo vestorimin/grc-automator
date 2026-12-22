@@ -205,6 +205,43 @@ canvas { max-height: 340px; }
 .badge.medium { background: rgba(240, 167, 46, 0.15); color: var(--amber); }
 .badge.high { background: rgba(240, 120, 46, 0.18); color: #f0782e; }
 .badge.critical { background: rgba(229, 72, 77, 0.2); color: var(--red); }
+.badge.none { background: rgba(107, 118, 144, 0.18); color: var(--gray); }
+.badge.basis {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* ---------- coverage ripple ---------- */
+
+.ripple-card {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--panel-2);
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.ripple-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.ripple-link { border-top: 1px solid rgba(42, 53, 80, 0.5); padding: 7px 0 2px; }
+.ripple-link-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ripple-fw { color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.ripple-note { color: var(--muted); font-size: 12px; margin-top: 3px; }
+
+/* Evidence notes live inside table cells: auto-grow, no resize handle. */
+textarea.state-evidence {
+  width: 100%;
+  min-height: 34px;
+  margin-bottom: 0;
+  resize: none;
+  overflow: hidden;
+}
 
 /* ---------- forms + buttons ---------- */
 

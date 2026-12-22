@@ -90,3 +90,9 @@ def test_iso42001_merges_leaf_clauses_and_annex_a():
     # by objective-group title (A.6 subgroups carry their own titles).
     for control in iso.controls:
         assert control.extra.get("parent_label"), control.id
+
+    # Standard-sanctioned cross-references are preserved for the coverage ripple.
+    assert iso.get("6.1.2").extra["related"] == ["8.2"]
+    assert iso.get("8.2").extra["related"] == ["6.1.2"]
+    related_pairs = [c.id for c in iso.controls if c.extra.get("related")]
+    assert sorted(related_pairs) == ["6.1.2", "6.1.3", "6.1.4", "8.2", "8.3", "8.4"]
