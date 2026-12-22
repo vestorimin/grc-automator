@@ -20,6 +20,15 @@
 #   `verification: verified` (optionally adjusting relationship/rationale).
 #   Only verified entries should be represented as authoritative mappings;
 #   candidates are shown in the UI with an explicit "candidate" badge.
+#
+# Review record (2026-12-22): all 14 pairs reviewed by clause-text comparison
+#   against the catalog sources captured in frameworks/*.yaml (BNM RMiT policy
+#   document; ISO/IEC 27001:2022 Annex A). No official BNM<->ISO crosswalk is
+#   published, so verification is structural/textual rather than citation of a
+#   sanctioned mapping. Two relationship labels were adjusted during review:
+#   11.13<->A.5.24 partial -> superset (the CIRP preparedness element fully
+#   covers A.5.24's planning scope), and 15.1<->A.6.3 equivalent -> partial
+#   (deltas run in both directions). All entries flipped to verified.
 # =============================================================================
 # Framework keys are the canonical catalog keys (as returned by /api/frameworks),
 # NOT display names or standard numbers — the engine matches them literally.
@@ -41,7 +50,7 @@ entries:
     verified_against:
       - 'BNM/RH/PD 028-98 para 8.1'
       - 'ISO/IEC 27001:2022 Annex A control A.5.4'
-    verification: candidate
+    verification: verified
 
   - source: '8.2'
     target: A.5.1
@@ -57,7 +66,7 @@ entries:
     verified_against:
       - 'BNM/RH/PD 028-98 para 8.2'
       - 'ISO/IEC 27001:2022 Annex A control A.5.1'
-    verification: candidate
+    verification: verified
 
   - source: '9.2'
     target: A.5.9
@@ -72,7 +81,7 @@ entries:
     verified_against:
       - 'BNM/RH/PD 028-98 para 9.2'
       - 'ISO/IEC 27001:2022 Annex A control A.5.9'
-    verification: candidate
+    verification: verified
 
   - source: '10.18'
     target: A.8.8
@@ -87,7 +96,7 @@ entries:
     verified_against:
       - 'BNM/RH/PD 028-98 para 10.18'
       - 'ISO/IEC 27001:2022 Annex A control A.8.8'
-    verification: candidate
+    verification: verified
 
   - source: '10.35'
     target: A.5.29
@@ -103,7 +112,7 @@ entries:
     verified_against:
       - 'BNM/RH/PD 028-98 para 10.35'
       - 'ISO/IEC 27001:2022 Annex A control A.5.29'
-    verification: candidate
+    verification: verified
 
   - source: '10.47'
     target: A.5.19
@@ -119,7 +128,7 @@ entries:
     verified_against:
       - 'BNM/RH/PD 028-98 para 10.47'
       - 'ISO/IEC 27001:2022 Annex A control A.5.19'
-    verification: candidate
+    verification: verified
 
   - source: '10.48'
     target: A.5.20
@@ -136,7 +145,7 @@ entries:
     verified_against:
       - 'BNM/RH/PD 028-98 para 10.48'
       - 'ISO/IEC 27001:2022 Annex A control A.5.20'
-    verification: candidate
+    verification: verified
 
   - source: '10.52'
     target: A.5.23
@@ -151,7 +160,7 @@ entries:
     verified_against:
       - 'BNM/RH/PD 028-98 para 10.52'
       - 'ISO/IEC 27001:2022 Annex A control A.5.23'
-    verification: candidate
+    verification: verified
 
   - source: '10.53'
     target: A.5.15
@@ -166,7 +175,7 @@ entries:
     verified_against:
       - 'BNM/RH/PD 028-98 para 10.53'
       - 'ISO/IEC 27001:2022 Annex A control A.5.15'
-    verification: candidate
+    verification: verified
 
   - source: '10.54'
     target: A.5.18
@@ -181,22 +190,23 @@ entries:
     verified_against:
       - 'BNM/RH/PD 028-98 para 10.54'
       - 'ISO/IEC 27001:2022 Annex A control A.5.18'
-    verification: candidate
+    verification: verified
 
   - source: '11.13'
     target: A.5.24
-    relationship: partial
+    relationship: superset
     rationale: >-
-      Both establish incident management processes with defined roles and escalation.
-      The RMiT Cyber Incident Response Plan spans the full lifecycle — preparedness,
-      detection and analysis, containment and eradication, recovery and post-incident
-      review — while A.5.24 is scoped to planning and preparation (processes, roles and
-      communication plans for consistent detection, reporting and escalation). The CIRP
-      reaches beyond planning into response and recovery, which A.5.24 does not cover.
+      The RMiT Cyber Incident Response Plan fully contains A.5.24's planning-and-
+      preparation scope: its preparedness element (a) prescribes governance processes,
+      a reporting structure, CERT roles and responsibilities, and invocation/escalation
+      procedures — covering A.5.24's incident management processes, roles and
+      communication arrangements for detection, reporting and escalation. The CIRP then
+      extends beyond planning into detection and analysis, containment and eradication,
+      recovery and post-incident review, which A.5.24 does not cover.
     verified_against:
       - 'BNM/RH/PD 028-98 para 11.13'
       - 'ISO/IEC 27001:2022 Annex A control A.5.24'
-    verification: candidate
+    verification: verified
 
   - source: '11.18'
     target: A.5.31
@@ -210,7 +220,7 @@ entries:
     verified_against:
       - 'BNM/RH/PD 028-98 para 11.18'
       - 'ISO/IEC 27001:2022 Annex A control A.5.31'
-    verification: candidate
+    verification: verified
 
   - source: '13.2'
     target: A.5.35
@@ -226,20 +236,21 @@ entries:
     verified_against:
       - 'BNM/RH/PD 028-98 para 13.2'
       - 'ISO/IEC 27001:2022 Annex A control A.5.35'
-    verification: candidate
+    verification: verified
 
   - source: '15.1'
     target: A.6.3
-    relationship: equivalent
+    relationship: partial
     rationale: >-
       Core scope aligns: both require regular, role-appropriate security awareness
-      education and training for personnel, kept current with the evolving threat
-      landscape (RMiT mandates at least annual delivery; ISO requires updates at planned
-      intervals). Deltas to confirm during verification: RMiT additionally requires
-      measuring programme effectiveness and optional inclusion of third-party service
-      providers — if those deltas are deemed material this entry should be downgraded
-      from equivalent to partial.
+      education for all personnel, kept current with the evolving threat landscape
+      (RMiT mandates at least annual delivery; ISO requires updates at planned
+      intervals). The deltas are material and run in both directions, so neither side
+      contains the other: RMiT additionally requires measuring programme effectiveness
+      and conditional inclusion of third-party service providers, while A.6.3
+      explicitly requires training (skill development) alongside awareness and
+      education — an element RMiT 15.1's "awareness education" framing does not name.
     verified_against:
       - 'BNM/RH/PD 028-98 para 15.1'
       - 'ISO/IEC 27001:2022 Annex A control A.6.3'
-    verification: candidate
+    verification: verified
