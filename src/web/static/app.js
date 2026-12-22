@@ -1027,6 +1027,9 @@ async function renderAssessmentDetail(assessment) {
 
   // Curated cross-framework crosswalk (see /api/.../crosswalk).
   await renderCrosswalk(assessment);
+
+  // Derived provisional postures on verified pairs (see /api/.../derive).
+  await renderDerived(assessment);
 }
 
 // Verified coverage ripple: standard cross-references + structural parent links.
@@ -1199,6 +1202,114 @@ async function renderCrosswalk(assessment) {
 
       card.appendChild(row);
     }
+    wrap.appendChild(card);
+  }
+}
+
+// Derived provisional postures: assess-once on verified crosswalk pairs.
+async function renderDerived(assessment) {
+  const hint = $("#derive-hint");
+  const wrap = $("#derive-results");
+  wrap.innerHTML = "";
+  let data;
+  try {
+    data = await api(`/api/assessments/${assessment.id}/derive`);
+  } catch (err) {
+    hint.textContent = err.message;
+    return;
+  }
+
+  const s = data.summary;
+  if (!assessment.states.length) {
+    hint.textContent = "Declare control states to derive provisional postures for paired frameworks.";
+    return;
+  }
+  if (!data.derivations.length) {
+    const pairs = data.available_pairs || [];
+    if (pairs.length) {
+      hint.textContent =
+        "None of your declared controls have a verified crosswalk mapping yet. Verified pairs: " +
+        pairs.map((p) => `${p[0]} \u2194 ${p[1]}`).join(", ") + ". Candidate pairings are never used for derivation.";
+    } else {
+      hint.textContent =
+        "No curated crosswalk has been published for this framework yet. Derivation uses hand-verified " +
+        "pairings only — never inferred from matching IDs.";
+    }
+    return;
+  }
+
+  hint.textContent =
+    `${s.declared_controls_with_verified_mapping} declared control(s) carry verified mappings ` +
+    `(${s.verified_entries_used} verified entr${s.verified_entries_used === 1 ? "y" : "ies"} used, ` +
+    `${s.candidate_entries_ignored} candidate ignored). ${data.disclaimer}`;
+
+  for (const d of data.derivations) {
+    const card = document.createElement("div");
+    card.className = "ripple-card";
+
+    const head = document.createElement("div");
+    head.className = "ripple-head";
+    const fwEl = document.createElement("strong");
+    fwEl.textContent = `${d.derived_framework_name} — derived posture`;
+    head.appendChild(fwEl);
+    head.appendChild(badge(d.direction === "outbound" ? "assessed as source" : "assessed as target", "basis"));
+    const scope = d.mapped_scope;
+    head.appendChild(
+      badge(`mapped scope ${scope.derived}/${scope.target_total}`, "verified")
+    );
+    card.appendChild(head);
+
+    const note = document.createElement("div");
+    note.className = "ripple-note";
+    note.textContent =
+      `${scope.no_mapped_evidence} target control(s) have no mapped evidence and are excluded from the ` +
+      `rollup — not counted as gaps.`;
+    card.appendChild(note);
+
+    for (const row of d.derived_states) {
+      const item = document.createElement("div");
+      item.className = "ripple-link";
+
+      const top = document.createElement("div");
+      top.className = "ripple-link-top";
+      const rid = document.createElement("strong");
+      rid.textContent = row.id;
+      top.appendChild(rid);
+      top.appendChild(document.createTextNode(` — ${row.title}`));
+      top.appendChild(statusBadge(row.status));
+      top.appendChild(badge(`${row.credit} credit`, row.credit === "full" ? "verified" : "candidate"));
+      item.appendChild(top);
+
+      const why = document.createElement("div");
+      why.className = "ripple-note";
+      why.textContent = row.evidence;
+      item.appendChild(why);
+
+      if (row.provenance.length > 1) {
+        const others = row.provenance.slice(1)
+          .map((p) => `${p.control_id} (${p.relationship_label}, declared ${statusLabel(p.declared_status)})`)
+          .join(" · ");
+        const prov = document.createElement("div");
+        prov.className = "crosswalk-refs";
+        prov.textContent = "Also mapped via: " + others;
+        item.appendChild(prov);
+      }
+
+      card.appendChild(item);
+    }
+
+    // Rollup over the mapped scope only.
+    const rollup = document.createElement("div");
+    rollup.className = "ripple-link";
+    const m = d.rollup.maturity;
+    const stats = document.createElement("div");
+    stats.className = "ripple-note";
+    stats.textContent =
+      `Mapped-scope coverage ${d.rollup.summary.coverage_pct}% over ${d.rollup.summary.assessable} derived control(s); ` +
+      `provisional maturity level ${m.level}${m.score === null ? "" : ` (${m.score})`}.`;
+    rollup.appendChild(stats);
+    card.appendChild(rollup);
+
     wrap.appendChild(card);
   }
 }

@@ -515,6 +515,73 @@ def test_crosswalk_empty_for_unmapped_control(api):
 
 
 # ---------------------------------------------------------------------------
+# Derived provisional postures (UICF-style assess-once on a verified pair)
+# ---------------------------------------------------------------------------
+
+def test_derive_endpoint_rmit_outbound(api):
+    """Declaring an RMiT clause derives its ISO 27001 counterpart posture."""
+    assessment = _create_assessment(api, "Derive: RMiT", framework="bnm-rmit")
+    aid = assessment["id"]
+    api.put(f"/api/assessments/{aid}/states", json=[
+        {"control_id": "8.1", "status": "implemented"}
+    ])
+
+    body = api.get(f"/api/assessments/{aid}/derive").json()
+    assert body["framework"] == "bnm-rmit"
+    assert body["label"] == "Derived provisional posture"
+    assert body["disclaimer"]
+    deriv = body["derivations"][0]
+    assert deriv["direction"] == "outbound"
+    assert deriv["derived_framework"] == "iso27001"
+    row = next(r for r in deriv["derived_states"] if r["id"] == "A.5.4")
+    # 8.1 -> A.5.4 is a partial overlap: implemented without containment caps
+    # the derived posture at partial — never presented as full evidence.
+    assert row["status"] == "partial"
+    assert row["credit"] == "partial"
+    assert row["provenance"][0]["control_id"] == "8.1"
+
+
+def test_derive_endpoint_iso_inbound(api):
+    """Declaring an ISO control derives what RMiT requirement it addresses."""
+    assessment = _create_assessment(api, "Derive: ISO inbound", framework="iso27001")
+    aid = assessment["id"]
+    api.put(f"/api/assessments/{aid}/states", json=[
+        {"control_id": "A.5.31", "status": "implemented"}
+    ])
+
+    body = api.get(f"/api/assessments/{aid}/derive").json()
+    deriv = body["derivations"][0]
+    assert deriv["direction"] == "inbound"
+    assert deriv["derived_framework"] == "bnm-rmit"
+    row = next(r for r in deriv["derived_states"] if r["id"] == "11.18")
+    # 11.18 -> A.5.31 is subset: declaring the target side fully contains the
+    # source control's scope, so the derived posture earns full credit.
+    assert row["status"] == "implemented"
+    assert row["credit"] == "full"
+
+
+def test_derive_endpoint_empty_for_unmapped_control(api):
+    assessment = _create_assessment(api, "Derive: unmapped", framework="iso27001")
+    aid = assessment["id"]
+    api.put(f"/api/assessments/{aid}/states", json=[
+        {"control_id": "A.5.2", "status": "implemented"}  # no curated mapping
+    ])
+
+    body = api.get(f"/api/assessments/{aid}/derive").json()
+    assert body["derivations"] == []
+    assert body["summary"]["derived_controls"] == 0
+
+
+def test_derive_ui_wiring(api):
+    """Guard the derived-posture panel: markup ids + JS renderer must exist."""
+    page = api.get("/").text
+    for marker in ('id="derive-hint"', 'id="derive-results"'):
+        assert marker in page
+    js = api.get("/app.js").text
+    assert "renderDerived" in js
+
+
+# ---------------------------------------------------------------------------
 # Compliance dashboard (cross-standard overview + report exports)
 # ---------------------------------------------------------------------------
 

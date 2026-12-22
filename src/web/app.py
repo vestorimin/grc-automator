@@ -29,7 +29,7 @@ from .. import __version__
 from ..ai.client import BasaltClient
 from ..ai.grc_assistant import GrcAssistant
 from ..ai.summary_writer import write_executive_summary
-from ..engines import compliance_report, coverage_map, crosswalk, gap_analyzer, mapper
+from ..engines import compliance_report, coverage_map, crosswalk, derive, gap_analyzer, mapper
 from ..engines import maturity as maturity_engine
 from ..engines import risk_scorer, summary_report, tpsa as tpsa_engine
 from ..models.db import (
@@ -526,6 +526,27 @@ def crosswalk_report(assessment_id: int) -> dict:
         catalog = _state["catalogs"][assessment.framework]
         states = _states_dict(session, assessment.id)
     return crosswalk.build_crosswalk_report(
+        catalog, states, _state["crosswalks"], _state["catalogs"]
+    )
+
+
+@app.get("/api/assessments/{assessment_id}/derive")
+def derived_postures(assessment_id: int) -> dict:
+    """Provisional counterpart-framework postures from verified crosswalks.
+
+    UICF-style "assess once on a verified pair": declared states in one framework
+    of a hand-verified crosswalk are used to derive provisional postures for the
+    paired framework's controls. Only ``verification: verified`` entries
+    contribute; results are labelled derived/provisional and are a review aid,
+    never a formal assessment. Like the crosswalk feature, derivation is web-only
+    — the CLI deliberately does not touch crosswalks.
+    """
+    _ensure_initialized()
+    with _session() as session:
+        assessment = _assessment_or_404(session, assessment_id)
+        catalog = _state["catalogs"][assessment.framework]
+        states = _states_dict(session, assessment.id)
+    return derive.build_derived_postures(
         catalog, states, _state["crosswalks"], _state["catalogs"]
     )
 
