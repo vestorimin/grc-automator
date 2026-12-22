@@ -5,7 +5,14 @@ comes from the engines, and AI citations are verified against the catalog.
 These tests exercise both halves without a Basalt server.
 """
 
-from src.ai.summary_writer import build_data_block, verified_citations
+import pytest
+
+from src.ai.summary_writer import (
+    build_data_block,
+    strip_leading_headings,
+    verified_citations,
+    write_executive_summary,
+)
 from src.engines import gap_analyzer, maturity as maturity_engine, summary_report
 from src.utils.framework_loader import load_framework
 
@@ -71,3 +78,45 @@ def test_build_data_block_handles_unassessed_maturity():
     block = build_data_block("Empty", gap, maturity)
     assert "Maturity: not assessed" in block
     assert "Coverage:" in block
+
+
+class _StubClient:
+    """Minimal deterministic stand-in for BasaltClient.chat (no server)."""
+
+    def __init__(self, reply):
+        self.reply = reply
+
+    def chat(self, messages):
+        return self.reply
+
+
+def test_strip_leading_headings():
+    # Leading title removed; mid-document subheadings kept as structure.
+    assert strip_leading_headings("# Executive Compliance Summary\n\nBody text.") == "Body text."
+    mixed = "## Posture\nWeak posture.\n\n## Risks\n- A.5.1"
+    assert strip_leading_headings(mixed) == "Weak posture.\n\n## Risks\n- A.5.1"
+    # No headings: unchanged apart from surrounding whitespace.
+    assert strip_leading_headings("  Plain text.  ") == "Plain text."
+    # Headings/blank lines only: empty result.
+    assert strip_leading_headings("# Title\n## Subtitle\n\n") == ""
+
+
+def test_write_executive_summary_strips_model_title():
+    catalog, gap, maturity = _payloads()
+    result = write_executive_summary(
+        _StubClient("# Executive Compliance Summary\n\nCoverage is weak; prioritize A.5.1 and A.6.5"),
+        catalog, "FY27 ISMS", gap, maturity,
+    )
+    assert not result["narrative"].startswith("#")
+    assert result["narrative"] == "Coverage is weak; prioritize A.5.1 and A.6.5"
+    assert "A.5.1" in result["cited_ids"]
+    assert "A.6.5" in result["cited_ids"]
+
+
+def test_write_executive_summary_rejects_heading_only_narrative():
+    catalog, gap, maturity = _payloads()
+    with pytest.raises(ValueError):
+        write_executive_summary(
+            _StubClient("# Only a title\n## And a subtitle"),
+            catalog, "FY27 ISMS", gap, maturity,
+        )

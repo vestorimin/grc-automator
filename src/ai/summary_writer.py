@@ -9,12 +9,33 @@ write the executive narrative around them. Grounding rules:
   control ID is never presented as a source.
 """
 
+import re
+
 from ..models.control import FrameworkCatalog
 from .client import BasaltClient
 from .grc_assistant import mentions_control_id
 
 # Keep the prompt small even for large catalogs: only the most severe gaps.
 MAX_GAP_LINES = 25
+
+_HEADING_RE = re.compile(r"^#{1,6}\s")
+
+
+def strip_leading_headings(text: str) -> str:
+    """Remove Markdown heading lines from the start of *text*.
+
+    The renderer already supplies the document title and the section heading
+    ("## Executive summary"); a model that echoes its own title (e.g.
+    "# Executive Compliance Summary") would duplicate them in the report.
+    Only *leading* headings are removed — mid-document subheadings are kept
+    as useful structure. Returns the remaining text with surrounding
+    whitespace trimmed; empty when the input was headings/blank lines only.
+    """
+    lines = text.splitlines()
+    i = 0
+    while i < len(lines) and (not lines[i].strip() or _HEADING_RE.match(lines[i].strip())):
+        i += 1
+    return "\n".join(lines[i:]).strip()
 
 SUMMARY_SYSTEM_PROMPT = """You are a GRC analyst writing an executive compliance summary \
 for a small or medium-sized business that has self-assessed against a security framework.
@@ -27,6 +48,8 @@ referring to specific controls.
 - Structure: 1) current posture (2-3 sentences), 2) key risks (short bullets citing \
 control IDs), 3) remediation priorities (3-5 ordered items, each citing control IDs), \
 4) suggested next steps (2-3 bullets).
+- Do NOT output any headings or a document title — the report renderer supplies \
+the section heading. Output body paragraphs and bullets only.
 - Plain business language; no marketing fluff. 250-400 words total."""
 
 
@@ -84,12 +107,16 @@ def write_executive_summary(
         f"{build_data_block(assessment_name, gap, maturity)}\n\n"
         "Write the executive summary now."
     )
-    narrative = client.chat(
+    narrative = strip_leading_headings(client.chat(
         [
             {"role": "system", "content": SUMMARY_SYSTEM_PROMPT},
             {"role": "user", "content": user_prompt},
         ]
-    )
+    ))
+    if not narrative:
+        # Headings-only output carries no usable content; degrade honestly to
+        # the deterministic report instead of embedding an empty section.
+        raise ValueError("model returned no narrative content")
     return {
         "narrative": narrative,
         "cited_ids": verified_citations(narrative, catalog),
