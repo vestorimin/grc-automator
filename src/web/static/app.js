@@ -18,6 +18,22 @@ const STATUS_COLORS = {
 
 const BAND_COLORS = { low: "#2fbf71", medium: "#f0a72e", high: "#f0782e", critical: "#e5484d" };
 
+// Display labels for API status tokens. The raw token stays the CSS class
+// (tests and styles depend on it); only the displayed text is capitalized.
+const STATUS_LABELS = {
+  implemented: "Implemented",
+  partial: "Partially implemented",
+  planned: "Planned",
+  not_implemented: "Not implemented",
+  not_applicable: "Not applicable",
+};
+
+function statusLabel(status) { return STATUS_LABELS[status] || status.replace(/_/g, " "); }
+
+// Display labels for risk register statuses.
+const RISK_STATUS_LABELS = { open: "Open", treating: "Treating", accepted: "Accepted", closed: "Closed" };
+function riskStatusLabel(status) { return RISK_STATUS_LABELS[String(status).toLowerCase()] || String(status); }
+
 async function api(path, options = {}) {
   const init = { headers: { "Content-Type": "application/json" }, ...options };
   if (init.body && typeof init.body !== "string") init.body = JSON.stringify(init.body);
@@ -49,7 +65,7 @@ function badge(text, cls) {
   return span;
 }
 
-function statusBadge(status) { return badge(status.replace(/_/g, " "), status); }
+function statusBadge(status) { return badge(statusLabel(status), status); }
 
 // Grow a textarea to fit its content (used for evidence notes in tables).
 function autoGrow(el) {
@@ -563,7 +579,7 @@ function renderStatusDonut(gap) {
   makeChart("chart-status-donut", {
     type: "doughnut",
     data: {
-      labels: labels.map((k) => k.replace(/_/g, " ")),
+      labels: labels.map(statusLabel),
       datasets: [{
         data: labels.map((k) => by[k]),
         backgroundColor: labels.map((k) => STATUS_COLORS[k]),
@@ -770,7 +786,7 @@ function fillStatusSelect(select, includeBlank = false) {
   for (const s of STATUSES) {
     const opt = document.createElement("option");
     opt.value = s;
-    opt.textContent = s.replace(/_/g, " ");
+    opt.textContent = statusLabel(s);
     select.appendChild(opt);
   }
 }
@@ -1444,7 +1460,7 @@ async function loadRisks() {
     tr.appendChild(cell(r.owner));
 
     const statusTd = document.createElement("td");
-    statusTd.textContent = r.status;
+    statusTd.textContent = riskStatusLabel(r.status);
     tr.appendChild(statusTd);
 
     const actionsTd = document.createElement("td");
@@ -1551,7 +1567,8 @@ async function loadVendors() {
     tr.appendChild(cell(v.name));
     tr.appendChild(cell(v.service));
     const critTd = document.createElement("td");
-    critTd.appendChild(badge(v.criticality, v.criticality === "high" ? "high" : v.criticality === "low" ? "low" : "medium"));
+    const critClass = v.criticality === "high" ? "high" : v.criticality === "low" ? "low" : "medium";
+    critTd.appendChild(badge(`${critClass[0].toUpperCase()}${critClass.slice(1)} criticality`, critClass));
     tr.appendChild(critTd);
     tr.appendChild(cell(`${v.answered}/15`));
     const actionsTd = document.createElement("td");

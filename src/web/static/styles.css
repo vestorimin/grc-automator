@@ -442,6 +442,50 @@ label.checkbox { color: var(--muted); font-size: 12.5px; display: flex; gap: 6px
 .weight-item .weight-body { font-size: 12.5px; color: var(--text); }
 .weight-item .weight-body b { color: var(--accent); font-weight: 700; }
 
+/* ---------- reading guide (compliance tab) ---------- */
+
+.guide {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-top: 14px;
+}
+.guide strong {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.guide ul {
+  margin: 0;
+  padding-left: 18px;
+  list-style: none;
+}
+.guide li {
+  position: relative;
+  font-size: 12.5px;
+  color: var(--text);
+  margin-bottom: 4px;
+  line-height: 1.45;
+}
+.guide li:last-child { margin-bottom: 0; }
+.guide li::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.guide b { color: var(--text); font-weight: 700; }
+
 /* ---------- toast ---------- */
 
 #toast {

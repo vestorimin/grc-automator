@@ -39,6 +39,14 @@
             <a class="btn small" href="/api/compliance/export.docx" download>Export DOCX</a>
           </div>
         </div>
+        <div class="guide">
+          <strong>How to read this page</strong>
+          <ul>
+            <li><b>Coverage</b> — weighted share of applicable controls declared implemented; 100% means every applicable control is implemented.</li>
+            <li><b>Maturity</b> — how established your practices are, from L1 (ad hoc) to L5 (optimised); most organisations target L3&ndash;L4 in key domains.</li>
+            <li><b>Mapped scope</b> — some standards are only partly catalogued here (for example ISO 27001 Annex A). Percentages apply to that catalogued portion, not the whole standard &mdash; the scope is always labelled explicitly.</li>
+          </ul>
+        </div>
         <p class="empty-note" id="compliance-empty" hidden>No assessments yet &mdash; create one on the Assessments tab.</p>
         <div class="card-grid" id="compliance-cards"></div>
         <table class="table compact" id="compliance-table">
@@ -321,6 +329,7 @@
     <section id="tab-tpsa" class="tab-panel">
       <div class="panel">
         <h2>New vendor</h2>
+        <p class="hint">Register a third-party service provider, then complete its security assessment below. Criticality reflects business dependency.</p>
         <form id="vendor-form" class="form-row">
           <input type="text" id="vendor-name" placeholder="Vendor name" required>
           <input type="text" id="vendor-service" placeholder="Service provided">
@@ -350,6 +359,7 @@
             <button id="btn-score-vendor" class="btn primary">Score vendor</button>
           </div>
         </div>
+        <p class="hint">Third-Party Security Assessment (TPSA): a 15-question vendor questionnaire scored 0&ndash;5 from the vendor's responses. Results feed the vendor report and risk register context.</p>
         <div id="score-result" hidden></div>
         <table class="table" id="questionnaire-table">
           <thead><tr><th>ID</th><th>Question</th><th>Score (0&ndash;5)</th><th>Notes</th></tr></thead>
@@ -362,7 +372,7 @@
     <section id="tab-chat" class="tab-panel">
       <div class="panel">
         <h2>GRC assistant</h2>
-        <p class="hint">Local model, grounded in catalog excerpts. The inference server runs on the operator's PC —
+        <p class="hint">Local model, grounded in catalog excerpts &mdash; every answer cites its sources. The inference server runs on the operator's PC;
           if it is unreachable you will see a clear error instead of a hang.</p>
         <form id="chat-form" class="form-row">
           <select id="chat-framework"><option value="">All frameworks</option></select>
