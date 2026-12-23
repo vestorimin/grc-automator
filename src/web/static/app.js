@@ -137,6 +137,9 @@ function activateTab(name) {
   if (!btn) return;
   $$(".tab").forEach((t) => t.classList.toggle("active", t === btn));
   $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${name}`));
+  // Page-context title mirrors the active nav label (sidebar layout, v0.11).
+  const label = btn.querySelector(".tab-label");
+  if (label) $("#page-title").textContent = label.textContent;
   if (location.hash.slice(1) !== name) history.replaceState(null, "", `#${name}`);
 }
 

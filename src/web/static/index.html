@@ -7,29 +7,84 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="logo">&#9632;</span>
-      <h1>GRC Automator</h1>
-      <span id="version-chip" class="chip"></span>
-    </div>
-    <div id="health-chip" class="chip chip-muted">checking&hellip;</div>
-  </header>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="logo">&#9632;</span>
+        <h1>GRC Automator</h1>
+        <span id="version-chip" class="chip"></span>
+      </div>
 
-  <nav class="tabs" id="tabs">
-    <button data-tab="compliance" class="tab active">Compliance</button>
-    <button data-tab="dashboard" class="tab">Dashboard</button>
-    <button data-tab="assessments" class="tab">Assessments</button>
-    <button data-tab="frameworks" class="tab">Frameworks</button>
-    <button data-tab="unified" class="tab">Unified View</button>
-    <button data-tab="connections" class="tab">Connection Map</button>
-    <button data-tab="risk" class="tab">Risk Register</button>
-    <button data-tab="tpsa" class="tab">TPSA</button>
-    <button data-tab="evidence" class="tab">Evidence</button>
-    <button data-tab="chat" class="tab">AI Assistant</button>
-  </nav>
+      <!-- Navigation groups give the ten views a mental model: Overview / Work /
+           Intelligence / Reference. Buttons keep .tab + data-tab so app.js and
+           the UI-wiring tests are untouched by the layout change. -->
+      <nav class="tabs" id="tabs" aria-label="Dashboard sections">
+        <div class="tab-group">
+          <span class="tab-group-label">Overview</span>
+          <button data-tab="compliance" class="tab active" title="Compliance by standard">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8v3c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+            <span class="tab-label">Compliance</span>
+          </button>
+          <button data-tab="dashboard" class="tab" title="Portfolio dashboard">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            <span class="tab-label">Dashboard</span>
+          </button>
+        </div>
 
-  <main>
+        <div class="tab-group">
+          <span class="tab-group-label">Work</span>
+          <button data-tab="assessments" class="tab" title="Create and manage assessments">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
+            <span class="tab-label">Assessments</span>
+          </button>
+          <button data-tab="risk" class="tab" title="Risk register and corrective actions">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span class="tab-label">Risk Register</span>
+          </button>
+          <button data-tab="tpsa" class="tab" title="Third-party security assessments">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 8"/></svg>
+            <span class="tab-label">TPSA</span>
+          </button>
+          <button data-tab="evidence" class="tab" title="Evidence probes and attachments">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            <span class="tab-label">Evidence</span>
+          </button>
+        </div>
+
+        <div class="tab-group">
+          <span class="tab-group-label">Intelligence</span>
+          <button data-tab="unified" class="tab" title="Unified control database across frameworks">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            <span class="tab-label">Unified View</span>
+          </button>
+          <button data-tab="connections" class="tab" title="Cross-framework connection map">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+            <span class="tab-label">Connection Map</span>
+          </button>
+          <button data-tab="chat" class="tab" title="AI assistant grounded in catalog excerpts">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+            <span class="tab-label">AI Assistant</span>
+          </button>
+        </div>
+
+        <div class="tab-group">
+          <span class="tab-group-label">Reference</span>
+          <button data-tab="frameworks" class="tab" title="Framework catalogs and control browser">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            <span class="tab-label">Frameworks</span>
+          </button>
+        </div>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div id="health-chip" class="chip chip-muted">checking&hellip;</div>
+      </div>
+    </aside>
+
+    <main>
+      <header class="page-head">
+        <h2 id="page-title">Compliance</h2>
+      </header>
     <!-- =========================== COMPLIANCE ============================ -->
     <section id="tab-compliance" class="tab-panel active">
       <div class="panel">
@@ -677,6 +732,7 @@
       </div>
     </section>
   </main>
+  </div><!-- /.app-shell -->
 
   <footer class="footer">
     <span>GRC Automator &middot; local-first GRC toolkit &middot; data stays in SQLite on this server</span>
