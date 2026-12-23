@@ -2,7 +2,18 @@
 
 [![tests](https://github.com/vestorimin/grc-automator/actions/workflows/tests.yml/badge.svg)](https://github.com/vestorimin/grc-automator/actions/workflows/tests.yml)
 
-A Python-based Governance, Risk & Compliance toolkit that maps controls across multiple security frameworks, performs gap analysis, runs third-party security assessments, and provides an AI-powered GRC assistant.
+**An ISMS automation workbench for GRC practitioners.** Declare control states once — the toolkit derives gap analyses, Statements of Applicability, risk registers with treatment decisions, vendor assessments and timestamped infrastructure evidence. Every derived artifact is labelled provisional until a human reviews it; nothing is fabricated, nothing is silently decided.
+
+- **Nine verified framework catalogs** — ISO/IEC 27001 & 42001, NIST CSF 2.0 / AI RMF / GenAI Profile / SP 800-53 Rev 5, BNM RMiT, CIS Controls v8, MAS TRM — each verified against authoritative sources before use
+- **Honesty by design** — pending decisions are counted, undecided treatments surfaced (never hidden), working-draft labels on every generated document
+- **Sovereign AI** — the assistant runs against a local LLM on your own network; assessment data never leaves it
+- **Self-auditing evidence** — scheduled probes record TLS expiry, security headers, declared-port exposure and backup freshness as dated, trendable snapshots
+
+Design rationale and layering decisions: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+![Dashboard walkthrough](docs/screenshots/demo.gif)
+
+*A guided pass through the workbench: compliance KPIs → framework catalog → risk register with treatment decisions → Statement of Applicability.*
 
 ## Why This Exists
 
@@ -17,7 +28,7 @@ Senior GRC professionals juggle multiple frameworks (ISO 27001, NIST CSF, BNM RM
 
 | Module | Description |
 |--------|-------------|
-| `frameworks` | Control definitions for ISO 27001:2022, NIST CSF 2.0, BNM RMiT, CIS Controls v8 |
+| `frameworks` | Control definitions for nine frameworks — see Framework Coverage below |
 | `gap_analyzer` | Compare current state against any framework, output gap report |
 | `soa` | ISO/IEC 27001 Statement of Applicability generator (clause 6.1.3(d)) — CSV/PDF/DOCX from assessment declarations |
 | `risk_scorer` | Inherent/residual risk calculation with configurable matrices |
@@ -102,6 +113,8 @@ touches your real workspace unless you ask for it.
 
 ## Architecture
 
+Layering, design decisions and their rationale: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
 ```
 grc-automator/
 ├── config/settings.yaml       # Configuration (DB path, API endpoints, risk weights)
@@ -132,9 +145,14 @@ grc-automator/
 | ISO/IEC 42001:2023 | 30 management-system clauses + 38 Annex A controls (10 objective groups) | ISO/IEC 42001:2023 |
 | NIST AI RMF 1.0 | 72 subcategories across 4 functions, 19 categories | NIST AI Risk Management Framework 1.0 |
 | NIST GenAI Profile | 212 actions across 49 subcategories (Generative AI and AI-enabled systems) | NIST Generative AI Profile companion to the AI RMF |
+| NIST SP 800-53 Rev 5 | 300 active base controls across 20 families (enhancements excluded by design) | NIST SP 800-53 Rev 5, official OSCAL catalog Release 5.2.0 |
+| MAS TRM (2021) | 64 clauses — 61 subsections (Sections 3–15) + Annexes A/B/C | Monetary Authority of Singapore Technology Risk Management Guidelines |
 
 All catalogs were verified against authoritative sources before use; each YAML file
-carries its publisher, version and verification date in the header.
+carries its publisher, version and verification date in the header. Licensing
+stances differ per publisher (NIST is public domain and reproduced verbatim; ISO,
+BNM and MAS content is cited by clause with original descriptions) — details in
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## AI Assistant
 
