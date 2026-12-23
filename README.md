@@ -527,10 +527,20 @@ level — use that instead, and the GRC container stays privilege-free.
    or in the TrueNAS UI (Apps → your compose project, depending on SCALE
    version), then check the container shows *healthy*.
 6. **Access it**:
-   - LAN: `http://<nas-lan-ip>:8090`
+   - LAN: `http://<nas-lan-ip>:8090` (or `https://` if you enable TLS below)
    - Anywhere: install the TrueNAS **Tailscale** app, join your tailnet, then
      `http://<nas-tailscale-ip>:8090`. No port forwarding, nothing exposed to
      the internet — the dashboard is only reachable from your devices.
+
+### Optional: serve over HTTPS
+
+TLS is opt-in. Mount a certificate and key into the container and set
+`GRC_TLS_CERT` / `GRC_TLS_KEY` to their in-container paths; the dashboard then
+serves TLS on the same port 8090. Once enabled, plain `http://` requests fail
+with a connection reset — use `https://<host>:8090`. With a self-signed
+certificate browsers show a one-time warning you can accept (or import the cert
+into your OS trust store to silence it). Our own NAS deployment runs with TLS
+enabled, so its dashboard is HTTPS-only.
 
 ### Upgrades and backups
 
