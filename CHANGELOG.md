@@ -3,6 +3,27 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.12.0] — 2026-12-24
+
+### Changed
+- **Chart clarity pass (UI overhaul phase 3)**: long radar point labels and bar
+  tick labels are truncated to fit the canvas, with full names kept in tooltip
+  titles; the status donut shows a centre total and per-status counts in its
+  legend; the maturity and unified radars share the compliance radar's dark-theme
+  ticks, grid and angle lines.
+- Risk heatmap gains a static band legend (Low 1–6 · Medium 7–12 · High 13–19 ·
+  Critical 20–25). Swatch colours are assigned from the same `BAND_COLORS` tokens
+  that colour the cells, via CSSOM writes at boot — no inline style attributes,
+  so the strict `style-src 'self'` CSP stays intact.
+- Empty chart panels carry actionable guidance ("declare statuses on an
+  assessment…") instead of bare notes, so first-run screens tell the reader what
+  to do next.
+
+### Notes
+- No API or data-model changes; all 332 tests pass unchanged. Verified with
+  per-chart element screenshots (including tooltips forced through
+  `Chart.getChart`) before release.
+
 ## [0.11.0] — 2026-12-24
 
 ### Changed
@@ -205,6 +226,7 @@ semantic versioning; each release is tagged and published on GitHub.
   scorer, TPSA third-party assessment workflow, local-LLM AI assistant,
   CLI toolkit.
 
+[0.12.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.12.0
 [0.11.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.11.0
 [0.9.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.9.0
 [0.10.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.10.0
