@@ -33,7 +33,7 @@ from ..ai.summary_writer import write_executive_summary
 from ..engines import compliance_report, coverage_map, crosswalk, derive, gap_analyzer, mapper
 from ..engines import maturity as maturity_engine
 from ..engines import probes
-from ..engines import risk_scorer, soa, soa_report, summary_report, tpsa as tpsa_engine
+from ..engines import risk_register, risk_scorer, soa, soa_report, summary_report, tpsa as tpsa_engine
 from ..models.db import (
     Assessment,
     ControlState,
@@ -127,6 +127,11 @@ class RiskIn(BaseModel):
     residual_impact: int | None = None
     owner: str | None = None
     status: str = "open"
+    # v0.7.0: assessment/control linkage + treatment decision (cl. 6.1.3 vocabulary)
+    assessment_id: int | None = None
+    control_id: str | None = None  # requires assessment_id
+    treatment: str | None = None  # mitigate/transfer/avoid/accept; null = undecided
+    treatment_rationale: str | None = None  # decision record, distinct from evidence
 
 
 class VendorIn(BaseModel):
@@ -246,12 +251,17 @@ def _risk_payload(entry: RiskEntry) -> dict:
         "inherent": inherent,
         "residual": residual,
         "comparison": comparison,
+        "assessment_id": entry.assessment_id,
+        "control_id": entry.control_id,
+        "treatment": entry.treatment,
+        "treatment_rationale": entry.treatment_rationale,
+        "derived": entry.assessment_id is not None,
         "created_at": entry.created_at.isoformat(timespec="seconds"),
     }
 
 
 def _validate_risk_input(payload: RiskIn) -> None:
-    """Reject out-of-scale values early with a clear message."""
+    """Reject out-of-scale values and invalid linkage early with clear messages."""
     matrix = _state["matrix"]
     try:
         matrix.assess(payload.inherent_likelihood, payload.inherent_impact)
@@ -266,6 +276,37 @@ def _validate_risk_input(payload: RiskIn) -> None:
             matrix.assess(payload.residual_likelihood, payload.residual_impact)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # Treatment vocabulary (cl. 6.1.3 options); normalisation happens at persist time.
+    try:
+        risk_register.validate_treatment(payload.treatment)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if payload.control_id is not None and payload.assessment_id is None:
+        raise HTTPException(
+            status_code=400, detail="control_id requires assessment_id (linkage needs assessment context)"
+        )
+    if payload.assessment_id is not None:
+        with _session() as session:
+            assessment = session.get(Assessment, payload.assessment_id)
+            if assessment is None:
+                raise HTTPException(status_code=400, detail=f"Assessment {payload.assessment_id} not found")
+            if payload.control_id is not None:
+                catalog = _state["catalogs"].get(assessment.framework)
+                known = {c.id for c in catalog.controls} if catalog else set()
+                if payload.control_id not in known:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Control '{payload.control_id}' is not in the {assessment.framework} catalog",
+                    )
+
+
+def _normalised_treatment(value: str | None) -> str | None:
+    """Strip/lower a treatment value; vocabulary already validated by the caller."""
+    if value is None:
+        return None
+    return risk_register.validate_treatment(value)
 
 
 def _basalt_reachable(host: str, port: int, timeout: float = 2.0) -> bool:
@@ -615,6 +656,17 @@ def delete_assessment(assessment_id: int) -> None:
     _ensure_initialized()
     with _session() as session:
         assessment = _assessment_or_404(session, assessment_id)
+        # Guard the gap-to-risk audit trail: linked risks must be unlinked first.
+        linked = (
+            session.query(RiskEntry)
+            .filter(RiskEntry.assessment_id == assessment_id)
+            .count()
+        )
+        if linked:
+            raise HTTPException(
+                status_code=409,
+                detail=f"{linked} risk(s) are linked to this assessment — unlink or delete them first",
+            )
         session.delete(assessment)  # cascades to control states
         session.commit()
 
@@ -1053,6 +1105,10 @@ def create_risk(payload: RiskIn) -> dict:
         residual_impact=payload.residual_impact,
         owner=payload.owner,
         status=payload.status or "open",
+        assessment_id=payload.assessment_id,
+        control_id=payload.control_id,
+        treatment=_normalised_treatment(payload.treatment),
+        treatment_rationale=payload.treatment_rationale,
     )
     with _session() as session:
         session.add(entry)
@@ -1079,6 +1135,11 @@ def update_risk(risk_id: int, payload: RiskIn) -> dict:
         entry.residual_impact = payload.residual_impact
         entry.owner = payload.owner
         entry.status = payload.status or "open"
+        # Full-replacement semantics (unchanged from v0.6.x): omitted new fields reset to null.
+        entry.assessment_id = payload.assessment_id
+        entry.control_id = payload.control_id
+        entry.treatment = _normalised_treatment(payload.treatment)
+        entry.treatment_rationale = payload.treatment_rationale
         session.commit()
         session.refresh(entry)
         return _risk_payload(entry)
@@ -1093,6 +1154,40 @@ def delete_risk(risk_id: int) -> None:
             raise HTTPException(status_code=404, detail=f"Risk {risk_id} not found")
         session.delete(entry)
         session.commit()
+
+
+@app.get("/api/assessments/{assessment_id}/risk-candidates")
+def risk_candidates(assessment_id: int) -> dict:
+    """Provisional risk candidates derived from the assessment's gap analysis.
+
+    Preview only — nothing is persisted here, and no likelihood/impact scores
+    are fabricated. A risk owner reviews and scores each candidate before it
+    enters the register (see CANDIDATE_NOTE).
+    """
+    _ensure_initialized()
+    with _session() as session:
+        assessment = _assessment_or_404(session, assessment_id)
+        catalog = _state["catalogs"][assessment.framework]
+        states = _states_dict(session, assessment.id)
+
+    return {
+        "assessment_id": assessment.id,
+        "name": assessment.name,
+        "framework": assessment.framework,
+        "framework_name": catalog.name,
+        "derived": True,
+        "note": risk_register.CANDIDATE_NOTE,
+        "candidates": risk_register.derive_candidates(catalog, states),
+    }
+
+
+@app.get("/api/risk-summary")
+def risk_summary() -> dict:
+    """Aggregate counts over the whole register; undecided treatments are surfaced."""
+    _ensure_initialized()
+    with _session() as session:
+        entries = session.query(RiskEntry).order_by(RiskEntry.created_at.desc()).all()
+        return risk_register.summarize([_risk_payload(entry) for entry in entries])
 
 
 # ---------------------------------------------------------------------------

@@ -19,6 +19,7 @@ Senior GRC professionals juggle multiple frameworks (ISO 27001, NIST CSF, BNM RM
 | `gap_analyzer` | Compare current state against any framework, output gap report |
 | `soa` | ISO/IEC 27001 Statement of Applicability generator (clause 6.1.3(d)) — CSV/PDF/DOCX from assessment declarations |
 | `risk_scorer` | Inherent/residual risk calculation with configurable matrices |
+| `risk_register` | Assessment-linked register: cl. 6.1.3 treatment decisions (mitigate/transfer/avoid/accept) + provisional gap-derived candidates — never fabricated scores |
 | `tpsa` | Third-party security assessment workflow with vendor scoring |
 | `ai_assistant` | Local LLM integration for policy drafting, control explanations, Q&A |
 | `web` | Dashboard + JSON API: assessments, gap/maturity visualizations, risk register, TPSA, AI chat |
@@ -41,6 +42,12 @@ python -m src.cli gap-analysis --framework iso27001 --input data/example_control
 
 # Score a risk (likelihood x impact, each 1-5); add residual values to compare control effect
 python -m src.cli risk --likelihood 4 --impact 5 --residual-likelihood 2 --residual-impact 3
+
+# List the risk register with treatment decisions and sources
+python -m src.cli risks
+
+# Preview provisional risk candidates from an assessment's gaps (nothing is persisted)
+python -m src.cli risk-candidates 1
 
 # Suggest cross-framework mappings for one control
 python -m src.cli map A.8.5
@@ -135,7 +142,11 @@ What you can do in the browser:
   the clause 6.1.3(d) decision per control (applied / excluded / pending) with
   one-click CSV/PDF/DOCX downloads; non-ISO assessments get an honest note
   instead of a fabricated document.
-- **Risk register** with inherent/residual scoring and band movement.
+- **Risk register** with inherent/residual scoring and band movement; risks can be
+  linked to an assessment and control, carry a treatment decision (cl. 6.1.3
+  vocabulary) with rationale, and undecided ones are flagged — never hidden. A
+  candidates panel derives provisional risk items from declared gaps: preview
+  only, one click to pre-fill the register form, scores always yours.
 - **TPSA workflow**: vendors, the 15-question questionnaire, weighted scoring and
   a markdown report export.
 - **AI chat** against your local Basalt model; if Basalt is unreachable the app
@@ -202,6 +213,39 @@ Design constraints that keep the artifact honest:
   approve it.
 - **Scope caveat.** The ISO 27001 catalog covers Annex A only (93 controls), so
   generated SoAs always carry an explicit partial-scope note.
+
+## Risk Register & Treatment Decisions
+
+The risk register connects scoring to the ISMS lifecycle: risks can be linked to
+an assessment and a specific control, carry a treatment decision using the four
+conventional options from ISO/IEC 27001 clause 6.1.3 — **mitigate, transfer,
+avoid, accept** — plus a rationale field for the decision record:
+
+```bash
+python -m src.cli risks                              # full register with treatments and sources
+python -m src.cli risks --assessment 1               # only risks linked to assessment 1
+python -m src.cli risk-candidates 1                  # provisional candidates from gaps (preview)
+python -m src.cli risk-candidates 1 --json           # machine-readable candidate payload
+```
+
+The dashboard's register panel adds a candidates view: declaring control states
+produces **provisional risk candidates** derived from the gaps, one click to
+pre-fill the register form. Design constraints that keep decisions honest:
+
+- **Candidates are preview-only.** Derivation never persists anything and never
+  fabricates likelihood/impact scores — every candidate is labelled `derived`
+  and provisional; scoring the risk is always a human decision.
+- **Framework-agnostic derivation.** Gap-based candidates work for any catalog
+  (ISO is the headline case, not a gate); linkage validation checks the control
+  exists in the assessment's own framework.
+- **Undecided is surfaced, never hidden.** A risk without a treatment decision
+  shows as *undecided* in the register and counts under `undecided` in
+  `/api/risk-summary` — silence is not treated as acceptance.
+- **Rationale ≠ evidence.** The treatment rationale records *why* a decision was
+  taken; control evidence notes stay where they belong (the assessment).
+- **No orphan links, no silent deletes.** A control link requires an assessment;
+  deleting an assessment with linked risks is refused (HTTP 409) until they are
+  unlinked.
 
 ## Evidence Probes
 

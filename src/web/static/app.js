@@ -225,6 +225,7 @@ async function loadAssessments() {
   state.assessments = await api("/api/assessments");
   renderAssessmentTable();
   renderAssessmentSelect();
+  fillRiskSelects(); // risk form + candidate panel selects follow the register
 }
 
 // ---------------------------------------------------------------------------
@@ -1758,16 +1759,120 @@ $("#risk-form").addEventListener("submit", async (event) => {
     residual_impact: $("#risk-rim").value ? Number($("#risk-rim").value) : null,
     owner: $("#risk-owner").value || null,
     status: $("#risk-status").value,
+    assessment_id: $("#risk-assessment").value ? Number($("#risk-assessment").value) : null,
+    control_id: riskControlLink,
+    treatment: $("#risk-treatment").value || null,
+    treatment_rationale: $("#risk-treatment-rationale").value || null,
   };
   try {
     await api("/api/risks", { method: "POST", body });
     $("#risk-form").reset();
+    riskControlLink = null;
+    renderControlChip();
     toast("Risk added");
     await loadRisks();
   } catch (err) {
     toast(err.message, "error");
   }
 });
+
+// Control linkage for the risk form: set only via "Add to register" from a
+// derived candidate (spec §8). The chip is removable before submit; the API
+// rejects control_id without assessment_id, so both travel together.
+let riskControlLink = null;
+
+function renderControlChip() {
+  const row = $("#risk-control-chip");
+  row.innerHTML = "";
+  if (!riskControlLink) return;
+  const chip = document.createElement("button");
+  chip.type = "button";
+  chip.className = "chip";
+  chip.textContent = `Linked control: ${riskControlLink} ✕`;
+  chip.title = "Remove the assessment linkage";
+  chip.addEventListener("click", () => {
+    riskControlLink = null;
+    renderControlChip();
+  });
+  row.appendChild(chip);
+}
+
+function fillRiskSelects() {
+  for (const select of [$("#risk-assessment"), $("#candidate-assessment")]) {
+    const placeholder = select.querySelector("option"); // keep the "— … —" option
+    select.innerHTML = "";
+    if (placeholder) select.appendChild(placeholder);
+    for (const a of state.assessments) {
+      const opt = document.createElement("option");
+      opt.value = String(a.id);
+      opt.textContent = `${a.name} — ${a.framework_name}`;
+      select.appendChild(opt);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Risk candidates from gaps (spec §8): preview only, never auto-persisted.
+// ---------------------------------------------------------------------------
+
+$("#derive-candidates").addEventListener("click", async () => {
+  const select = $("#candidate-assessment");
+  if (!select.value) {
+    toast("Pick an assessment first", "error");
+    return;
+  }
+  try {
+    renderCandidates(await api(`/api/assessments/${select.value}/risk-candidates`));
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+function renderCandidates(payload) {
+  $("#candidate-note").textContent = payload.note;
+  const table = $("#candidate-table");
+  const tbody = table.querySelector("tbody");
+  tbody.innerHTML = "";
+  if (!payload.candidates.length) {
+    const tr = document.createElement("tr");
+    const td = cell("No gaps in this assessment — nothing to derive.");
+    td.colSpan = 5;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    table.hidden = false;
+    return;
+  }
+  for (const candidate of payload.candidates) {
+    const tr = document.createElement("tr");
+    tr.appendChild(cell(candidate.control_id));
+    tr.appendChild(cell(candidate.title));
+    const statusTd = document.createElement("td");
+    statusTd.appendChild(statusBadge(candidate.gap_status));
+    tr.appendChild(statusTd);
+    tr.appendChild(cell(candidate.group));
+    const actionsTd = document.createElement("td");
+    const addBtn = document.createElement("button");
+    addBtn.className = "btn small";
+    addBtn.textContent = "Add to register";
+    addBtn.addEventListener("click", () => prefillFromCandidate(payload, candidate));
+    actionsTd.appendChild(addBtn);
+    tr.appendChild(actionsTd);
+    tbody.appendChild(tr);
+  }
+  table.hidden = false;
+}
+
+function prefillFromCandidate(payload, candidate) {
+  $("#risk-title").value = candidate.title;
+  $("#risk-desc").value = candidate.description;
+  $("#risk-assessment").value = String(payload.assessment_id);
+  riskControlLink = candidate.control_id;
+  renderControlChip();
+  // Scale selects are deliberately untouched: candidates carry no scores, and
+  // scoring + treatment remain human acts (spec §5 honesty rules).
+  $("#risk-form").scrollIntoView({ behavior: "smooth", block: "start" });
+  toast("Candidate copied into the form — score it and decide the treatment yourself.");
+}
 
 async function loadRisks() {
   let risks = [];
@@ -1777,12 +1882,14 @@ async function loadRisks() {
     toast(err.message, "error");
     return;
   }
+  loadRiskSummary(); // independent fetch; a failure just leaves the hint blank
+
   const tbody = $("#risk-table tbody");
   tbody.innerHTML = "";
   if (!risks.length) {
     const tr = document.createElement("tr");
     const td = cell("No risks registered yet.");
-    td.colSpan = 6;
+    td.colSpan = 8;
     tr.appendChild(td);
     tbody.appendChild(tr);
     renderHeatmap([]);
@@ -1816,11 +1923,31 @@ async function loadRisks() {
       residualTd.textContent = "—";
     }
     tr.appendChild(residualTd);
+
+    const treatmentTd = document.createElement("td");
+    if (r.treatment) {
+      treatmentTd.appendChild(badge(r.treatment, r.treatment));
+    } else {
+      // Undecided is surfaced, never hidden — dashed badge marks it as pending.
+      treatmentTd.appendChild(badge("undecided", "undecided"));
+    }
+    tr.appendChild(treatmentTd);
+
     tr.appendChild(cell(r.owner));
 
     const statusTd = document.createElement("td");
     statusTd.textContent = riskStatusLabel(r.status);
     tr.appendChild(statusTd);
+
+    const sourceTd = document.createElement("td");
+    if (r.assessment_id != null) {
+      sourceTd.textContent = r.control_id
+        ? `assessment #${r.assessment_id} · ${r.control_id}`
+        : `assessment #${r.assessment_id}`;
+    } else {
+      sourceTd.textContent = "—";
+    }
+    tr.appendChild(sourceTd);
 
     const actionsTd = document.createElement("td");
     const delBtn = document.createElement("button");
@@ -1872,6 +1999,27 @@ function renderHeatmap(risks) {
       div.textContent = counts[likelihood - 1][impact - 1] || "";
       grid.appendChild(div);
     }
+  }
+}
+
+// One-line register overview above the table; undecided treatments are part
+// of the summary, never silently dropped.
+async function loadRiskSummary() {
+  try {
+    const s = await api("/api/risk-summary");
+    const bands = s.by_inherent_band;
+    const decided = Object.entries(s.by_treatment)
+      .filter(([, count]) => count > 0)
+      .map(([name, count]) => `${name} ${count}`)
+      .join(", ");
+    $("#risk-summary-hint").textContent =
+      `${s.total} risk(s) · inherent low/med/high/crit: ` +
+      `${bands.Low}/${bands.Medium}/${bands.High}/${bands.Critical}` +
+      ` · treatment: ${decided || "none decided yet"}` +
+      ` · linked to assessments: ${s.linked_to_assessment}` +
+      ` · residual unscored: ${s.residual_unscored}`;
+  } catch {
+    $("#risk-summary-hint").textContent = "";
   }
 }
 

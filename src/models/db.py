@@ -63,7 +63,15 @@ class ControlState(Base):
 
 
 class RiskEntry(Base):
-    """A risk-register item with inherent and residual likelihood/impact."""
+    """A risk-register item with inherent and residual likelihood/impact.
+
+    v0.7.0: risks can be linked to an assessment (and a framework control),
+    carry a treatment decision using the ISO/IEC 27001 cl. 6.1.3 vocabulary
+    (mitigate/transfer/avoid/accept; NULL = undecided) and its rationale.
+    All linkage fields are nullable — standalone risks remain valid. No ORM
+    relationship/cascade: linkage is validated at the API layer and assessment
+    deletion is guarded, keeping the gap-to-risk audit trail explicit.
+    """
 
     __tablename__ = "risk_register"
 
@@ -76,6 +84,10 @@ class RiskEntry(Base):
     residual_impact: Mapped[int | None] = mapped_column(Integer)
     owner: Mapped[str | None] = mapped_column(String(200))
     status: Mapped[str] = mapped_column(String(30), default="open", nullable=False)
+    assessment_id: Mapped[int | None] = mapped_column(ForeignKey("assessments.id"), index=True)
+    control_id: Mapped[str | None] = mapped_column(String(50))
+    treatment: Mapped[str | None] = mapped_column(String(20))  # mitigate/transfer/avoid/accept; NULL = undecided
+    treatment_rationale: Mapped[str | None] = mapped_column(Text)  # decision record, distinct from evidence
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive)
 
 
@@ -179,20 +191,36 @@ def _migrate(engine) -> None:
     """Idempotent column migrations for databases that predate a release.
 
     create_all() never adds columns to existing tables, so new columns must be
-    ALTERed explicitly (e.g. ControlState.rationale, added in v0.6.0 — the NAS
-    database predates it). Safe on every startup and CLI invocation: PRAGMA
-    check first, no-op when the column is present or the table does not exist
-    yet (create_all runs before this and creates fresh tables with all columns).
+    ALTERed explicitly (ControlState.rationale in v0.6.0; the risk_register
+    linkage/treatment columns in v0.7.0 — the NAS database predates both).
+    Safe on every startup and CLI invocation: PRAGMA check first, no-op when
+    the column is present or the table does not exist yet (create_all runs
+    before this and creates fresh tables with all columns). Each table is
+    checked independently so a missing one never skips the other's migration.
     """
     with engine.begin() as conn:
-        exists = conn.exec_driver_sql(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='control_states'"
-        ).fetchone()
-        if exists is None:
-            return  # fresh database — nothing to migrate
-        columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(control_states)")}
-        if "rationale" not in columns:
+        def columns_for(table: str) -> set[str] | None:
+            exists = conn.exec_driver_sql(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name=?", (table,)
+            ).fetchone()
+            if exists is None:
+                return None  # fresh database — create_all will add the table with all columns
+            return {row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({table})")}
+
+        cols = columns_for("control_states")
+        if cols is not None and "rationale" not in cols:
             conn.exec_driver_sql("ALTER TABLE control_states ADD COLUMN rationale TEXT")
+
+        cols = columns_for("risk_register")
+        if cols is not None:
+            for name, ddl in (
+                ("assessment_id", "ALTER TABLE risk_register ADD COLUMN assessment_id INTEGER"),
+                ("control_id", "ALTER TABLE risk_register ADD COLUMN control_id VARCHAR(50)"),
+                ("treatment", "ALTER TABLE risk_register ADD COLUMN treatment VARCHAR(20)"),
+                ("treatment_rationale", "ALTER TABLE risk_register ADD COLUMN treatment_rationale TEXT"),
+            ):
+                if name not in cols:
+                    conn.exec_driver_sql(ddl)
 
 
 def init_db(engine=None):

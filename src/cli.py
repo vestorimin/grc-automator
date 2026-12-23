@@ -15,7 +15,7 @@ from .ai.client import BasaltClient
 from .ai.grc_assistant import GrcAssistant
 from .engines import gap_analyzer, mapper
 from .engines import probes
-from .engines import risk_scorer, soa, soa_report
+from .engines import risk_register, risk_scorer, soa, soa_report
 from .engines import tpsa as tpsa_engine
 from .models.db import (
     Assessment,
@@ -23,6 +23,7 @@ from .models.db import (
     ProbeResult,
     ProbeRun,
     ProbeTarget,
+    RiskEntry,
     get_session,
     init_db,
 )
@@ -162,6 +163,135 @@ def risk_command(likelihood: int, impact: int, residual_likelihood: int | None, 
         )
     else:
         console.print(table)
+
+
+@cli.command("risks")
+@click.option("--assessment", "assessment_id", type=int, default=None, help="Only risks linked to this assessment.")
+@click.option("--json", "as_json", is_flag=True, help="Print raw JSON instead of a table.")
+def risks_command(assessment_id: int | None, as_json: bool) -> None:
+    """List the risk register with treatment decisions and sources."""
+    engine = init_db()  # idempotent create_all — also runs pending column migrations
+    session = get_session(engine)
+    try:
+        if assessment_id is not None and session.get(Assessment, assessment_id) is None:
+            raise click.ClickException(f"assessment {assessment_id} not found")
+        query = session.query(RiskEntry).order_by(RiskEntry.created_at.desc())
+        if assessment_id is not None:
+            query = query.filter(RiskEntry.assessment_id == assessment_id)
+        entries = query.all()
+    finally:
+        session.close()
+
+    matrix = risk_scorer.RiskMatrix()
+
+    if as_json:
+        rows = []
+        for entry in entries:
+            inherent = matrix.assess(entry.inherent_likelihood, entry.inherent_impact)
+            residual = None
+            if entry.residual_likelihood is not None and entry.residual_impact is not None:
+                residual = matrix.assess(entry.residual_likelihood, entry.residual_impact)
+            rows.append(
+                {
+                    "id": entry.id,
+                    "title": entry.title,
+                    "owner": entry.owner,
+                    "status": entry.status,
+                    "inherent": inherent,
+                    "residual": residual,
+                    "treatment": entry.treatment,
+                    "assessment_id": entry.assessment_id,
+                    "control_id": entry.control_id,
+                }
+            )
+        click.echo(json.dumps(rows, indent=2))
+        return
+
+    table = Table(title=f"Risk register ({len(entries)} risk(s))")
+    table.add_column("ID")
+    table.add_column("Title", overflow="fold")
+    table.add_column("Inherent")
+    table.add_column("Residual")
+    table.add_column("Treatment")
+    table.add_column("Status")
+    table.add_column("Source")
+    for entry in entries:
+        inherent = matrix.assess(entry.inherent_likelihood, entry.inherent_impact)
+        if entry.residual_likelihood is not None and entry.residual_impact is not None:
+            residual = matrix.assess(entry.residual_likelihood, entry.residual_impact)
+            residual_text = f"{residual['likelihood']}x{residual['impact']} ({residual['band']})"
+        else:
+            residual_text = "unscored"
+        source = "—"
+        if entry.assessment_id is not None:
+            source = f"assessment #{entry.assessment_id}"
+            if entry.control_id:
+                source += f" · {entry.control_id}"
+        table.add_row(
+            str(entry.id),
+            entry.title,
+            f"{inherent['likelihood']}x{inherent['impact']} ({inherent['band']})",
+            residual_text,
+            entry.treatment or "undecided",
+            entry.status,
+            source,
+        )
+    console.print(table)
+
+
+@cli.command("risk-candidates")
+@click.argument("assessment_id", type=int, metavar="ASSESSMENT_ID")
+@click.option("--json", "as_json", is_flag=True, help="Print the candidate payload as JSON.")
+def risk_candidates_command(assessment_id: int, as_json: bool) -> None:
+    """Preview provisional risk candidates derived from an assessment's gaps.
+
+    Candidates carry no likelihood/impact scores — scoring and treatment
+    decisions are human acts (spec: docs/specs/risk-register.md).
+    """
+    engine = init_db()
+    session = get_session(engine)
+    try:
+        assessment = session.get(Assessment, assessment_id)
+        if assessment is None:
+            raise click.ClickException(f"assessment {assessment_id} not found")
+        catalog = load_framework(assessment.framework)
+        states = {
+            row.control_id: {"status": row.status, "evidence": row.evidence}
+            for row in session.query(ControlState).filter(
+                ControlState.assessment_id == assessment_id
+            )
+        }
+    finally:
+        session.close()
+
+    payload = {
+        "assessment_id": assessment.id,
+        "name": assessment.name,
+        "framework": assessment.framework,
+        "framework_name": catalog.name,
+        "derived": True,
+        "note": risk_register.CANDIDATE_NOTE,
+        "candidates": risk_register.derive_candidates(catalog, states),
+    }
+
+    if as_json:
+        click.echo(json.dumps(payload, indent=2))
+        return
+
+    console.print(f"[yellow]Provisional candidates — {risk_register.CANDIDATE_NOTE}[/yellow]")
+    table = Table(title=f"Risk candidates for '{assessment.name}' ({catalog.name})")
+    table.add_column("Control")
+    table.add_column("Title", overflow="fold")
+    table.add_column("Gap status")
+    table.add_column("Group", overflow="fold")
+    for candidate in payload["candidates"]:
+        table.add_row(
+            candidate["control_id"],
+            candidate["title"],
+            candidate["gap_status"],
+            candidate["group"],
+        )
+    console.print(table)
 
 
 @cli.command("map")

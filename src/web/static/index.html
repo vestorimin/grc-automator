@@ -345,8 +345,37 @@
             <option value="accepted">Accepted</option>
             <option value="closed">Closed</option>
           </select>
+          <label>Linked assessment (optional)
+            <select id="risk-assessment"><option value="">— none —</option></select></label>
+          <label>Treatment decision
+            <select id="risk-treatment">
+              <option value="">— undecided —</option>
+              <option value="mitigate">Mitigate</option>
+              <option value="transfer">Transfer</option>
+              <option value="avoid">Avoid</option>
+              <option value="accept">Accept</option>
+            </select></label>
+          <input type="text" id="risk-treatment-rationale" placeholder="Treatment rationale (decision record, optional)">
+          <div id="risk-control-chip" class="chip-row"></div>
           <button type="submit" class="btn primary">Add risk</button>
         </form>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Risk candidates from gaps</h2>
+          <span class="hint">provisional preview &mdash; never auto-added, never scored by the tool</span>
+        </div>
+        <div class="form-grid">
+          <label>Assessment
+            <select id="candidate-assessment"><option value="">— pick one —</option></select></label>
+          <button type="button" id="derive-candidates" class="btn">Derive candidates</button>
+        </div>
+        <p class="hint" id="candidate-note"></p>
+        <table class="table" id="candidate-table" hidden>
+          <thead><tr><th>Control</th><th>Title</th><th>Gap status</th><th>Group</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
       </div>
 
       <div class="panel">
@@ -354,8 +383,9 @@
           <h2>Risk register</h2>
           <span class="hint">bands: low &le;6 &middot; medium &le;12 &middot; high &le;19 &middot; critical &ge;20 (inherent)</span>
         </div>
+        <p class="hint" id="risk-summary-hint"></p>
         <table class="table" id="risk-table">
-          <thead><tr><th>Title</th><th>Inherent</th><th>Residual</th><th>Owner</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>Title</th><th>Inherent</th><th>Residual</th><th>Treatment</th><th>Owner</th><th>Status</th><th>Source</th><th></th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
