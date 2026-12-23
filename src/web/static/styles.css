@@ -155,6 +155,11 @@ main { padding: 20px 22px 40px; max-width: 1280px; margin: 0 auto; }
   font-size: 13px;
 }
 
+/* The author-origin display:flex above would override the UA stylesheet's
+   [hidden] rule, so hide explicitly — otherwise Skip/Create-action leave the
+   banner on screen (found by the §8 manual checklist on live NAS). */
+.suggest-banner[hidden] { display: none; }
+
 /* Scroll targets clear the sticky topbar + tabs (~90px). */
 #actions-panel { scroll-margin-top: 100px; }
 .panel h3 { margin: 14px 0 8px; font-size: 13.5px; color: var(--muted); font-weight: 600; }
