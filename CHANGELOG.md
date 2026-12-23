@@ -3,6 +3,33 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.9.0] — 2026-12-23
+
+### Added
+- **Corrective-action tracking** (ISO/IEC 27001:2022 clause 10.2): the loop
+  closes from gap to tracked remediation — a treatment decision says what will
+  be done; an action records the work with owner, due date and status
+  (`open` / `in_progress` / `completed` / `cancelled`). Actions attach only to
+  registered risks, never to preview-only candidates.
+- API: per-risk `GET/POST /api/risks/{id}/actions`, global
+  `GET/PATCH/DELETE /api/actions/{id}`, plus `/api/corrective-actions` with
+  `.csv`, `.pdf`, `.docx` and a JSON document endpoint; assessment filter on
+  the exports. Risk deletion is guarded (HTTP 409) while actions are attached.
+- CLI: `actions [--assessment ID] [--json] [--summary]` and `action-export`
+  in CSV/PDF/DOCX/JSON with optional assessment scope.
+- Dashboard: corrective-actions panel between the register and heatmap —
+  create/edit inline, status badges, overdue flag, export row.
+
+### Honesty rules enforced
+- Overdue is computed at read time from recorded due dates and statuses —
+  never stored, so a stale flag can never lie; only active statuses can be
+  overdue. Actions without a due date are surfaced in summaries, never hidden.
+- No invented owners, dates or completions: PATCH is full-replacement, so
+  clearing owner/due_date is an honest recorded operation, not a gap to paper
+  over. Every export is labelled working draft (ISMS-owner approval required).
+- Spec: `docs/specs/corrective-actions.md`. Note: the 2013 edition numbered
+  corrective action as clause 10.1; this repo cites the 2022 edition's 10.2.
+
 ## [0.8.0] — 2026-12-23
 
 ### Added
@@ -122,6 +149,9 @@ semantic versioning; each release is tagged and published on GitHub.
   scorer, TPSA third-party assessment workflow, local-LLM AI assistant,
   CLI toolkit.
 
+[0.9.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.9.0
+[0.8.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.8.0
+[0.7.1]: https://github.com/vestorimin/grc-automator/releases/tag/v0.7.1
 [0.7.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.7.0
 [0.6.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.6.0
 [0.5.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.5.0
