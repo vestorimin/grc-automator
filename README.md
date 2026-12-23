@@ -200,9 +200,12 @@ Targets live in the database (not in config), so they survive container
 rebuilds. Seed targets for the NAS deployment:
 
 ```bash
-# The dashboard itself — plain HTTP today, so tls_expiry reports an honest
-# error until TLS is fronted; that error state is itself evidence.
-python -m src.cli probe add-target dashboard --kind https --url https://192.168.50.32:8090
+# The dashboard itself. Serve it over TLS (GRC_TLS_CERT/GRC_TLS_KEY) and use an
+# https URL; with a self-signed certificate add --no-verify-tls so the probes
+# skip trust verification — every result then records that honestly. Without
+# TLS, tls_expiry reports an honest error until it is fronted; that error state
+# is itself evidence.
+python -m src.cli probe add-target dashboard --kind https --url https://192.168.50.32:8090 --no-verify-tls
 
 # Basalt endpoint ports — declared ports only, no scanning. Point --host at
 # wherever Basalt runs (the PC in this deployment).

@@ -2,7 +2,16 @@
 
 from click.testing import CliRunner
 
-from src.cli import cli
+from src.cli import _config_summary, cli
+
+
+def test_config_summary_marks_unverified_tls():
+    # The opt-out must be visible in the target listing — an honest marker,
+    # matching the wording probes append to their result detail lines.
+    assert _config_summary("https", {"url": "https://x"}) == "https://x"
+    assert _config_summary("https", {"url": "https://x", "verify_tls": False}) == (
+        "https://x (TLS trust not verified)"
+    )
 
 
 def test_list_frameworks():

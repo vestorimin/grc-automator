@@ -55,13 +55,15 @@ class FakeTransport:
         self.http = http
         self.ports = set(ports)
         self.connect_calls: list[tuple[str, int]] = []
+        self.http_calls: list[tuple[str, bool]] = []
 
     def tls_cert(self, host, port=443):
         if isinstance(self.cert, Exception):
             raise self.cert
         return self.cert
 
-    def http_get(self, url):
+    def http_get(self, url, verify_tls=True):
+        self.http_calls.append((url, verify_tls))
         return self.http
 
     def tcp_connect(self, host, port, timeout=None):
@@ -194,6 +196,36 @@ def test_security_headers_no_response_is_error():
     assert status == "error" and "no response" in detail
 
 
+def test_security_headers_default_verifies_tls():
+    # No verify_tls key -> trust verification is ON (the safe default), and the
+    # result says so; no honesty marker in the detail line.
+    t = FakeTransport(http=(200, 5.0, "", ALL_HEADERS))
+    status, value, detail = P._probe_security_headers({"url": "https://x"}, {}, t)
+    assert status == "pass" and value["tls_verified"] is True
+    assert "TLS trust not verified" not in detail
+    assert t.http_calls == [("https://x", True)]
+
+
+def test_security_headers_verify_tls_opt_out_is_recorded():
+    # Explicit per-target opt-out for self-signed endpoints: headers are still
+    # observed, but the result records that certificate trust was NOT verified.
+    t = FakeTransport(http=(200, 5.0, "", ALL_HEADERS))
+    status, value, detail = P._probe_security_headers(
+        {"url": "https://x", "verify_tls": False}, {}, t
+    )
+    assert status == "pass" and value["tls_verified"] is False
+    assert "TLS trust not verified" in detail
+    assert t.http_calls == [("https://x", False)]
+
+
+def test_security_headers_partial_opt_out_keeps_note_on_warn():
+    t = FakeTransport(http=(200, 5.0, "", {"X-Frame-Options": "DENY"}))
+    _status, value, detail = P._probe_security_headers(
+        {"url": "https://x", "verify_tls": False}, {}, t
+    )
+    assert value["tls_verified"] is False and "TLS trust not verified" in detail
+
+
 # ---------------------------------------------------------------------------
 # http_reachability
 # ---------------------------------------------------------------------------
@@ -235,6 +267,25 @@ def test_reachability_unreachable_fails_as_observation():
     t = FakeTransport(http=(None, 10.0, "ConnectError: refused", {}))
     status, value, detail = P._probe_http_reachability({"url": "http://x"}, {}, t)
     assert status == "fail" and value["status"] is None and "unreachable" in detail
+
+
+def test_reachability_verify_tls_opt_out_is_recorded():
+    t = FakeTransport(http=(200, 10.0, "", {}))
+    status, value, detail = P._probe_http_reachability(
+        {"url": "https://x", "verify_tls": False}, {}, t
+    )
+    assert status == "pass" and value["tls_verified"] is False
+    assert "TLS trust not verified" in detail
+    assert t.http_calls == [("https://x", False)]
+
+
+def test_reachability_unreachable_note_absent_when_unverifiable():
+    # No response at all -> the note would be misleading; unreachable stays bare.
+    t = FakeTransport(http=(None, 10.0, "ConnectError: refused", {}))
+    _status, _value, detail = P._probe_http_reachability(
+        {"url": "https://x", "verify_tls": False}, {}, t
+    )
+    assert "TLS trust not verified" not in detail
 
 
 def test_reachability_custom_slow_threshold_respected():
@@ -380,6 +431,22 @@ def test_validate_target_https():
 def test_validate_target_https_rejects_bad_urls(bad_url):
     with pytest.raises(ValueError):
         P.validate_target("https", {"url": bad_url})
+
+
+def test_validate_target_https_verify_tls_optional_bool():
+    # Absent -> not stored (probe defaults to verified). Explicit bools survive.
+    assert P.validate_target("https", {"url": "https://x"}) == {"url": "https://x"}
+    cleaned = P.validate_target("https", {"url": "https://x", "verify_tls": False})
+    assert cleaned == {"url": "https://x", "verify_tls": False}
+    assert P.validate_target("https", {"url": "https://x", "verify_tls": True}) == {
+        "url": "https://x", "verify_tls": True,
+    }
+
+
+@pytest.mark.parametrize("bad", ["false", "yes", 0, 1, None])
+def test_validate_target_https_rejects_non_bool_verify_tls(bad):
+    with pytest.raises(ValueError, match="verify_tls"):
+        P.validate_target("https", {"url": "https://x", "verify_tls": bad})
 
 
 def test_validate_target_host_ports():

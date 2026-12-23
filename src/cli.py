@@ -286,7 +286,10 @@ def _probe_session():
 def _config_summary(kind: str, cfg: dict) -> str:
     """One-line human-readable rendering of a target's cleaned config."""
     if kind == "https":
-        return str(cfg.get("url", ""))
+        summary = str(cfg.get("url", ""))
+        if cfg.get("verify_tls") is False:
+            summary += " (TLS trust not verified)"
+        return summary
     if kind == "host_ports":
         parts = [str(cfg.get("host", ""))]
         if cfg.get("expect_open"):
@@ -312,6 +315,11 @@ def probe() -> None:
     help="Target kind: https | host_ports | path.",
 )
 @click.option("--url", default=None, help="https kind: URL to observe (http://host:port or https://host).")
+@click.option(
+    "--no-verify-tls", is_flag=True, default=False,
+    help="https kind: skip certificate trust verification for self-signed endpoints; "
+         "results record that trust was not verified.",
+)
 @click.option("--host", default=None, help="host_ports kind: hostname or IP whose declared ports are checked.")
 @click.option(
     "--expect-open", multiple=True, type=int, metavar="PORT",
@@ -328,13 +336,15 @@ def probe() -> None:
     help="path kind: optional glob selecting which files count (default: any file).",
 )
 def probe_add_target_command(
-    name: str, kind: str, url: str | None, host: str | None,
+    name: str, kind: str, url: str | None, no_verify_tls: bool, host: str | None,
     expect_open: tuple[int, ...], expect_closed: tuple[int, ...],
     target_path: str | None, max_age_hours: float | None, glob_pattern: str | None,
 ) -> None:
     """Declare an observation target for the evidence probes."""
     if kind == "https":
         raw = {"url": url}
+        if no_verify_tls:
+            raw["verify_tls"] = False
     elif kind == "host_ports":
         raw = {"host": host, "expect_open": list(expect_open), "expect_closed": list(expect_closed)}
     else:

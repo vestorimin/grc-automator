@@ -100,16 +100,23 @@ class Transport:
             raise ValueError("server presented no certificate")
         return _decode_peer_cert(der)
 
-    def http_get(self, url: str) -> tuple[int | None, float, str, dict]:
+    def http_get(self, url: str, verify_tls: bool = True) -> tuple[int | None, float, str, dict]:
         """GET ``url`` -> (status code or None, latency ms, error message, headers).
 
         Transport-level failures (timeout, DNS, refused) come back as
         ``(None, elapsed_ms, message, {})`` — callers decide whether that is a
         probe observation (reachability: fail) or a probe failure (error).
+
+        ``verify_tls=False`` skips certificate *trust* verification for
+        self-signed endpoints declared with ``"verify_tls": false``. It is an
+        explicit per-target opt-out, never global; probes record the skipped
+        trust check in their result so the observation stays honest.
         """
         started = datetime.now(timezone.utc)
         try:
-            with httpx.Client(timeout=self.timeout, follow_redirects=False) as client:
+            with httpx.Client(
+                timeout=self.timeout, follow_redirects=False, verify=verify_tls
+            ) as client:
                 response = client.get(url)
             latency_ms = (datetime.now(timezone.utc) - started).total_seconds() * 1000
             return response.status_code, latency_ms, "", dict(response.headers)
@@ -213,7 +220,8 @@ def _probe_tls_expiry(cfg: dict, settings: dict, transport) -> tuple[str, dict, 
 
 
 def _probe_security_headers(cfg: dict, settings: dict, transport) -> tuple[str, dict, str]:
-    status, _latency, err, headers = transport.http_get(cfg["url"])
+    verify = bool(cfg.get("verify_tls", True))
+    status, _latency, err, headers = transport.http_get(cfg["url"], verify_tls=verify)
     if status is None:
         return "error", {"url": cfg["url"]}, f"no response to inspect headers: {err}"
 
@@ -222,28 +230,34 @@ def _probe_security_headers(cfg: dict, settings: dict, transport) -> tuple[str, 
     present = {name: name.lower() in header_keys for name in expected}
     score = sum(present.values())
     total = len(expected)
-    value = {"headers": present, "score": f"{score}/{total}", "status": status}
+    value = {"headers": present, "score": f"{score}/{total}", "status": status,
+             "tls_verified": verify}
+    # Honesty marker: when trust verification was opted out (self-signed target),
+    # the header observation stands but the certificate chain was not validated.
+    note = "" if verify else " (TLS trust not verified)"
     if score == total:
-        return "pass", value, f"all {total} expected security headers present"
+        return "pass", value, f"all {total} expected security headers present{note}"
     if score == 0:
-        return "fail", value, f"none of the {total} expected security headers present"
+        return "fail", value, f"none of the {total} expected security headers present{note}"
     missing = ", ".join(name for name, ok in present.items() if not ok)
-    return "warn", value, f"{score}/{total} expected headers present; missing: {missing}"
+    return "warn", value, f"{score}/{total} expected headers present; missing: {missing}{note}"
 
 
 def _probe_http_reachability(cfg: dict, settings: dict, transport) -> tuple[str, dict, str]:
-    status, latency_ms, err, _headers = transport.http_get(cfg["url"])
+    verify = bool(cfg.get("verify_tls", True))
+    status, latency_ms, err, _headers = transport.http_get(cfg["url"], verify_tls=verify)
     slow_ms = float(settings.get("slow_latency_ms", 2000))
-    value = {"status": status, "latency_ms": round(latency_ms, 1)}
+    value = {"status": status, "latency_ms": round(latency_ms, 1), "tls_verified": verify}
+    note = "" if verify else " (TLS trust not verified)"
     if status is None:
         return "fail", value, f"unreachable: {err}"
     if status >= 500:
-        return "fail", value, f"server error HTTP {status} ({latency_ms:.0f} ms)"
+        return "fail", value, f"server error HTTP {status} ({latency_ms:.0f} ms){note}"
     if status >= 400:
-        return "warn", value, f"client error HTTP {status} ({latency_ms:.0f} ms)"
+        return "warn", value, f"client error HTTP {status} ({latency_ms:.0f} ms){note}"
     if latency_ms > slow_ms:
-        return "warn", value, f"HTTP {status} but slow: {latency_ms:.0f} ms (> {slow_ms:.0f} ms)"
-    return "pass", value, f"HTTP {status} in {latency_ms:.0f} ms"
+        return "warn", value, f"HTTP {status} but slow: {latency_ms:.0f} ms (> {slow_ms:.0f} ms){note}"
+    return "pass", value, f"HTTP {status} in {latency_ms:.0f} ms{note}"
 
 
 def _probe_port_exposure(cfg: dict, settings: dict, transport) -> tuple[str, dict, str]:
@@ -336,7 +350,9 @@ PROBE_REGISTRY: dict[str, dict] = {
     },
     "security_headers": {
         "label": "HTTP security headers",
-        "description": "Presence of expected security headers on the fetched response.",
+        "description": "Presence of expected security headers on the fetched response. "
+                       "Self-signed targets need 'verify_tls': false; results record "
+                       "whether certificate trust was verified.",
         "maps_to": [
             ("iso27001", "A.8.26"),   # Application security software
             ("iso27001", "A.8.21"),   # Security of network services
@@ -347,7 +363,9 @@ PROBE_REGISTRY: dict[str, dict] = {
     "http_reachability": {
         "label": "HTTP reachability",
         "description": "GET status code and latency. Unavailability surfaces as a monitored "
-                       "anomaly (detective evidence), not a preventive control.",
+                       "anomaly (detective evidence), not a preventive control. Self-signed "
+                       "targets need 'verify_tls': false; results record whether certificate "
+                       "trust was verified.",
         "maps_to": [
             ("iso27001", "A.8.14"),   # Availability of information processing facilities
             ("iso27001", "A.8.21"),   # Security of network services
@@ -404,7 +422,17 @@ def validate_target(kind: str, config: dict) -> dict:
         parsed = urlparse(url)
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             raise ValueError("https target requires a 'url' like http://host:port or https://host")
-        return {"url": url}
+        cleaned = {"url": url}
+        # Optional per-target opt-out of certificate *trust* verification, for
+        # self-signed endpoints (e.g. an internal dashboard). Absent -> verified
+        # (the safe default); results record whichever mode ran. Only meaningful
+        # for https URLs; harmless (ignored) on plain http.
+        if "verify_tls" in config:
+            verify = config["verify_tls"]
+            if not isinstance(verify, bool):
+                raise ValueError("'verify_tls' must be true or false")
+            cleaned["verify_tls"] = verify
+        return cleaned
 
     if kind == "host_ports":
         host = str(config.get("host") or "").strip()

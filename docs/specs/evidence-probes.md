@@ -303,3 +303,19 @@ row.** If the control has no declared state in the assessment, attach is
 refused with guidance ("declare a status first; attaching evidence never
 fabricates a declaration"); the API returns 400. Evidence enriches a
 declaration — it never invents one.
+
+**E3 — verify_tls opt-out (§4, §7; added 2026-12-23 with TLS fronting).** The
+spec predates serving the dashboard over TLS and assumed every https target's
+certificate chain could be verified. Self-signed deployments (the NAS dashboard)
+cannot be: strict verification would fail the connection outright, making the
+probe suite useless for its primary target. **Resolution: per-target
+`"verify_tls": false`** — a strict bool in the https target config; absent means
+verified (the safe default), and only an explicit opt-out skips trust checks.
+When opted out, `security_headers` and `http_reachability` still observe what
+they can reach, but every result records `"tls_verified": false` in its value
+and appends "(TLS trust not verified)" to the detail line; `tls_expiry` is
+unchanged (it never verified trust — expiry probe, not trust probe). The opt-out
+is explicit per target, never global, and the marker is permanent: a skipped
+trust check stays visible in every artifact the probe produces. CLI surface:
+`probe add-target --no-verify-tls`; `probe list-targets` renders the marker on
+the config summary.
