@@ -244,6 +244,11 @@ unflagged past its due date:
 
 ![Corrective actions](docs/screenshots/actions.png)
 
+Recording a risk with treatment `mitigate` prompts the follow-up — suggestion-only,
+never auto-created; Skip dismisses it (v0.10.0):
+
+![Treatment-to-action prompt](docs/screenshots/treatment-link.png)
+
 | TPSA workflow | AI assistant |
 | --- | --- |
 | ![TPSA](docs/screenshots/tpsa.png) | ![AI assistant](docs/screenshots/chat.png) |

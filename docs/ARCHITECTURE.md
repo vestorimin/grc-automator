@@ -9,8 +9,8 @@ especially where the tool touches standards, evidence and derived artifacts.
 
 GRC Automator is an **ISMS automation workbench**: it takes declared control
 states as input and derives gap analyses, Statements of Applicability, risk
-registers with treatment decisions, vendor assessments and timestamped
-infrastructure evidence as output.
+registers with treatment decisions, tracked corrective actions (cl. 10.2),
+vendor assessments and timestamped infrastructure evidence as output.
 
 It is deliberately **not** a formal assessment tool, and every derived artifact
 says so:
@@ -44,7 +44,7 @@ src/engines/               pure logic: gap analysis, SoA, risk scoring/register,
         ├──► src/cli.py            argparse CLI (every engine reachable headlessly)
         ▼
 src/models/db.py           single SQLite file — assessments, declarations, risks,
-                           probe targets/results, TPSA vendors
+                           corrective actions, probe targets/results, TPSA vendors
         │
         ▼
 src/web/app.py             FastAPI JSON API + static single-page frontend
@@ -112,6 +112,10 @@ code:
 - **Justification ≠ evidence** — SoA justification carries rationale only;
   evidence notes stay in the assessment. Same separation for treatment
   rationale vs control evidence.
+- **Suggestion-only linkage** — a `mitigate` decision prompts corrective-action
+  creation but never auto-creates anything (v0.10.0); risks whose mitigation is
+  untracked surface via a read-time counter, so silence is not treated as
+  coverage.
 
 ### D4 — Evidence ≠ assessment (probe design)
 
@@ -166,10 +170,16 @@ documents why a Tailscale *sidecar* would be the wrong shape (it needs
 
 ### D10 — Tests as the quality gate
 
-The suite (~295 tests) covers engines, API endpoints and CLI wiring with fake
+The suite (332 tests) covers engines, API endpoints and CLI wiring with fake
 transports and in-memory/temp databases — no network, no LLM required. GitHub
 Actions runs it on every push to `main` and on PRs; CI green is a release
 prerequisite. There is no separate linter — the suite is the gate.
+
+UI behaviour that cannot be asserted offline (focus flow, scroll-into-view,
+banner visibility) gets a scripted browser checklist run against the live
+deployment before each release. That loop earns its keep: it caught a real CSS
+bug in v0.10.0 (an author `display:flex` rule overriding the UA `[hidden]` rule,
+so the suggestion banner never visually hid), fixed and re-verified as v0.10.1.
 
 ## Data model (conceptual)
 
@@ -182,6 +192,10 @@ prerequisite. There is no separate linter — the suite is the gate.
   rationale; `undecided` is a first-class recorded state.
 - **Risk candidate** — derived from declared gaps; ephemeral preview, never
   persisted automatically, never scored by the tool.
+- **Corrective action** — cl. 10.2 tracked work attached to a registered risk
+  (owner/due-date/status); overdue is computed at read time, never stored, and
+  deleting a risk with attached actions is refused (HTTP 409) until they are
+  removed first.
 - **Probe target / result** — declared observation targets and timestamped run
   results with trend history; attach-to-assessment is logged.
 - **TPSA vendor + answers** — questionnaire responses, weighted scoring,
