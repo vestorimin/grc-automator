@@ -27,10 +27,22 @@ services:
     environment:
       GRC_BASALT_HOST: ${GRC_BASALT_HOST:-127.0.0.1}
       GRC_BASALT_PORT: ${GRC_BASALT_PORT:-18081}
+      # HTTPS (optional): set both vars to cert/key paths inside the container
+      # and mount them read-only — typically via docker-compose.override.yml:
+      #   environment:
+      #     GRC_TLS_CERT: /tls/cert.pem
+      #     GRC_TLS_KEY: /tls/key.pem
+      #   volumes:
+      #     - /mnt/<pool>/grc-automator/tls:/tls:ro
+      # When unset the server stays on plain HTTP. See README "HTTPS".
+      GRC_TLS_CERT: ${GRC_TLS_CERT:-}
+      GRC_TLS_KEY: ${GRC_TLS_KEY:-}
     volumes:
       - /mnt/tank/grc-automator:/app/data   # CHANGE ME: your dataset path
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/api/health', timeout=5)"]
+      # Checks /api/health over HTTP, or HTTPS when GRC_TLS_CERT is set.
+      # Self-signed certs are fine here: this verifies liveness, not trust.
+      test: ["CMD", "python", "-c", "import os,ssl,urllib.request as u; t=os.environ.get('GRC_TLS_CERT'); url=('https' if t else 'http')+'://127.0.0.1:8090/api/health'; u.urlopen(url,timeout=5,context=ssl._create_unverified_context() if t else None).read()"]
       interval: 30s
       timeout: 10s
       retries: 3
