@@ -798,3 +798,199 @@ def test_unified_connections_ui_wiring(api):
     assert "uni-ribbons" not in page
     assert "renderUniRibbons" not in js
     assert ".uni-ribbon" not in css
+
+
+# ---------------------------------------------------------------------------
+# Evidence probes (spec: docs/specs/evidence-probes.md §9)
+#
+# Deterministic and offline: only local path targets are declared, so the run
+# exercises the real engine without touching the network.
+# ---------------------------------------------------------------------------
+
+PROBE_KEYS = {
+    "tls_expiry", "security_headers", "http_reachability",
+    "port_exposure", "backup_freshness",
+}
+
+
+def test_probe_registry_and_empty_run(api):
+    """Registry metadata is served; running with zero enabled targets is a 400."""
+    body = api.get("/api/probes/targets").json()
+    assert set(body["probes"]) == PROBE_KEYS
+    for meta in body["probes"].values():
+        assert meta["label"] and meta["description"]
+        assert all({"framework", "control_id"} <= set(m) for m in meta["maps_to"])
+
+    # Nothing declared yet in this module -> the run must refuse, not crash.
+    resp = api.post("/api/probes/run", json={})
+    assert resp.status_code == 400
+    assert "No enabled targets" in resp.json()["detail"]
+
+
+def test_probe_target_crud(api):
+    """Validation errors map to 400/422/409; full lifecycle incl. disable gate."""
+    # Bad kind -> 422 with the engine's message.
+    resp = api.post("/api/probes/targets",
+                    json={"name": "bad-kind", "kind": "bogus", "config": {}})
+    assert resp.status_code == 422
+    assert "unknown target kind" in resp.json()["detail"]
+
+    # Empty name -> 400 (checked before config validation).
+    resp = api.post("/api/probes/targets",
+                    json={"name": "   ", "kind": "path",
+                          "config": {"path": "/nope", "max_age_hours": 24}})
+    assert resp.status_code == 400
+
+    # Valid path target -> 201 with cleaned config (max_age_hours coerced to float).
+    created = api.post("/api/probes/targets", json={
+        "name": "crud-backups", "kind": "path",
+        "config": {"path": "/nonexistent-dir", "glob": "*.zip", "max_age_hours": "24"},
+    })
+    assert created.status_code == 201
+    target = created.json()
+    assert set(target) == {"id", "name", "kind", "config", "enabled",
+                           "created_at", "updated_at"}
+    assert target["config"]["max_age_hours"] == 24.0
+    assert target["config"]["glob"] == "*.zip"
+    assert target["enabled"] is True
+
+    # Duplicate name -> 409.
+    resp = api.post("/api/probes/targets", json={
+        "name": "crud-backups", "kind": "path",
+        "config": {"path": "/x", "max_age_hours": 1},
+    })
+    assert resp.status_code == 409
+
+    # PUT: unknown id -> 404; config that loses 'path' -> 422; blank name -> 400.
+    assert api.put("/api/probes/targets/999999", json={"enabled": False}).status_code == 404
+    resp = api.put(f"/api/probes/targets/{target['id']}", json={"config": {"max_age_hours": 24}})
+    assert resp.status_code == 422
+    resp = api.put(f"/api/probes/targets/{target['id']}", json={"name": "  "})
+    assert resp.status_code == 400
+
+    # Disable -> named run refuses; re-enable works.
+    disabled = api.put(f"/api/probes/targets/{target['id']}", json={"enabled": False}).json()
+    assert disabled["enabled"] is False
+    resp = api.post("/api/probes/run", json={"target": "crud-backups"})
+    assert resp.status_code == 400
+    assert "disabled" in resp.json()["detail"]
+    enabled = api.put(f"/api/probes/targets/{target['id']}", json={"enabled": True}).json()
+    assert enabled["enabled"] is True
+
+    # Unknown named target -> 404.
+    resp = api.post("/api/probes/run", json={"target": "no-such-target"})
+    assert resp.status_code == 404
+
+    # Delete, then delete again -> 404.
+    assert api.delete(f"/api/probes/targets/{target['id']}").json() == {"deleted": target["id"]}
+    assert api.delete(f"/api/probes/targets/{target['id']}").status_code == 404
+
+
+def test_probe_run_trends_and_attach(api):
+    """Full loop: declare -> run -> history -> trends -> attach (E2 guard)."""
+    backup_dir = tempfile.mkdtemp(prefix="grc_probe_web_")
+    backup_file = Path(backup_dir) / "snapshot.bak"
+    backup_file.write_text("payload", encoding="utf-8")  # fresh mtime -> pass
+
+    created = api.post("/api/probes/targets", json={
+        "name": "web-backup-freshness", "kind": "path",
+        "config": {"path": backup_dir, "glob": "*.bak", "max_age_hours": 24},
+    })
+    assert created.status_code == 201
+    target_id = created.json()["id"]
+
+    run = api.post("/api/probes/run", json={}).json()
+    assert isinstance(run["run_id"], int)
+    assert run["triggered_by"] == "api"
+    assert run["started_at"] and run["finished_at"]
+    assert set(run["summary"]) == {"pass", "warn", "fail", "error"}
+    assert sum(run["summary"].values()) == 1  # path kind -> backup_freshness only
+    assert len(run["results"]) == 1
+    result = run["results"][0]
+    assert result["probe_key"] == "backup_freshness"
+    assert result["status"] == "pass"
+    assert "newest backup" in result["detail"]
+    assert {"path", "newest_file", "age_hours", "file_count"} <= set(result["value"])
+
+    # History: limit bounds, newest first, result counts.
+    assert api.get("/api/probes/runs", params={"limit": 0}).status_code == 400
+    assert api.get("/api/probes/runs", params={"limit": 201}).status_code == 400
+    runs = api.get("/api/probes/runs").json()["runs"]
+    assert runs[0]["id"] == run["run_id"]
+    assert runs[0]["result_count"] == 1
+
+    # Second run -> trends oldest-first with bounded point shape.
+    second = api.post("/api/probes/run", json={"target": "web-backup-freshness"}).json()
+    assert second["run_id"] != run["run_id"]
+    runs = api.get("/api/probes/runs").json()["runs"]
+    assert runs[0]["id"] == second["run_id"]  # newest first
+    trends = api.get("/api/probes/trends",
+                     params={"target_id": target_id, "probe_key": "backup_freshness"}).json()
+    assert len(trends["points"]) == 2
+    assert trends["points"][0]["observed_at"] <= trends["points"][1]["observed_at"]
+    assert all({"observed_at", "status", "value"} <= set(p) for p in trends["points"])
+
+    # Attach: E2 guard — refuse before any status is declared.
+    assessment = _create_assessment(api, "probe-evidence-target")
+    aid = assessment["id"]
+    resp = api.post(f"/api/probes/results/{result['id']}/attach",
+                    json={"assessment_id": aid, "control_id": "A.8.13"})
+    assert resp.status_code == 400
+    assert "declare a status first" in resp.json()["detail"]
+
+    # Declare a status (bare JSON array body), then attach: status untouched.
+    upsert = api.put(f"/api/assessments/{aid}/states",
+                     json=[{"control_id": "A.8.13", "status": "implemented",
+                            "evidence": "manual note"}])
+    assert upsert.status_code == 200
+    attached = api.post(f"/api/probes/results/{result['id']}/attach",
+                        json={"assessment_id": aid, "control_id": "A.8.13"})
+    assert attached.status_code == 200
+    body = attached.json()
+    assert body["attached"] is True
+    assert body["status"] == "implemented"  # unchanged by attaching evidence
+
+    # Evidence note appended, manual text preserved; status still implemented.
+    states = {s["control_id"]: s for s in api.get(f"/api/assessments/{aid}").json()["states"]}
+    note = states["A.8.13"]["evidence"]
+    assert "manual note" in note
+    assert "[probe backup_freshness" in note
+    assert states["A.8.13"]["status"] == "implemented"
+
+    # Attach error paths: unknown result / unknown assessment / blank control id.
+    resp = api.post("/api/probes/results/999999/attach",
+                    json={"assessment_id": aid, "control_id": "A.8.13"})
+    assert resp.status_code == 404
+    resp = api.post(f"/api/probes/results/{result['id']}/attach",
+                    json={"assessment_id": 999999, "control_id": "A.8.13"})
+    assert resp.status_code == 404
+    resp = api.post(f"/api/probes/results/{result['id']}/attach",
+                    json={"assessment_id": aid, "control_id": "  "})
+    assert resp.status_code == 400
+
+    # Cleanup so later tests see a clean slate.
+    assert api.delete(f"/api/probes/targets/{target_id}").status_code == 200
+    assert api.delete(f"/api/assessments/{aid}").status_code == 204
+
+
+def test_evidence_ui_wiring(api):
+    """Guard against half-wired Evidence tab: markup + JS functions + CSS."""
+    page = api.get("/").text
+    for marker in ('data-tab="evidence"', 'id="tab-evidence"', 'ev-disclaimer',
+                   'id="ev-target-form"', 'id="ev-target-name"', 'id="ev-target-kind"',
+                   'id="ev-field-url"', 'id="ev-cfg-url"',
+                   'id="ev-field-host"', 'id="ev-field-open"', 'id="ev-field-closed"',
+                   'id="ev-field-path"', 'id="ev-field-glob"', 'id="ev-field-age"',
+                   'id="ev-run-all"', 'id="ev-target-table"',
+                   'id="ev-attach-panel"', 'id="ev-attach-assessment"', 'id="ev-attach-control"',
+                   'id="ev-results-hint"', 'id="ev-results-table"',
+                   'id="ev-trend-target"', 'id="ev-trend-probe"', 'id="ev-trend-chart"',
+                   'id="ev-history"', 'id="ev-history-toggle"'):
+        assert marker in page
+    js = api.get("/app.js").text
+    for fn in ("loadEvidence", "renderEvTargets", "runEvProbes", "renderEvResults",
+               "openEvAttach", "submitEvAttach", "loadEvTrend", "loadEvRuns",
+               "renderEvHistory", "evSyncKindFields", "evParsePorts"):
+        assert fn in js
+    css = api.get("/styles.css").text
+    assert ".ev-run-row" in css

@@ -115,6 +115,11 @@ const state = {
   uniSelected: null,       // { fw, id } row currently open in the Unified View detail panel
   currentAssessmentId: null,
   currentVendorId: null,
+  evTargets: [],            // declared probe targets from /api/probes/targets
+  evProbes: {},             // probe registry metadata (label/description/maps_to)
+  evRuns: [],               // recent runs from /api/probes/runs
+  evLatestResults: null,    // results of the most recent in-page run
+  evLastRunByTarget: {},    // target id -> worst status seen in the latest run
 };
 
 let initialLoad = true;    // first dashboard render auto-selects latest assessment
@@ -145,6 +150,7 @@ $("#tabs").addEventListener("click", (event) => {
 function ensureTabData(name) {
   if (name === "unified") return loadUnified();
   if (name === "connections") return loadConnections();
+  if (name === "evidence") return loadEvidence();
 }
 
 // Deep links: opening /#risk lands directly on that tab; /#assessment/3 opens
@@ -2978,6 +2984,447 @@ function renderConnMatrix(data) {
     }
   }
 }
+
+// ---------------------------------------------------------------------------
+// Evidence tab — infrastructure probes (docs/specs/evidence-probes.md §10)
+// ---------------------------------------------------------------------------
+
+// Mirrors engine KIND_PROBES: which probes apply to which target kind.
+const EV_KIND_PROBES = {
+  https: ["tls_expiry", "security_headers", "http_reachability"],
+  host_ports: ["port_exposure"],
+  path: ["backup_freshness"],
+};
+
+// Worst-status ranking for the per-target last-run chip (higher wins).
+const EV_STATUS_RANK = { pass: 0, warn: 1, fail: 2, error: 3 };
+
+// Trend point colors follow the badge status palette.
+const EV_POINT_COLORS = { pass: "#2fbf71", warn: "#f0a72e", fail: "#e5484d", error: "#6b7690" };
+
+// Y-axis label per probe for the trend chart.
+const EV_TREND_LABELS = {
+  tls_expiry: "Days left",
+  security_headers: "Expected headers present",
+  http_reachability: "Latency (ms)",
+  port_exposure: "Declared ports matching",
+  backup_freshness: "Age (hours)",
+};
+
+// Numeric observation extracted from a result's value payload — drives the
+// trend chart. Returns null when the probe has no numeric field at this point.
+function evNumeric(probeKey, value) {
+  if (!value) return null;
+  if (probeKey === "tls_expiry") return typeof value.days_left === "number" ? value.days_left : null;
+  if (probeKey === "http_reachability") return typeof value.latency_ms === "number" ? value.latency_ms : null;
+  if (probeKey === "backup_freshness") return typeof value.age_hours === "number" ? value.age_hours : null;
+  if (probeKey === "security_headers") {
+    const m = /^(\d+)\//.exec(String(value.score || ""));
+    return m ? Number(m[1]) : null;
+  }
+  if (probeKey === "port_exposure") {
+    const declared = Object.keys(value.ports || {}).length;
+    const mismatched = (value.unexpected || []).length + (value.missing || []).length;
+    return declared - mismatched;
+  }
+  return null;
+}
+
+let evPendingAttach = null; // result awaiting attach confirmation
+
+async function loadEvidence() {
+  try {
+    const data = await api("/api/probes/targets");
+    state.evTargets = data.targets;
+    state.evProbes = data.probes;
+    renderEvTargets();
+    renderEvTrendSelectors();
+    await loadEvRuns();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+function evConfigSummary(t) {
+  const cfg = t.config || {};
+  if (t.kind === "https") return cfg.url || "";
+  if (t.kind === "host_ports") {
+    const parts = [cfg.host];
+    if ((cfg.expect_open || []).length) parts.push(`open: ${cfg.expect_open.join(", ")}`);
+    if ((cfg.expect_closed || []).length) parts.push(`closed: ${cfg.expect_closed.join(", ")}`);
+    return parts.filter(Boolean).join(" · ");
+  }
+  let s = cfg.path || "";
+  if (cfg.glob) s += ` (${cfg.glob})`;
+  if (cfg.max_age_hours != null) s += ` ≤ ${cfg.max_age_hours} h`;
+  return s;
+}
+
+function renderEvTargets() {
+  const tbody = $("#ev-target-table tbody");
+  tbody.innerHTML = "";
+  if (!state.evTargets.length) {
+    const tr = document.createElement("tr");
+    const td = cell("No targets declared yet — add one above.");
+    td.colSpan = 6;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    return;
+  }
+  for (const t of state.evTargets) {
+    const tr = document.createElement("tr");
+    tr.appendChild(cell(t.name));
+    tr.appendChild(cell(t.kind));
+    tr.appendChild(cell(evConfigSummary(t)));
+
+    const enabledTd = document.createElement("td");
+    const toggle = document.createElement("input");
+    toggle.type = "checkbox";
+    toggle.checked = t.enabled;
+    toggle.addEventListener("change", async () => {
+      try {
+        await api(`/api/probes/targets/${t.id}`, { method: "PUT", body: { enabled: toggle.checked } });
+        toast(toggle.checked ? `Target "${t.name}" enabled` : `Target "${t.name}" disabled`);
+        await loadEvidence();
+      } catch (err) {
+        toggle.checked = !toggle.checked; // revert on failure
+        toast(err.message, "error");
+      }
+    });
+    enabledTd.appendChild(toggle);
+    tr.appendChild(enabledTd);
+
+    const lastTd = document.createElement("td");
+    const worst = state.evLastRunByTarget[t.id];
+    if (worst) lastTd.appendChild(badge(worst, worst));
+    else lastTd.textContent = "—";
+    tr.appendChild(lastTd);
+
+    const actionsTd = document.createElement("td");
+    const runBtn = document.createElement("button");
+    runBtn.className = "btn small";
+    runBtn.textContent = "Run";
+    runBtn.addEventListener("click", () => runEvProbes(t.name));
+    actionsTd.appendChild(runBtn);
+    const delBtn = document.createElement("button");
+    delBtn.className = "btn small danger";
+    delBtn.textContent = "Delete";
+    delBtn.style.marginLeft = "6px";
+    delBtn.addEventListener("click", async () => {
+      if (!confirm(`Remove target "${t.name}"? Past results are kept as history.`)) return;
+      try {
+        await api(`/api/probes/targets/${t.id}`, { method: "DELETE" });
+        toast("Target removed");
+        await loadEvidence();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+    actionsTd.appendChild(delBtn);
+    tr.appendChild(actionsTd);
+    tbody.appendChild(tr);
+  }
+}
+
+async function runEvProbes(targetName) {
+  const btn = $("#ev-run-all");
+  btn.disabled = true;
+  try {
+    const body = targetName ? { target: targetName } : {};
+    const run = await api("/api/probes/run", { method: "POST", body });
+    state.evLatestResults = run.results;
+    // Merge per-target worst status from this run (newer data wins per target).
+    const worst = {};
+    for (const r of run.results) {
+      if (!worst[r.target_id] || EV_STATUS_RANK[r.status] > EV_STATUS_RANK[worst[r.target_id]]) {
+        worst[r.target_id] = r.status;
+      }
+    }
+    state.evLastRunByTarget = { ...state.evLastRunByTarget, ...worst };
+    const s = run.summary || {};
+    toast(`Run #${run.run_id}: ${s.pass || 0} pass · ${s.warn || 0} warn · ${s.fail || 0} fail · ${s.error || 0} error`);
+    renderEvTargets();
+    renderEvResults(run.results);
+    await loadEvRuns();
+    if ($("#ev-trend-probe").value) loadEvTrend(); // refresh chart for current selection
+  } catch (err) {
+    toast(err.message, "error");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function evFormatTime(iso) {
+  return iso ? `${iso.replace("T", " ")} UTC` : "";
+}
+
+function renderEvResults(results) {
+  const tbody = $("#ev-results-table tbody");
+  tbody.innerHTML = "";
+  $("#ev-results-hint").textContent = results.length
+    ? `${results.length} observation(s) from the latest run`
+    : "run the suite to populate";
+  for (const r of results) {
+    const tr = document.createElement("tr");
+    const meta = state.evProbes[r.probe_key] || {};
+    tr.appendChild(cell(meta.label || r.probe_key));
+    const target = state.evTargets.find((t) => t.id === r.target_id);
+    tr.appendChild(cell(target ? target.name : `#${r.target_id}`));
+    const statusTd = document.createElement("td");
+    statusTd.appendChild(badge(r.status, r.status));
+    tr.appendChild(statusTd);
+    tr.appendChild(cell(r.detail));
+    tr.appendChild(cell(evFormatTime(r.observed_at)));
+
+    const actionsTd = document.createElement("td");
+    const attachBtn = document.createElement("button");
+    attachBtn.className = "btn small";
+    attachBtn.textContent = "Attach";
+    attachBtn.addEventListener("click", () => openEvAttach(r));
+    actionsTd.appendChild(attachBtn);
+    tr.appendChild(actionsTd);
+    tbody.appendChild(tr);
+  }
+}
+
+function openEvAttach(result) {
+  evPendingAttach = result;
+  const meta = state.evProbes[result.probe_key] || {};
+  const target = state.evTargets.find((t) => t.id === result.target_id);
+  $("#ev-attach-context").textContent =
+    `Result #${result.id} — ${meta.label || result.probe_key} on ` +
+    `${target ? target.name : `#${result.target_id}`}: ${result.status} — ${result.detail}`;
+  const select = $("#ev-attach-assessment");
+  select.innerHTML = "";
+  for (const a of state.assessments) {
+    const opt = document.createElement("option");
+    opt.value = a.id;
+    opt.textContent = `${a.name} — ${a.framework_name}`;
+    select.appendChild(opt);
+  }
+  $("#ev-attach-control").value = "";
+  $("#ev-attach-panel").hidden = false;
+  $("#ev-attach-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+async function submitEvAttach(event) {
+  event.preventDefault();
+  if (!evPendingAttach) return;
+  const assessmentId = Number($("#ev-attach-assessment").value);
+  const controlId = $("#ev-attach-control").value.trim();
+  if (!assessmentId || !controlId) {
+    toast("Pick an assessment and enter a control ID", "error");
+    return;
+  }
+  try {
+    const res = await api(`/api/probes/results/${evPendingAttach.id}/attach`, {
+      method: "POST",
+      body: { assessment_id: assessmentId, control_id: controlId },
+    });
+    toast(`Evidence attached to ${res.control_id} — status remains "${res.status}"`);
+    $("#ev-attach-panel").hidden = true;
+    evPendingAttach = null;
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+function renderEvTrendSelectors() {
+  const targetSel = $("#ev-trend-target");
+  const prevTarget = targetSel.value;
+  targetSel.innerHTML = "";
+  for (const t of state.evTargets) {
+    const opt = document.createElement("option");
+    opt.value = t.id;
+    opt.textContent = `${t.name} (${t.kind})`;
+    targetSel.appendChild(opt);
+  }
+  if (prevTarget && [...targetSel.options].some((o) => o.value === prevTarget)) {
+    targetSel.value = prevTarget;
+  }
+  renderEvProbeOptions();
+  loadEvTrend();
+}
+
+function renderEvProbeOptions() {
+  const targetSel = $("#ev-trend-target");
+  const probeSel = $("#ev-trend-probe");
+  const prevProbe = probeSel.value;
+  probeSel.innerHTML = "";
+  const target = state.evTargets.find((t) => String(t.id) === targetSel.value);
+  if (!target) return;
+  for (const key of EV_KIND_PROBES[target.kind] || []) {
+    const opt = document.createElement("option");
+    opt.value = key;
+    const meta = state.evProbes[key] || {};
+    opt.textContent = meta.label || key;
+    probeSel.appendChild(opt);
+  }
+  if ([...probeSel.options].some((o) => o.value === prevProbe)) probeSel.value = prevProbe;
+}
+
+async function loadEvTrend() {
+  const targetId = $("#ev-trend-target").value;
+  const probeKey = $("#ev-trend-probe").value;
+  if (!targetId || !probeKey) return;
+  let data;
+  try {
+    data = await api(
+      `/api/probes/trends?target_id=${encodeURIComponent(targetId)}&probe_key=${encodeURIComponent(probeKey)}`
+    );
+  } catch (err) {
+    toast(err.message, "error");
+    return;
+  }
+  const points = data.points || [];
+  const labels = points.map((p) => evFormatTime(p.observed_at));
+  const values = points.map((p) => evNumeric(probeKey, p.value));
+  const colors = points.map((p) => EV_POINT_COLORS[p.status] || "#6b7690");
+  makeChart("ev-trend-chart", {
+    type: "line",
+    data: {
+      labels,
+      datasets: [{
+        label: EV_TREND_LABELS[probeKey] || probeKey,
+        data: values,
+        borderColor: "#4f8ef7",
+        backgroundColor: "rgba(79,142,247,0.15)",
+        pointBackgroundColor: colors,
+        pointRadius: 4,
+        tension: 0.25,
+        spanGaps: true,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (ctx) => {
+              const p = points[ctx.dataIndex];
+              return p ? `${EV_TREND_LABELS[probeKey] || probeKey}: ${ctx.parsed.y} (${p.status})` : "";
+            },
+          },
+        },
+      },
+      scales: { y: { beginAtZero: true } },
+    },
+  });
+}
+
+async function loadEvRuns() {
+  try {
+    const data = await api("/api/probes/runs?limit=20");
+    state.evRuns = data.runs;
+    renderEvHistory();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+function renderEvHistory() {
+  const wrap = $("#ev-history");
+  wrap.innerHTML = "";
+  if (!state.evRuns.length) {
+    wrap.appendChild(cell("No runs yet."));
+    return;
+  }
+  for (const run of state.evRuns) {
+    const div = document.createElement("div");
+    div.className = "ev-run-row";
+    const head = document.createElement("span");
+    head.textContent = `#${run.id} · ${evFormatTime(run.started_at)} · by ${run.triggered_by} · ${run.result_count} result(s)`;
+    div.appendChild(head);
+    const chips = document.createElement("span");
+    chips.className = "chip-row";
+    const s = run.summary || {};
+    for (const status of ["pass", "warn", "fail", "error"]) {
+      if (!s[status]) continue;
+      const chip = document.createElement("span");
+      chip.className = `chip ${status === "pass" ? "ok" : status === "warn" ? "warn" : "bad"}`;
+      chip.textContent = `${s[status]} ${status}`;
+      chips.appendChild(chip);
+    }
+    div.appendChild(chips);
+    wrap.appendChild(div);
+  }
+}
+
+// Target-form kind toggle: show only the config fields for the selected kind.
+function evSyncKindFields() {
+  const kind = $("#ev-target-kind").value;
+  const visible = {
+    https: ["ev-field-url"],
+    host_ports: ["ev-field-host", "ev-field-open", "ev-field-closed"],
+    path: ["ev-field-path", "ev-field-glob", "ev-field-age"],
+  }[kind] || [];
+  for (const id of ["ev-field-url", "ev-field-host", "ev-field-open", "ev-field-closed", "ev-field-path", "ev-field-glob", "ev-field-age"]) {
+    $("#" + id).hidden = !visible.includes(id);
+  }
+}
+
+function evParsePorts(raw) {
+  return String(raw || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map(Number);
+}
+
+$("#ev-target-kind").addEventListener("change", evSyncKindFields);
+evSyncKindFields();
+
+$("#ev-target-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const kind = $("#ev-target-kind").value;
+  const name = $("#ev-target-name").value.trim();
+  if (!name) {
+    toast("Target name is required", "error");
+    return;
+  }
+  let config;
+  if (kind === "https") {
+    config = { url: $("#ev-cfg-url").value.trim() };
+  } else if (kind === "host_ports") {
+    config = {
+      host: $("#ev-cfg-host").value.trim(),
+      expect_open: evParsePorts($("#ev-cfg-open").value),
+      expect_closed: evParsePorts($("#ev-cfg-closed").value),
+    };
+  } else {
+    config = { path: $("#ev-cfg-path").value.trim(), max_age_hours: Number($("#ev-cfg-age").value) };
+    const glob = $("#ev-cfg-glob").value.trim();
+    if (glob) config.glob = glob;
+  }
+  try {
+    await api("/api/probes/targets", { method: "POST", body: { name, kind, config, enabled: true } });
+    toast(`Target "${name}" declared`);
+    $("#ev-target-form").reset();
+    evSyncKindFields();
+    await loadEvidence();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+$("#ev-run-all").addEventListener("click", () => runEvProbes(null));
+$("#ev-attach-cancel").addEventListener("click", () => {
+  $("#ev-attach-panel").hidden = true;
+  evPendingAttach = null;
+});
+$("#ev-attach-form").addEventListener("submit", submitEvAttach);
+$("#ev-trend-target").addEventListener("change", () => {
+  renderEvProbeOptions();
+  loadEvTrend();
+});
+$("#ev-trend-probe").addEventListener("change", loadEvTrend);
+$("#ev-history-toggle").addEventListener("click", () => {
+  const wrap = $("#ev-history");
+  wrap.hidden = !wrap.hidden;
+  $("#ev-history-toggle").textContent = wrap.hidden ? "Show" : "Hide";
+});
 
 // ---------------------------------------------------------------------------
 // Boot

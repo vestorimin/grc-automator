@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, create_engine
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, create_engine
 from sqlalchemy.orm import (
     DeclarativeBase,
     Mapped,
@@ -101,6 +101,64 @@ class TpsaResponse(Base):
     notes: Mapped[str | None] = mapped_column(Text)
 
     vendor: Mapped["Vendor"] = relationship(back_populates="responses")
+
+
+class ProbeTarget(Base):
+    """A named observation point for infrastructure evidence probes.
+
+    The kind determines which probes apply and which config fields are valid:
+    https (url), host_ports (host + expect_open/expect_closed), path (path +
+    max_age_hours + optional glob). Config is stored as JSON text and validated
+    against the kind at add/update time — never at probe-run time.
+    """
+
+    __tablename__ = "probe_targets"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)  # https | host_ports | path
+    config: Mapped[str] = mapped_column(Text, nullable=False)  # JSON
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, onupdate=utcnow_naive)
+
+
+class ProbeRun(Base):
+    """One execution of the probe suite over enabled (or filtered) targets."""
+
+    __tablename__ = "probe_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime)
+    triggered_by: Mapped[str] = mapped_column(String(10), nullable=False)  # cli | api
+    summary: Mapped[str] = mapped_column(Text, nullable=False)  # JSON {pass, warn, fail, error}
+
+    results: Mapped[list["ProbeResult"]] = relationship(
+        back_populates="run", cascade="all, delete-orphan"
+    )
+
+
+class ProbeResult(Base):
+    """One probe observation against one target within a run.
+
+    Evidence, not assessment: statuses describe what was observed on declared
+    targets at observed_at. Nothing here feeds control status automatically —
+    attaching to a control is an explicit, logged action (engines/probes.py).
+    """
+
+    __tablename__ = "probe_results"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("probe_runs.id"), index=True)
+    target_id: Mapped[int] = mapped_column(ForeignKey("probe_targets.id"), index=True)
+    probe_key: Mapped[str] = mapped_column(String(40), index=True)  # the trend query key
+    status: Mapped[str] = mapped_column(String(10), nullable=False)  # pass | warn | fail | error
+    value: Mapped[str] = mapped_column(Text, nullable=False)  # JSON payload per probe
+    detail: Mapped[str] = mapped_column(Text, nullable=False)  # human-readable one-liner
+    observed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, index=True)
+
+    run: Mapped["ProbeRun"] = relationship(back_populates="results")
 
 
 def make_engine(db_path: str | Path | None = None):

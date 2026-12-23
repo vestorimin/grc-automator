@@ -35,3 +35,18 @@ web:
   # Web dashboard + JSON API (python -m src.cli serve, or the Docker image).
   host: 0.0.0.0        # listen on all interfaces; set GRC_WEB_HOST to restrict
   port: 8090           # override at runtime with GRC_WEB_PORT
+
+probes:
+  # Evidence probe thresholds (docs/specs/evidence-probes.md). Targets live in
+  # the database, not here — this section only tunes observation logic.
+  timeout_seconds: 10        # per-probe network timeout
+  tls_warn_days: 30          # warn when a certificate expires within this window
+  tls_fail_days: 7           # fail at or below this window (or already expired)
+  expected_headers:          # security headers looked for on HTTPS responses
+    - Strict-Transport-Security
+    - Content-Security-Policy
+    - X-Content-Type-Options
+    - X-Frame-Options
+    - Referrer-Policy
+  slow_latency_ms: 2000      # HTTP responses slower than this are flagged warn
+  backup_warn_factor: 1.5    # warn at 1.5x the target's max_age_hours

@@ -11,6 +11,7 @@ Design notes:
   instead of a hung request (fast socket probe before calling the model).
 """
 
+import json
 import re
 import socket
 from datetime import datetime, timezone
@@ -31,10 +32,14 @@ from ..ai.grc_assistant import GrcAssistant
 from ..ai.summary_writer import write_executive_summary
 from ..engines import compliance_report, coverage_map, crosswalk, derive, gap_analyzer, mapper
 from ..engines import maturity as maturity_engine
+from ..engines import probes
 from ..engines import risk_scorer, summary_report, tpsa as tpsa_engine
 from ..models.db import (
     Assessment,
     ControlState,
+    ProbeResult,
+    ProbeRun,
+    ProbeTarget,
     RiskEntry,
     TpsaResponse,
     Vendor,
@@ -115,6 +120,29 @@ class ChatIn(BaseModel):
     question: str
     framework: str | None = None
     use_context: bool = True
+
+
+class ProbeTargetIn(BaseModel):
+    name: str
+    kind: str  # https | host_ports | path
+    config: dict[str, Any]
+    enabled: bool = True
+
+
+class ProbeTargetPatch(BaseModel):
+    name: str | None = None
+    kind: str | None = None
+    config: dict[str, Any] | None = None
+    enabled: bool | None = None
+
+
+class ProbeRunIn(BaseModel):
+    target: str | None = None  # run only this named target; default: all enabled
+
+
+class AttachEvidenceIn(BaseModel):
+    assessment_id: int
+    control_id: str
 
 
 # ---------------------------------------------------------------------------
@@ -1163,6 +1191,253 @@ def chat(payload: ChatIn) -> dict:
         raise
     except Exception as exc:  # model error, timeout, malformed response
         raise HTTPException(status_code=502, detail=f"Basalt request failed: {exc}") from exc
+
+
+# ---------------------------------------------------------------------------
+# Evidence probes (spec: docs/specs/evidence-probes.md §9)
+#
+# Observations about declared targets only — never control status. Attaching a
+# result to a control is an explicit action that appends an evidence note; it
+# refuses to fabricate a declaration (spec erratum §16, E2 -> 400).
+# ---------------------------------------------------------------------------
+
+def _probe_target_payload(target: ProbeTarget) -> dict:
+    return {
+        "id": target.id,
+        "name": target.name,
+        "kind": target.kind,
+        "config": json.loads(target.config),
+        "enabled": target.enabled,
+        "created_at": target.created_at.isoformat(timespec="seconds"),
+        "updated_at": target.updated_at.isoformat(timespec="seconds"),
+    }
+
+
+def _result_payload(result: ProbeResult) -> dict:
+    return {
+        "id": result.id,
+        "run_id": result.run_id,
+        "target_id": result.target_id,
+        "probe_key": result.probe_key,
+        "status": result.status,
+        "value": json.loads(result.value),
+        "detail": result.detail,
+        "observed_at": result.observed_at.isoformat(timespec="seconds"),
+    }
+
+
+@app.get("/api/probes/targets")
+def list_probe_targets() -> dict:
+    """List declared targets plus probe registry metadata (labels, mappings)."""
+    _ensure_initialized()
+    with _session() as session:
+        targets = session.query(ProbeTarget).order_by(ProbeTarget.name).all()
+        registry = {
+            key: {
+                "label": meta["label"],
+                "description": meta["description"],
+                "maps_to": [{"framework": fw, "control_id": cid} for fw, cid in meta["maps_to"]],
+            }
+            for key, meta in probes.PROBE_REGISTRY.items()
+        }
+        return {
+            "targets": [_probe_target_payload(t) for t in targets],
+            "probes": registry,
+        }
+
+
+@app.post("/api/probes/targets", status_code=201)
+def add_probe_target(payload: ProbeTargetIn) -> dict:
+    """Declare a target; config is validated against the kind (422 on bad config)."""
+    _ensure_initialized()
+    if not payload.name.strip():
+        raise HTTPException(status_code=400, detail="Target name is required")
+    try:
+        cleaned = probes.validate_target(payload.kind, payload.config)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    with _session() as session:
+        target = ProbeTarget(
+            name=payload.name.strip(), kind=payload.kind,
+            config=json.dumps(cleaned), enabled=payload.enabled,
+        )
+        session.add(target)
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            raise HTTPException(status_code=409, detail=f"A target named '{payload.name}' already exists") from None
+        session.refresh(target)
+        return _probe_target_payload(target)
+
+
+@app.put("/api/probes/targets/{target_id}")
+def update_probe_target(target_id: int, payload: ProbeTargetPatch) -> dict:
+    """Update a target (name/kind/config/enabled); revalidates the merged config."""
+    _ensure_initialized()
+    with _session() as session:
+        target = session.get(ProbeTarget, target_id)
+        if target is None:
+            raise HTTPException(status_code=404, detail=f"Probe target {target_id} not found")
+
+        name = payload.name.strip() if payload.name is not None else target.name
+        if not name:
+            raise HTTPException(status_code=400, detail="Target name is required")
+        kind = payload.kind or target.kind
+        config_raw = payload.config if payload.config is not None else json.loads(target.config)
+        try:
+            cleaned = probes.validate_target(kind, config_raw)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        target.name = name
+        target.kind = kind
+        target.config = json.dumps(cleaned)
+        if payload.enabled is not None:
+            target.enabled = payload.enabled
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            raise HTTPException(status_code=409, detail=f"A target named '{name}' already exists") from None
+        session.refresh(target)
+        return _probe_target_payload(target)
+
+
+@app.delete("/api/probes/targets/{target_id}")
+def delete_probe_target(target_id: int) -> dict:
+    """Remove a declared target. Past results are kept as history."""
+    _ensure_initialized()
+    with _session() as session:
+        target = session.get(ProbeTarget, target_id)
+        if target is None:
+            raise HTTPException(status_code=404, detail=f"Probe target {target_id} not found")
+        session.delete(target)
+        session.commit()
+        return {"deleted": target_id}
+
+
+@app.post("/api/probes/run")
+def run_probes(payload: ProbeRunIn | None = None) -> dict:
+    """Run the suite synchronously over enabled targets (or one named target).
+
+    Hard cap is targets x probes x timeout; for the seed target set that's
+    seconds. Phase 2 can add a background task if this ever grows.
+    """
+    _ensure_initialized()
+    with _session() as session:
+        target_name = payload.target.strip() if payload and payload.target else None
+        if target_name:
+            target = session.query(ProbeTarget).filter(ProbeTarget.name == target_name).one_or_none()
+            if target is None:
+                raise HTTPException(status_code=404, detail=f"No target named '{target_name}'")
+            if not target.enabled:
+                raise HTTPException(status_code=400, detail=f"Target '{target_name}' is disabled - enable it first")
+
+        enabled_count = session.query(ProbeTarget).filter(ProbeTarget.enabled.is_(True)).count()
+        if enabled_count == 0:
+            raise HTTPException(status_code=400, detail="No enabled targets - declare one first")
+
+        run = probes.run_suite(session, triggered_by="api", target_filter=target_name)
+        results = session.query(ProbeResult).filter(ProbeResult.run_id == run.id).all()
+        return {
+            "run_id": run.id,
+            "started_at": run.started_at.isoformat(timespec="seconds"),
+            "finished_at": run.finished_at.isoformat(timespec="seconds") if run.finished_at else None,
+            "triggered_by": run.triggered_by,
+            "summary": json.loads(run.summary),
+            "results": [_result_payload(r) for r in results],
+        }
+
+
+@app.get("/api/probes/runs")
+def list_probe_runs(limit: int = 20) -> dict:
+    """Recent runs, newest first, with summary counts."""
+    _ensure_initialized()
+    if limit < 1 or limit > 200:
+        raise HTTPException(status_code=400, detail="limit must be between 1 and 200")
+    with _session() as session:
+        runs = (
+            session.query(ProbeRun)
+            .order_by(ProbeRun.started_at.desc(), ProbeRun.id.desc())
+            .limit(limit)
+            .all()
+        )
+        return {
+            "runs": [
+                {
+                    "id": r.id,
+                    "started_at": r.started_at.isoformat(timespec="seconds"),
+                    "finished_at": r.finished_at.isoformat(timespec="seconds") if r.finished_at else None,
+                    "triggered_by": r.triggered_by,
+                    "summary": json.loads(r.summary),
+                    "result_count": len(r.results),
+                }
+                for r in runs
+            ]
+        }
+
+
+@app.get("/api/probes/trends")
+def probe_trends(target_id: int, probe_key: str) -> dict:
+    """Time series for one target+probe pair (chart input), oldest first.
+
+    Capped at the 500 most recent observations so long-running deployments
+    keep chart payloads bounded; the cap is documented in the UI tooltip.
+    """
+    _ensure_initialized()
+    with _session() as session:
+        query = (
+            session.query(ProbeResult)
+            .filter(ProbeResult.target_id == target_id, ProbeResult.probe_key == probe_key)
+            .order_by(ProbeResult.observed_at.desc(), ProbeResult.id.desc())
+            .limit(500)
+        )
+        rows = list(reversed(query.all()))
+        return {
+            "target_id": target_id,
+            "probe_key": probe_key,
+            "points": [
+                {
+                    "observed_at": r.observed_at.isoformat(timespec="seconds"),
+                    "status": r.status,
+                    "value": json.loads(r.value),
+                }
+                for r in rows
+            ],
+        }
+
+
+@app.post("/api/probes/results/{result_id}/attach")
+def attach_probe_result(result_id: int, payload: AttachEvidenceIn) -> dict:
+    """Append an observation snippet to a declared control's evidence.
+
+    Explicit action only - the control's status is never changed. Refuses with
+    400 when no ControlState row exists for that control (spec erratum §16 E2):
+    declare a status first; attaching evidence never fabricates a declaration.
+    """
+    _ensure_initialized()
+    control_id = payload.control_id.strip()
+    if not control_id:
+        raise HTTPException(status_code=400, detail="control_id is required")
+
+    with _session() as session:
+        result = session.get(ProbeResult, result_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail=f"Probe result {result_id} not found")
+        assessment = _assessment_or_404(session, payload.assessment_id)
+        try:
+            state = probes.attach_evidence(session, result_id, payload.assessment_id, control_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "attached": True,
+            "assessment_id": assessment.id,
+            "assessment_name": assessment.name,
+            "control_id": state.control_id,
+            "status": state.status,  # unchanged - returned so the UI can prove it
+        }
 
 
 # Static frontend last, so /api/* routes take precedence.

@@ -21,6 +21,7 @@ Senior GRC professionals juggle multiple frameworks (ISO 27001, NIST CSF, BNM RM
 | `tpsa` | Third-party security assessment workflow with vendor scoring |
 | `ai_assistant` | Local LLM integration for policy drafting, control explanations, Q&A |
 | `web` | Dashboard + JSON API: assessments, gap/maturity visualizations, risk register, TPSA, AI chat |
+| `probes` | Scheduled infrastructure evidence probes — TLS expiry, security headers, reachability, declared-port exposure, backup freshness — with timestamped results and trend lines |
 
 ## Quick Start
 
@@ -45,6 +46,10 @@ python -m src.cli map A.8.5
 
 # Score a vendor's third-party security assessment responses
 python -m src.cli tpsa --vendor "Acme Cloud Sdn Bhd" --answers data/example_tpsa_answers.yaml
+
+# Declare an evidence probe target and run the suite once (exit code 1 if anything needs attention)
+python -m src.cli probe add-target local-data --kind path --path data --max-age-hours 720
+python -m src.cli probe run
 
 # Start the AI assistant (requires Basalt running on localhost:18081)
 python -m src.cli ask "What are the key differences between NIST CSF and ISO 27001?"
@@ -157,6 +162,76 @@ scoring; the chat tab shows a clear offline chip when Basalt is unreachable.
 Assessment detail views are deep-linkable (`/#assessment/<id>`), e.g.:
 
 ![Assessment detail](docs/screenshots/assessment-detail.png)
+
+## Evidence Probes
+
+Probes turn infrastructure observation into **timestamped evidence**: each run
+records what was actually seen — certificate expiry, response headers, port
+states, backup age — so compliance claims rest on dated snapshots you can trend,
+not on memory. Two rules keep the evidence honest:
+
+- **Evidence ≠ assessment.** A probe result never changes a control's declared
+  status. Attaching a result to an assessment is an explicit, logged action that
+  appends a traceable snippet (`[probe <key> <timestamp> UTC] ...`) to the
+  control's evidence note — you declare the status; the probe only documents it.
+- **Observation, not scanning.** `port_exposure` checks only ports you declared
+  as expected-open or expected-closed. It never scans. An unexpected listener on
+  a must-be-closed port is reported as drift for human review (warn); an
+  expected-open port that is closed fails.
+
+### The probe catalog
+
+| Probe | Target kind | Observes | Maps to (existence-checked against loaded catalogs) |
+|---|---|---|---|
+| `tls_expiry` | https | days until peer certificate expiry — trust verification is intentionally off (expiry probe, not a trust probe) | ISO 27001 A.8.24 / A.8.21 · NIST SP 800-53 SC-8 · BNM RMiT 10.22 / 10.23 |
+| `security_headers` | https | presence of five expected security headers | ISO 27001 A.8.26 / A.8.21 · NIST SP 800-53 CM-6 |
+| `http_reachability` | https | HTTP status + latency (detective-control evidence) | ISO 27001 A.8.14 / A.8.21 · NIST SP 800-53 SI-4 · BNM RMiT 10.30 |
+| `port_exposure` | host_ports | declared ports open/closed vs expectation | ISO 27001 A.8.20 / A.8.22 · NIST SP 800-53 SC-7 · BNM RMiT 10.54 · CIS 13.9 |
+| `backup_freshness` | path | newest file mtime under a path vs an age limit | ISO 27001 A.8.13 · NIST SP 800-53 CP-9 · BNM RMiT 10.44 · CIS 11.1 / 11.2 |
+
+Every mapping is checked at load time against the shipped catalogs — a mapping
+to a control that doesn't exist fails loudly instead of silently rotting. The
+full design contract, including status thresholds and errata, lives in
+[`docs/specs/evidence-probes.md`](docs/specs/evidence-probes.md).
+
+### Declaring targets and running
+
+Targets live in the database (not in config), so they survive container
+rebuilds. Seed targets for the NAS deployment:
+
+```bash
+# The dashboard itself — plain HTTP today, so tls_expiry reports an honest
+# error until TLS is fronted; that error state is itself evidence.
+python -m src.cli probe add-target dashboard --kind https --url https://192.168.50.32:8090
+
+# Basalt endpoint ports on the NAS host — declared ports only, no scanning.
+python -m src.cli probe add-target nas-ports --kind host_ports --host 192.168.50.32 \
+    --expect-open 18081 --expect-closed 445
+
+# Backup freshness inside the container's data mount (bind-mounted dataset).
+python -m src.cli probe add-target nas-backups --kind path --path /app/data --max-age-hours 24
+
+python -m src.cli probe list-targets
+python -m src.cli probe run              # all enabled targets; exit 1 on warn/fail/error
+python -m src.cli probe run --target dashboard
+python -m src.cli probe history --limit 20
+```
+
+Statuses are `pass / warn / fail / error`, and the exit code is the scheduler
+hook: there is no in-app scheduler (dependency-free principle), so the schedule
+lives where ops already look — TrueNAS SCALE cron running
+`docker exec grc-automator python -m src.cli probe run`, or Windows Task
+Scheduler running the same command against a local install. Alert on exit code 1.
+
+The dashboard's **Evidence** tab exposes the same surface: declare targets with
+per-kind forms, run now, inspect results with their detail strings, trend any
+target × probe over time, browse run history, and attach a result to an
+assessment control through the attach panel — which refuses until a status is
+declared first (attaching evidence never fabricates a declaration).
+
+Network-remote probes work from anywhere the container can reach; `path` targets
+need the observed path visible inside the container, so bind-mount the dataset
+you want watched.
 
 ## Configuration
 

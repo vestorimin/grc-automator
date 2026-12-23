@@ -279,6 +279,28 @@ canvas { max-height: 340px; }
 .badge.candidate { background: rgba(240, 167, 46, 0.15); color: var(--amber); }
 .badge.verified { background: rgba(47, 191, 113, 0.15); color: var(--green); }
 
+/* Probe result statuses (Evidence tab): observations, not control states. */
+.badge.pass { background: rgba(47, 191, 113, 0.15); color: var(--green); }
+.badge.warn { background: rgba(240, 167, 46, 0.15); color: var(--amber); }
+.badge.fail { background: rgba(229, 72, 77, 0.15); color: var(--red); }
+.badge.error { background: rgba(107, 118, 144, 0.18); color: var(--gray); }
+
+/* Red chip variant for run-history fail/error counts. */
+.chip.bad { color: var(--red); border-color: rgba(229, 72, 77, 0.4); }
+
+/* Evidence tab: one line per historical run. */
+.ev-run-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.ev-run-row:last-child { border-bottom: none; }
+
 /* ---------- coverage ripple ---------- */
 
 .ripple-card {

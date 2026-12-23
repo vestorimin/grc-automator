@@ -25,6 +25,7 @@
     <button data-tab="connections" class="tab">Connection Map</button>
     <button data-tab="risk" class="tab">Risk Register</button>
     <button data-tab="tpsa" class="tab">TPSA</button>
+    <button data-tab="evidence" class="tab">Evidence</button>
     <button data-tab="chat" class="tab">AI Assistant</button>
   </nav>
 
@@ -468,6 +469,102 @@
           Shading scales with pair count; a cell with pairs opens that framework pair in the Unified View.
           The diagonal shows each catalog's own size.</p>
         <div id="conn-matrix" class="conn-matrix"></div>
+      </div>
+    </section>
+
+    <!-- ============================== EVIDENCE ============================ -->
+    <section id="tab-evidence" class="tab-panel">
+      <div class="panel ev-disclaimer">
+        <p class="hint"><strong>Evidence, not assessment.</strong> Probes observe <em>declared</em> targets only &mdash;
+          no scanning, no host discovery. Results are timestamped observations for audit trails; they never change a
+          control's status on their own. Attaching evidence is an explicit, logged action.</p>
+      </div>
+
+      <div class="panel">
+        <h2>Add target</h2>
+        <form id="ev-target-form" class="form-grid">
+          <input type="text" id="ev-target-name" placeholder="Target name (e.g. nas-dashboard)" required>
+          <label>Kind
+            <select id="ev-target-kind">
+              <option value="https">HTTPS endpoint</option>
+              <option value="host_ports">Host ports</option>
+              <option value="path">Backup path</option>
+            </select></label>
+          <label id="ev-field-url" class="ev-kind-field">URL
+            <input type="text" id="ev-cfg-url" placeholder="https://192.168.50.32:8090"></label>
+          <label id="ev-field-host" class="ev-kind-field" hidden>Host
+            <input type="text" id="ev-cfg-host" placeholder="192.168.50.32"></label>
+          <label id="ev-field-open" class="ev-kind-field" hidden>Expected open ports
+            <input type="text" id="ev-cfg-open" placeholder="comma-separated, e.g. 8090, 18081"></label>
+          <label id="ev-field-closed" class="ev-kind-field" hidden>Expected closed ports
+            <input type="text" id="ev-cfg-closed" placeholder="comma-separated, e.g. 22, 3389"></label>
+          <label id="ev-field-path" class="ev-kind-field" hidden>Path
+            <input type="text" id="ev-cfg-path" placeholder="/app/data/backups"></label>
+          <label id="ev-field-glob" class="ev-kind-field" hidden>Glob filter (optional)
+            <input type="text" id="ev-cfg-glob" placeholder="*.zip"></label>
+          <label id="ev-field-age" class="ev-kind-field" hidden>Max age (hours)
+            <input type="number" id="ev-cfg-age" min="0.1" step="any" placeholder="24"></label>
+          <button type="submit" class="btn primary">Add target</button>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Declared targets</h2>
+          <button id="ev-run-all" class="btn primary">Run now</button>
+        </div>
+        <table class="table" id="ev-target-table">
+          <thead><tr><th>Name</th><th>Kind</th><th>Config</th><th>Enabled</th><th>Last run</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="panel" id="ev-attach-panel" hidden>
+        <div class="panel-head">
+          <h2>Attach evidence</h2>
+          <button id="ev-attach-cancel" class="btn small">Cancel</button>
+        </div>
+        <p class="hint" id="ev-attach-context"></p>
+        <form id="ev-attach-form" class="form-row">
+          <label>Assessment
+            <select id="ev-attach-assessment"></select></label>
+          <input type="text" id="ev-attach-control" placeholder="Control ID (must already have a declared status)">
+          <button type="submit" class="btn primary">Attach snippet</button>
+        </form>
+        <p class="hint">This adds an evidence note to the control's evidence field. It does not change its status.
+          If the control has no declared status yet, declare one first &mdash; attaching evidence never fabricates a declaration.</p>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Latest results</h2>
+          <span class="hint" id="ev-results-hint">run the suite to populate</span>
+        </div>
+        <table class="table" id="ev-results-table">
+          <thead><tr><th>Probe</th><th>Target</th><th>Status</th><th>Observation</th><th>Observed (UTC)</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Trend</h2></div>
+        <div class="form-row">
+          <label>Target <select id="ev-trend-target"></select></label>
+          <label>Probe <select id="ev-trend-probe"></select></label>
+        </div>
+        <div class="chart-box">
+          <canvas id="ev-trend-chart"></canvas>
+        </div>
+        <p class="hint">Numeric observation over time, oldest first; capped at the 500 most recent points.
+          Point colors follow result status.</p>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Run history</h2>
+          <button id="ev-history-toggle" class="btn small">Show</button>
+        </div>
+        <div id="ev-history" hidden></div>
       </div>
     </section>
   </main>

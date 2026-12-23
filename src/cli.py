@@ -1,5 +1,6 @@
 """Command-line interface for GRC Automator."""
 
+import json
 import sys
 
 import click
@@ -10,9 +11,10 @@ from . import __version__
 from .ai.client import BasaltClient
 from .ai.grc_assistant import GrcAssistant
 from .engines import gap_analyzer, mapper
+from .engines import probes
 from .engines import risk_scorer
 from .engines import tpsa as tpsa_engine
-from .models.db import init_db
+from .models.db import ProbeResult, ProbeRun, ProbeTarget, get_session, init_db
 from .utils.config import load_settings
 from .utils.framework_loader import load_all, load_framework, resolve_framework_key
 
@@ -257,6 +259,246 @@ def serve_command(host: str | None, port: int | None, reload_code: bool) -> None
     from .web.run import run_server
 
     run_server(host=host, port=port, reload=reload_code)
+
+
+# ---------------------------------------------------------------------------
+# probe — infrastructure evidence probes (spec: docs/specs/evidence-probes.md)
+#
+# Observations about declared targets only; nothing here feeds control status.
+# `probe run` is the scheduling entrypoint (TrueNAS cron / Task Scheduler):
+# exit 0 when every result passed, exit 1 when anything was warn/fail/error.
+# ---------------------------------------------------------------------------
+
+_STATUS_COLORS = {"pass": "green", "warn": "yellow", "fail": "red", "error": "magenta"}
+
+
+def _status_cell(status: str) -> str:
+    color = _STATUS_COLORS.get(status, "white")
+    return f"[{color}]{status}[/{color}]"
+
+
+def _probe_session():
+    """Open a DB session for probe commands; creates tables on first use."""
+    engine = init_db()  # idempotent create_all — safe on every invocation
+    return get_session(engine)
+
+
+def _config_summary(kind: str, cfg: dict) -> str:
+    """One-line human-readable rendering of a target's cleaned config."""
+    if kind == "https":
+        return str(cfg.get("url", ""))
+    if kind == "host_ports":
+        parts = [str(cfg.get("host", ""))]
+        if cfg.get("expect_open"):
+            parts.append("open:" + ",".join(str(p) for p in cfg["expect_open"]))
+        if cfg.get("expect_closed"):
+            parts.append("closed:" + ",".join(str(p) for p in cfg["expect_closed"]))
+        return " ".join(parts)
+    summary = f"{cfg.get('path', '')} (max {cfg.get('max_age_hours')}h)"
+    if cfg.get("glob"):
+        summary += f" glob:{cfg['glob']}"
+    return summary
+
+
+@cli.group()
+def probe() -> None:
+    """Infrastructure evidence probes - observe declared targets, record timestamped snapshots."""
+
+
+@probe.command("add-target")
+@click.argument("name")
+@click.option(
+    "--kind", "-k", required=True, type=click.Choice(list(probes.KIND_PROBES)),
+    help="Target kind: https | host_ports | path.",
+)
+@click.option("--url", default=None, help="https kind: URL to observe (http://host:port or https://host).")
+@click.option("--host", default=None, help="host_ports kind: hostname or IP whose declared ports are checked.")
+@click.option(
+    "--expect-open", multiple=True, type=int, metavar="PORT",
+    help="host_ports kind: ports expected open (repeatable).",
+)
+@click.option(
+    "--expect-closed", multiple=True, type=int, metavar="PORT",
+    help="host_ports kind: ports expected closed (repeatable).",
+)
+@click.option("--path", "target_path", default=None, help="path kind: filesystem path whose newest file age is checked.")
+@click.option("--max-age-hours", type=float, default=None, help="path kind: maximum acceptable file age in hours.")
+@click.option(
+    "--glob", "glob_pattern", default=None,
+    help="path kind: optional glob selecting which files count (default: any file).",
+)
+def probe_add_target_command(
+    name: str, kind: str, url: str | None, host: str | None,
+    expect_open: tuple[int, ...], expect_closed: tuple[int, ...],
+    target_path: str | None, max_age_hours: float | None, glob_pattern: str | None,
+) -> None:
+    """Declare an observation target for the evidence probes."""
+    if kind == "https":
+        raw = {"url": url}
+    elif kind == "host_ports":
+        raw = {"host": host, "expect_open": list(expect_open), "expect_closed": list(expect_closed)}
+    else:
+        raw = {"path": target_path, "max_age_hours": max_age_hours}
+        if glob_pattern:
+            raw["glob"] = glob_pattern
+
+    try:
+        cleaned = probes.validate_target(kind, raw)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    session = _probe_session()
+    try:
+        existing = session.query(ProbeTarget).filter(ProbeTarget.name == name).one_or_none()
+        if existing is not None:
+            raise click.ClickException(f"target '{name}' already exists (id {existing.id})")
+        target = ProbeTarget(name=name, kind=kind, config=json.dumps(cleaned))
+        session.add(target)
+        session.commit()
+        target_id = target.id
+    finally:
+        session.close()
+
+    console.print(f"[green]Added[/green] target [bold]{name}[/bold] (id {target_id}, kind {kind})")
+
+
+@probe.command("list-targets")
+def probe_list_targets_command() -> None:
+    """List declared probe targets."""
+    session = _probe_session()
+    try:
+        rows = [
+            (t.id, t.name, t.kind, t.enabled, json.loads(t.config))
+            for t in session.query(ProbeTarget).order_by(ProbeTarget.name).all()
+        ]
+    finally:
+        session.close()
+
+    if not rows:
+        console.print("No targets declared yet. Add one with: grc-automator probe add-target NAME --kind ...")
+        return
+
+    table = Table(title="Probe targets")
+    table.add_column("ID", justify="right", no_wrap=True)
+    table.add_column("Name", no_wrap=True)
+    table.add_column("Kind", no_wrap=True)
+    table.add_column("Enabled", no_wrap=True)
+    table.add_column("Config")
+    for target_id, name, kind, enabled, cfg in rows:
+        table.add_row(
+            str(target_id), name, kind, "yes" if enabled else "no", _config_summary(kind, cfg),
+        )
+    console.print(table)
+
+
+@probe.command("remove-target")
+@click.argument("name")
+def probe_remove_target_command(name: str) -> None:
+    """Remove a declared target (its past results are kept as history)."""
+    session = _probe_session()
+    try:
+        target = session.query(ProbeTarget).filter(ProbeTarget.name == name).one_or_none()
+        if target is None:
+            raise click.ClickException(f"no target named '{name}'")
+        session.delete(target)
+        session.commit()
+    finally:
+        session.close()
+    console.print(f"[green]Removed[/green] target [bold]{name}[/bold]")
+
+
+@probe.command("run")
+@click.option(
+    "--target", "target_name", default=None,
+    help="Run only this target (must exist and be enabled). Default: all enabled targets.",
+)
+def probe_run_command(target_name: str | None) -> None:
+    """Run the probe suite now; prints a results table.
+
+    Exit code: 0 when every result passed, 1 when anything was warn/fail/error
+    — so schedulers (cron / Task Scheduler) can alert on attention-worthy runs.
+    """
+    session = _probe_session()
+    try:
+        if target_name is not None:
+            target = session.query(ProbeTarget).filter(ProbeTarget.name == target_name).one_or_none()
+            if target is None:
+                raise click.ClickException(f"no target named '{target_name}'")
+            if not target.enabled:
+                raise click.ClickException(f"target '{target_name}' is disabled — enable it first or drop --target")
+
+        enabled_count = session.query(ProbeTarget).filter(ProbeTarget.enabled.is_(True)).count()
+        if enabled_count == 0:
+            raise click.ClickException("no enabled targets — add one with: grc-automator probe add-target NAME --kind ...")
+
+        run = probes.run_suite(session, triggered_by="cli", target_filter=target_name)
+        results = session.query(ProbeResult).filter(ProbeResult.run_id == run.id).all()
+        rows = [(r.target_id, r.probe_key, r.status, r.detail, r.observed_at) for r in results]
+        names = {t.id: t.name for t in session.query(ProbeTarget).all()}
+        summary = json.loads(run.summary)
+        run_id = run.id
+    finally:
+        session.close()
+
+    table = Table(title=f"Probe run #{run_id}")
+    table.add_column("Target", no_wrap=True)
+    table.add_column("Probe", no_wrap=True)
+    table.add_column("Status", no_wrap=True)
+    table.add_column("Detail")
+    table.add_column("Observed (UTC)", no_wrap=True)
+    for target_id, probe_key, status, detail, observed_at in rows:
+        table.add_row(
+            names.get(target_id, str(target_id)), probe_key, _status_cell(status),
+            detail, observed_at.strftime("%Y-%m-%d %H:%M"),
+        )
+    console.print(table)
+    console.print(
+        f"Summary: pass {summary.get('pass', 0)} | warn {summary.get('warn', 0)} | "
+        f"fail {summary.get('fail', 0)} | error {summary.get('error', 0)}"
+    )
+
+    attention = summary.get("warn", 0) + summary.get("fail", 0) + summary.get("error", 0)
+    if attention:
+        console.print(f"[yellow]{attention} result(s) need attention.[/yellow]")
+        sys.exit(1)
+
+
+@probe.command("history")
+@click.option("--limit", default=20, show_default=True, type=int, help="Number of recent runs to show.")
+def probe_history_command(limit: int) -> None:
+    """Show recent probe runs with per-run summary counts."""
+    session = _probe_session()
+    try:
+        runs = (
+            session.query(ProbeRun)
+            .order_by(ProbeRun.started_at.desc(), ProbeRun.id.desc())
+            .limit(limit)
+            .all()
+        )
+        rows = [(r.id, r.started_at, r.triggered_by, json.loads(r.summary), len(r.results)) for r in runs]
+    finally:
+        session.close()
+
+    if not rows:
+        console.print("No probe runs recorded yet. Start with: grc-automator probe run")
+        return
+
+    table = Table(title=f"Recent probe runs (last {limit})")
+    table.add_column("Run", justify="right", no_wrap=True)
+    table.add_column("Started (UTC)", no_wrap=True)
+    table.add_column("Triggered", no_wrap=True)
+    table.add_column("pass", justify="right")
+    table.add_column("warn", justify="right")
+    table.add_column("fail", justify="right")
+    table.add_column("error", justify="right")
+    table.add_column("Results", justify="right")
+    for run_id, started_at, triggered_by, summary, result_count in rows:
+        table.add_row(
+            str(run_id), started_at.strftime("%Y-%m-%d %H:%M"), triggered_by,
+            str(summary.get("pass", 0)), str(summary.get("warn", 0)),
+            str(summary.get("fail", 0)), str(summary.get("error", 0)), str(result_count),
+        )
+    console.print(table)
 
 
 if __name__ == "__main__":
