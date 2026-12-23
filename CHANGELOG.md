@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.10.1] — 2026-12-23
+
+### Fixed
+- The treatment→action suggestion banner now visually hides when dismissed
+  (Skip / Create action): the panel's `display: flex` rule overrode the UA
+  stylesheet's `[hidden]` rule, so the banner stayed on screen after being
+  acted on. Found by running the spec §8 manual checklist against the live
+  deployment; fixed with an explicit `.suggest-banner[hidden] { display: none }`.
+
 ## [0.10.0] — 2026-12-23
 
 ### Added
@@ -173,6 +182,7 @@ semantic versioning; each release is tagged and published on GitHub.
 
 [0.9.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.9.0
 [0.10.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.10.0
+[0.10.1]: https://github.com/vestorimin/grc-automator/releases/tag/v0.10.1
 [0.8.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.8.0
 [0.7.1]: https://github.com/vestorimin/grc-automator/releases/tag/v0.7.1
 [0.7.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.7.0
