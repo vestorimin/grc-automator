@@ -51,10 +51,12 @@ _FRAMEWORK_MENTION_BOOST = 8
 def mentions_control_id(control_id: str, text: str) -> bool:
     """True when *text* explicitly names this control ID (e.g. 'A.5.15').
 
-    Word/dot boundaries prevent 'A.5.1' from matching inside 'A.5.15'.
+    Boundaries prevent 'A.5.1' from matching inside 'A.5.15' (trailing word
+    char) or inside a longer ID like 'A.8.2.1' (trailing dot+digit segment).
+    A sentence-ending period IS allowed: 'Policy A.5.1.' names the control.
     Shared by retrieval (question mentions) and summary grounding (citations).
     """
-    pattern = rf"(?<![\w.]){re.escape(control_id.lower())}(?![\w.])"
+    pattern = rf"(?<![\w.]){re.escape(control_id.lower())}(?!\w)(?!\.\d)"
     return re.search(pattern, text.lower()) is not None
 
 

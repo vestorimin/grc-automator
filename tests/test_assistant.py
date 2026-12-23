@@ -49,6 +49,16 @@ def test_id_mention_does_not_match_longer_ids():
     assert _id_mentioned(a51, "tell me about A.5.15") is False
 
 
+def test_id_mention_survives_sentence_period_but_not_id_segments():
+    # Regression: 'A.5.1.' (sentence-ending period) must still count as a
+    # mention, while 'A.8.2.1' must not match the shorter ID 'A.8.2'.
+    from src.ai.grc_assistant import mentions_control_id
+
+    assert mentions_control_id("A.5.1", "The policy is defined in A.5.1.") is True
+    assert mentions_control_id("A.5.1", "Roles and responsibilities (see A.5.1), plus A.5.2.") is True
+    assert mentions_control_id("A.8.2", "See A.8.2.1 for the segmentation detail.") is False
+
+
 def test_framework_mention_boosts_that_catalog():
     catalogs = load_all()
     matches = retrieve_context("NIST CSF access control subcategories", catalogs, top_k=6)
