@@ -1,0 +1,176 @@
+"""Tests for the demo-seed command (v0.7.1).
+
+Covers: one-command seeding of a realistic demo workspace from the shipped
+example files (ISO + RMiT assessments, risk register with treatment decisions,
+scored TPSA vendor), the validate-before-write guarantee, and the re-run guard.
+
+Honesty rules under test: all seeded content is labelled fictional; the
+undecided risk stays undecided (treatment NULL); standalone risks keep NULL
+linkage; a failed seed never leaves partial data behind.
+"""
+
+import json
+from pathlib import Path
+
+from click.testing import CliRunner
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from src.cli import cli
+from src.models.db import Assessment, ControlState, RiskEntry, TpsaResponse, Vendor
+from src.utils.framework_loader import load_framework
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _invoke(monkeypatch, db_path, args):
+    """Invoke the CLI against a throwaway DB (click 8.x CliRunner has no env isolation)."""
+    monkeypatch.setenv("GRC_DB_PATH", str(db_path))
+    monkeypatch.setenv("COLUMNS", "1000")  # keep rich from wrapping output lines
+    return CliRunner().invoke(cli, args)
+
+
+def _rows(model, db_path):
+    """Read all rows of a model from the seeded database (CLI sessions are closed)."""
+    session = sessionmaker(bind=create_engine(f"sqlite:///{db_path}"))()
+    try:
+        return session.query(model).all()
+    finally:
+        session.close()
+
+
+# ---------------------------------------------------------------------------
+# Happy path: payload, database contents, cross-command consistency
+# ---------------------------------------------------------------------------
+
+def test_demo_seed_json_payload_and_database(tmp_path, monkeypatch):
+    db_path = tmp_path / "demo.db"
+    result = _invoke(monkeypatch, db_path, ["demo-seed", "--json"])
+    assert result.exit_code == 0, result.output or result.exception
+
+    payload = json.loads(result.output)
+    # Fictional-data labelling is part of the payload contract.
+    assert "fictional" in payload["note"] and "demo-seed" in payload["note"]
+    # Counts mirror the shipped example files (data/example_control_states.yaml:
+    # 7 declarations, data/example_rmit_states.yaml: 4, answers file: 15).
+    assert payload["iso_declarations"] == 7
+    assert payload["rmit_declarations"] == 4
+    assert payload["risk_entries"] == 4
+    assert payload["vendor_responses"] == 15
+    assert isinstance(payload["tpsa_overall_score"], (int, float))
+    assert payload["tpsa_rating"]  # a rating band label, never empty
+    assert payload["tpsa_concerns"] == 2  # T-05 and O-04 are scored 2 in the example file
+
+    assessments = {a.name: a for a in _rows(Assessment, db_path)}
+    assert set(assessments) == {"Demo Bank Berhad - ISMS Assessment",
+                                "Demo Bank Berhad - RMiT Assessment"}
+    frameworks = {a.framework for a in assessments.values()}
+    assert frameworks == {"iso27001", "bnm-rmit"}  # alias 'rmit' resolved to the catalog key
+    for assessment in assessments.values():
+        assert "fictional" in assessment.notes  # demo label persisted, not just printed
+
+    iso_id = assessments["Demo Bank Berhad - ISMS Assessment"].id
+    rmit_id = assessments["Demo Bank Berhad - RMiT Assessment"].id
+    states = _rows(ControlState, db_path)
+    assert sum(1 for s in states if s.assessment_id == iso_id) == 7
+    assert sum(1 for s in states if s.assessment_id == rmit_id) == 4
+    # Every seeded control ID really exists in its catalog.
+    iso_catalog = load_framework("iso27001")
+    rmit_catalog = load_framework("bnm-rmit")
+    for state in states:
+        catalog = iso_catalog if state.assessment_id == iso_id else rmit_catalog
+        assert catalog.get(state.control_id) is not None
+
+    risks = _rows(RiskEntry, db_path)
+    assert len(risks) == 4
+    linked = [r for r in risks if r.assessment_id == iso_id]
+    standalone = [r for r in risks if r.assessment_id is None]
+    assert len(linked) == 3 and len(standalone) == 1
+    assert {r.control_id for r in linked} == {"A.5.9", "A.5.15", "A.6.5"}
+    undecided = [r for r in risks if r.treatment is None]
+    assert len(undecided) == 1  # the undecided entry stays visible, treatment NULL
+    assert undecided[0].control_id == "A.6.5" and undecided[0].treatment_rationale is None
+    assert standalone[0].control_id is None  # standalone linkage stays NULL
+    assert standalone[0].treatment == "transfer"
+
+    vendors = _rows(Vendor, db_path)
+    assert len(vendors) == 1 and vendors[0].criticality == "high"
+    responses = _rows(TpsaResponse, db_path)
+    assert len(responses) == 15
+    assert all(0 <= r.score <= 5 for r in responses)
+
+
+def test_demo_seed_register_readable_by_existing_commands(tmp_path, monkeypatch):
+    """Seeded data must flow through the v0.7.0 register commands unchanged."""
+    db_path = tmp_path / "demo.db"
+    seeded = _invoke(monkeypatch, db_path, ["demo-seed", "--json"])
+    assert seeded.exit_code == 0, seeded.output or seeded.exception
+
+    result = _invoke(monkeypatch, db_path, ["risks", "--json"])
+    assert result.exit_code == 0, result.output or result.exception
+    rows = json.loads(result.output)
+    assert len(rows) == 4
+    treatments = sorted(r["treatment"] or "undecided" for r in rows)
+    assert treatments == ["mitigate", "mitigate", "transfer", "undecided"]
+
+
+def test_demo_seed_human_output(tmp_path, monkeypatch):
+    db_path = tmp_path / "demo.db"
+    result = _invoke(monkeypatch, db_path, ["demo-seed"])
+    assert result.exit_code == 0, result.output or result.exception
+    assert "Demo workspace seeded" in result.output
+    assert "fictional" in result.output  # labelling survives in human output too
+    assert "mitigate x2" in result.output and "transfer x1" in result.output
+    assert "undecided x1" in result.output  # undecided surfaced, never hidden
+    assert "Acme Cloud Sdn Bhd" in result.output
+
+
+# ---------------------------------------------------------------------------
+# Re-run guard: demo data is seeded once, never duplicated
+# ---------------------------------------------------------------------------
+
+def test_demo_seed_refuses_second_run(tmp_path, monkeypatch):
+    db_path = tmp_path / "demo.db"
+    first = _invoke(monkeypatch, db_path, ["demo-seed", "--json"])
+    assert first.exit_code == 0, first.output or first.exception
+
+    second = _invoke(monkeypatch, db_path, ["demo-seed"])
+    assert second.exit_code == 1
+    assert "already exists" in second.output
+
+    # The refused run wrote nothing: counts are exactly the first seed's.
+    assert len(_rows(Assessment, db_path)) == 2
+    assert len(_rows(RiskEntry, db_path)) == 4
+    assert len(_rows(Vendor, db_path)) == 1
+
+
+# ---------------------------------------------------------------------------
+# Validate-before-write: a failed seed leaves zero side effects
+# ---------------------------------------------------------------------------
+
+def test_demo_seed_unknown_control_fails_before_writes(tmp_path, monkeypatch):
+    db_path = tmp_path / "demo.db"
+    monkeypatch.setattr(
+        "src.cli.gap_analyzer.parse_input_file",
+        lambda path: {"A.9.99": {"status": "implemented", "evidence": None, "rationale": None}},
+    )
+    result = _invoke(monkeypatch, db_path, ["demo-seed"])
+    assert result.exit_code == 1
+    assert "A.9.99" in result.output and "not in the catalog" in result.output
+    # Validation runs before init_db: not even the database file is created.
+    assert not Path(db_path).exists()
+
+
+def test_demo_seed_bad_tpsa_answers_fails_before_writes(tmp_path, monkeypatch):
+    db_path = tmp_path / "demo.db"
+
+    def broken_answers(path):
+        raise ValueError("broken answers file")
+
+    monkeypatch.setattr("src.cli.tpsa_engine.load_answers", broken_answers)
+    result = _invoke(monkeypatch, db_path, ["demo-seed"])
+    assert result.exit_code == 1
+    assert "broken answers file" in result.output
+    assert not Path(db_path).exists()  # nothing written, database never initialised

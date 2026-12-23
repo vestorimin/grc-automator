@@ -24,6 +24,7 @@ Senior GRC professionals juggle multiple frameworks (ISO 27001, NIST CSF, BNM RM
 | `ai_assistant` | Local LLM integration for policy drafting, control explanations, Q&A |
 | `web` | Dashboard + JSON API: assessments, gap/maturity visualizations, risk register, TPSA, AI chat |
 | `probes` | Scheduled infrastructure evidence probes — TLS expiry, security headers, reachability, declared-port exposure, backup freshness — with timestamped results and trend lines |
+| `demo-seed` | One-command demo workspace: fictional ISO + RMiT assessments, risk register with treatment decisions, scored TPSA vendor — labelled fictional, never duplicates an existing run |
 
 ## Quick Start
 
@@ -68,6 +69,34 @@ python -m src.cli ask "What are the key differences between NIST CSF and ISO 270
 # Start the web dashboard, then open http://localhost:8090
 python -m src.cli serve
 ```
+
+## Try It With Demo Data
+
+`demo-seed` builds a complete, realistic workspace in one command so every
+visualization has something to show — no manual data entry needed:
+
+```bash
+python -m src.cli demo-seed     # seeds the demo workspace (refuses to run twice)
+python -m src.cli serve         # open http://localhost:8090 and explore
+```
+
+What lands in the database, all sourced from the shipped example files under
+`data/`:
+
+- **Two assessments** — a fictional bank's ISO 27001 ISMS assessment (7 declared
+  control states) and BNM RMiT assessment (4 clauses, with rationale text), so
+  gap analysis, coverage and maturity views are populated immediately.
+- **A risk register with treatment decisions** — three risks linked to controls
+  (two mitigated, one undecided), plus one standalone risk with a transfer
+  decision; the undecided entry is surfaced, never hidden.
+- **A scored TPSA vendor** — "Acme Cloud Sdn Bhd" with all 15 questionnaire
+  responses scored and weighted, including two low scores that trigger concerns.
+
+Honesty guarantees: every seeded row is labelled as fictional (in the database
+and in the command output), everything is validated against the shipped catalogs
+before any write, and a second run refuses instead of duplicating data. To start
+clean afterwards, point `GRC_DB_PATH` at a fresh database — the demo never
+touches your real workspace unless you ask for it.
 
 ## Architecture
 

@@ -1,0 +1,103 @@
+# Changelog
+
+All notable changes to this project are documented here. Versions follow
+semantic versioning; each release is tagged and published on GitHub.
+
+## [0.7.1] — 2026-12-23
+
+### Added
+- **`demo-seed` command**: one-command demo workspace from the shipped example
+  files — a fictional bank's ISO 27001 assessment (7 declarations), BNM RMiT
+  assessment (4 clauses with rationale), risk register with treatment decisions
+  (including one undecided and one standalone entry) and a scored TPSA vendor.
+  Everything is validated against the catalogs before any write, labelled
+  fictional in both database and output, and a second run refuses instead of
+  duplicating data.
+- `data/example_rmit_states.yaml`: four RMiT declarations (8.1, 9.3, 9.4, 10.1)
+  grounded in the verified requirement text, used as the demo-seed source.
+- **CHANGELOG.md** covering v0.1.0 onward; every tag now has a published
+  GitHub release (v0.1.0 created retroactively).
+
+## [0.7.0] — 2026-12-23
+
+### Added
+- **Risk register: assessment-linked risks with treatment decisions.** Risks can
+  be linked to an assessment and a framework control (existence-checked against
+  the assessment's own catalog), carry a treatment decision using the ISO/IEC
+  27001 clause 6.1.3 vocabulary — mitigate / transfer / avoid / accept — plus a
+  rationale field for the decision record. Undecided risks are surfaced, never
+  hidden.
+- **Provisional gap-derived risk candidates.** Declared control states produce
+  preview-only candidates (labelled `derived`, no fabricated scores); one click
+  pre-fills the register form. CLI: `risk-candidates <assessment-id>`.
+- API: `GET /api/assessments/{id}/risk-candidates`, `GET /api/risk-summary`;
+  assessment deletion is guarded (HTTP 409) while risks are linked.
+- CLI: `risks [--assessment ID] [--json]` with treatment and source columns.
+- Idempotent SQLite migration adds the four linkage columns to pre-v0.7
+  databases; existing rows survive with NULL linkage fields.
+- Spec: `docs/specs/risk-register.md`.
+
+## [0.6.0] — 2026-12-23
+
+### Added
+- **Statement of Applicability generator** (ISO/IEC 27001 clause 6.1.3(d)):
+  CSV/PDF/DOCX from assessment declarations, with pending-decision rows,
+  justification-vs-evidence separation and working-draft labelling. CLI:
+  `soa <assessment-id>`; API routes for JSON/CSV/PDF/DOCX; dashboard panel.
+- HTTPS serving when `GRC_TLS_CERT`/`GRC_TLS_KEY` are set.
+- Security response headers on every route.
+- Per-target `verify_tls` opt-out for probes, recorded honestly in results.
+
+### Fixed
+- AI control-ID mentions survive sentence-ending periods.
+
+## [0.5.0] — 2026-12-23
+
+### Added
+- **Evidence probe suite**: TLS expiry, security headers, reachability,
+  declared-port exposure (no scanning) and backup freshness — timestamped
+  snapshots with trend lines and an explicit, logged attach-to-assessment
+  action. Evidence never changes a control's declared status.
+
+## [0.4.0] — 2026-12-23
+
+### Added
+- **Compliance dashboard**: multi-standard selection, coverage donut, per-group
+  gap bars, executive maturity radar with drill-down, PDF/DOCX/CSV exports.
+- MAS TRM and NIST SP 800-53 catalogs (9 frameworks total).
+- Curated cross-framework crosswalk: 14 verified BNM RMiT ↔ ISO 27001 pairs;
+  coverage ripple view; provisional derived cross-framework postures (UICF
+  Option A), clearly labelled as derived.
+- Unified View and Connection Map tabs; per-standard filtering on Compliance.
+
+## [0.3.0] — 2026-12-22
+
+### Added
+- AI governance catalogs: ISO/IEC 42001, NIST AI RMF 1.0, GenAI Profile.
+- One-click compliance summary with grounded AI narrative (control-ID
+  citations, `verified_against` provenance).
+
+## [0.2.0] — 2026-12-21
+
+### Added
+- Web dashboard with maturity model; Docker deployment kit.
+- Deep links for assessments and tabs; auto-select latest assessment.
+
+### Fixed
+- Compose environment validation; heatmap grid sizing; states table rendering.
+
+## [0.1.0] — 2026-12-21
+
+### Added
+- Initial release: framework catalogs (ISO/IEC 27001:2022 Annex A, NIST CSF
+  2.0, BNM RMiT, CIS Controls v8), gap analyzer, inherent/residual risk
+  scorer, TPSA third-party assessment workflow, local-LLM AI assistant,
+  CLI toolkit.
+
+[0.7.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.7.0
+[0.6.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.6.0
+[0.5.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.5.0
+[0.4.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.4.0
+[0.3.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.3.0
+[0.2.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.2.0
+[0.1.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.1.0

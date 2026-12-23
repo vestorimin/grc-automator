@@ -1,0 +1,20 @@
+# Example declared control states for BNM RMiT gap analysis.
+# Clause IDs reference frameworks/bnm_rmit.yaml (verified catalog); the same
+# status vocabulary as the ISO example file applies. Demonstrates how a
+# second framework assessment looks side by side in one workspace.
+# Usage: python -m src.cli gap-analysis --framework rmit --input data/example_rmit_states.yaml
+controls:
+  '8.1':
+    status: implemented
+    evidence: "Board approved the technology risk appetite statement and tolerance levels; key risk indicators reviewed quarterly against tolerance"
+  '9.3':
+    status: not_implemented
+    evidence: "Independent enterprise-wide technology risk management function not yet established"
+    rationale: "TRM function build-out is scheduled after the CISO appointment; interim assurance is provided by an external assessor"
+  '9.4':
+    status: implemented
+    evidence: "CISO appointed with a mandate independent from day-to-day technology operations; reports technology risk to the board quarterly"
+  '10.1':
+    status: partial
+    evidence: "Project oversight roles defined for major projects; risk assessments not yet embedded across the full project life cycle"
+    rationale: "Governance is being raised incrementally - smaller projects remain under departmental process until the enterprise framework rolls out"

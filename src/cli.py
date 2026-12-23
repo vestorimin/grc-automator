@@ -24,10 +24,12 @@ from .models.db import (
     ProbeRun,
     ProbeTarget,
     RiskEntry,
+    TpsaResponse,
+    Vendor,
     get_session,
     init_db,
 )
-from .utils.config import load_settings
+from .utils.config import load_settings, resolve_path
 from .utils.framework_loader import load_all, load_framework, resolve_framework_key
 
 # Legacy Windows consoles default to cp1252, which crashes on characters like
@@ -292,6 +294,238 @@ def risk_candidates_command(assessment_id: int, as_json: bool) -> None:
             candidate["group"],
         )
     console.print(table)
+
+
+# ---------------------------------------------------------------------------
+# demo-seed — one-command demo workspace (fictional data, clearly labelled)
+#
+# Seeds the shipped example files into the database so the dashboard tells the
+# full story immediately: gap analysis -> provisional candidates -> risk
+# register with treatment decisions -> SoA -> scored TPSA vendor. Everything
+# is validated BEFORE anything is written (control IDs checked against their
+# catalogs, questionnaire answers fully scored), so a failed seed never leaves
+# partial data. The command refuses to run when demo names already exist.
+# ---------------------------------------------------------------------------
+
+DEMO_NOTE = "Seeded demo data (fictional) via 'grc-automator demo-seed' - for evaluation only."
+DEMO_ISO_NAME = "Demo Bank Berhad - ISMS Assessment"
+DEMO_RMIT_NAME = "Demo Bank Berhad - RMiT Assessment"
+DEMO_VENDOR_NAME = "Acme Cloud Sdn Bhd"
+
+
+def _demo_fail_unknown(states: dict[str, dict], catalog, source: str) -> None:
+    """Fail the seed if any declared control ID is missing from its catalog."""
+    unknown = sorted(cid for cid in states if catalog.get(cid) is None)
+    if unknown:
+        raise click.ClickException(
+            f"{source}: control IDs not in the catalog: {', '.join(unknown)}"
+        )
+
+
+def _demo_risk_rows() -> list[dict]:
+    """Fictional register entries demonstrating the treatment vocabulary.
+
+    Scores are demo values written as a risk owner would - never derived from
+    gaps. One entry is deliberately undecided (treatment NULL) so the
+    undecided surface stays visible, and one is standalone (no linkage).
+    `link_iso` marks rows that attach to the seeded ISO assessment; it is
+    popped before the RiskEntry is built.
+    """
+    return [
+        {
+            "title": "Information asset inventory not reviewed for over a year",
+            "description": "Owners have not confirmed ownership or completeness; stale records undermine downstream risk decisions.",
+            "inherent_likelihood": 3,
+            "inherent_impact": 3,
+            "residual_likelihood": 2,
+            "residual_impact": 2,
+            "owner": "Head of IT Operations",
+            "status": "treating",
+            "link_iso": True,
+            "control_id": "A.5.9",
+            "treatment": "mitigate",
+            "treatment_rationale": "Quarterly inventory review agreed; asset owners assigned per business unit.",
+        },
+        {
+            "title": "Privileged access segregation incomplete for admin accounts",
+            "description": "Access control policy is approved but enforcement lags for privileged accounts, widening the blast radius of credential compromise.",
+            "inherent_likelihood": 4,
+            "inherent_impact": 4,
+            "residual_likelihood": None,
+            "residual_impact": None,
+            "owner": "Security Team",
+            "status": "open",
+            "link_iso": True,
+            "control_id": "A.5.15",
+            "treatment": "mitigate",
+            "treatment_rationale": "Admin-account enforcement roadmap approved; MFA rollout scheduled next quarter.",
+        },
+        {
+            "title": "Departed staff may retain logical access",
+            "description": "Offboarding checklist does not cover revocation of logical access, so orphaned accounts can persist after termination.",
+            "inherent_likelihood": 4,
+            "inherent_impact": 3,
+            "residual_likelihood": None,
+            "residual_impact": None,
+            "owner": None,
+            "status": "open",
+            "link_iso": True,
+            "control_id": "A.6.5",
+            "treatment": None,  # undecided on purpose - the register must surface this
+            "treatment_rationale": None,
+        },
+        {
+            "title": "Single cloud provider outage disrupts customer services",
+            "description": "Standalone risk (no assessment linkage): concentration on one hosting provider without a tested fallback.",
+            "inherent_likelihood": 3,
+            "inherent_impact": 4,
+            "residual_likelihood": None,
+            "residual_impact": None,
+            "owner": "Head of Procurement",
+            "status": "open",
+            "link_iso": False,
+            "control_id": None,
+            "treatment": "transfer",
+            "treatment_rationale": "SLA service credits and cyber insurance transfer part of the financial exposure; resilience clauses strengthened at renewal.",
+        },
+    ]
+
+
+@cli.command("demo-seed")
+@click.option("--json", "as_json", is_flag=True, help="Print the seeded payload as JSON.")
+def demo_seed_command(as_json: bool) -> None:
+    """Seed a realistic demo workspace from the shipped example files.
+
+    Creates an ISO/IEC 27001 assessment and a BNM RMiT assessment with declared
+    control states, a risk register demonstrating the treatment vocabulary
+    (including one undecided entry), and a scored TPSA vendor. All content is
+    fictional demo data - labelled as such in the database and in this output.
+
+    Fails if the demo names already exist; nothing is written unless every
+    input validates first.
+    """
+    iso_key = resolve_framework_key("iso27001")
+    rmit_key = resolve_framework_key("rmit")
+    iso_catalog = load_framework(iso_key)
+    rmit_catalog = load_framework(rmit_key)
+
+    # Validate everything before touching the database.
+    iso_states = gap_analyzer.parse_input_file(resolve_path("data/example_control_states.yaml"))
+    _demo_fail_unknown(iso_states, iso_catalog, "data/example_control_states.yaml")
+    rmit_states = gap_analyzer.parse_input_file(resolve_path("data/example_rmit_states.yaml"))
+    _demo_fail_unknown(rmit_states, rmit_catalog, "data/example_rmit_states.yaml")
+
+    try:
+        answers = tpsa_engine.load_answers(resolve_path("data/example_tpsa_answers.yaml"))
+        tpsa_result = tpsa_engine.score(answers, tpsa_engine.load_questionnaire())
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    risk_rows = _demo_risk_rows()  # link_iso patched below once ids exist
+    for row in risk_rows:
+        if row["control_id"] is not None and iso_catalog.get(row["control_id"]) is None:
+            raise click.ClickException(f"demo risk references unknown control '{row['control_id']}'")
+
+    engine = init_db()  # idempotent create_all — also runs pending column migrations
+    session = get_session(engine)
+    try:
+        for name in (DEMO_ISO_NAME, DEMO_RMIT_NAME):
+            if session.query(Assessment).filter(Assessment.name == name).first() is not None:
+                raise click.ClickException(
+                    f"assessment '{name}' already exists - demo data looks seeded; "
+                    "remove it first or point at a fresh database (GRC_DB_PATH)"
+                )
+        if session.query(Vendor).filter(Vendor.name == DEMO_VENDOR_NAME).first() is not None:
+            raise click.ClickException(
+                f"vendor '{DEMO_VENDOR_NAME}' already exists - demo data looks seeded; "
+                "remove it first or point at a fresh database (GRC_DB_PATH)"
+            )
+
+        iso = Assessment(name=DEMO_ISO_NAME, framework=iso_key, notes=DEMO_NOTE)
+        rmit = Assessment(name=DEMO_RMIT_NAME, framework=rmit_key, notes=DEMO_NOTE)
+        session.add_all([iso, rmit])
+        session.flush()  # assign ids before linking states and risks
+
+        for assessment, states in ((iso, iso_states), (rmit, rmit_states)):
+            session.add_all([
+                ControlState(
+                    assessment_id=assessment.id,
+                    control_id=control_id,
+                    status=value["status"],
+                    evidence=value["evidence"],
+                    rationale=value["rationale"],
+                )
+                for control_id, value in states.items()
+            ])
+
+        entries = []
+        for row in risk_rows:
+            link_iso = row.pop("link_iso")
+            entry = RiskEntry(**row)
+            if link_iso:
+                entry.assessment_id = iso.id
+            entries.append(entry)
+        session.add_all(entries)
+
+        vendor = Vendor(
+            name=DEMO_VENDOR_NAME,
+            service="Managed cloud hosting for the customer-facing payments platform",
+            criticality="high",
+        )
+        session.add(vendor)
+        session.flush()
+        session.add_all([
+            TpsaResponse(
+                vendor_id=vendor.id,
+                question_id=question_id,
+                score=answer["score"],
+                notes=answer["notes"],
+            )
+            for question_id, answer in sorted(answers.items())
+        ])
+        session.commit()
+        ids = {"iso": iso.id, "rmit": rmit.id, "vendor": vendor.id}
+    finally:
+        session.close()
+
+    rating_label = (tpsa_result["rating"] or {}).get("label", "unrated")
+    payload = {
+        "note": DEMO_NOTE,
+        "iso_assessment_id": ids["iso"],
+        "rmit_assessment_id": ids["rmit"],
+        "vendor_id": ids["vendor"],
+        "iso_declarations": len(iso_states),
+        "rmit_declarations": len(rmit_states),
+        "risk_entries": len(risk_rows),
+        "vendor_responses": len(answers),
+        "tpsa_overall_score": tpsa_result["overall_score"],
+        "tpsa_rating": rating_label,
+        "tpsa_concerns": len(tpsa_result["concerns"]),
+    }
+
+    if as_json:
+        click.echo(json.dumps(payload, indent=2))
+        return
+
+    treatments: dict[str, int] = {}
+    for row in risk_rows:
+        key = row["treatment"] or "undecided"
+        treatments[key] = treatments.get(key, 0) + 1
+    treatment_text = ", ".join(f"{name} x{count}" for name, count in sorted(treatments.items()))
+
+    console.print(f"[green]Demo workspace seeded.[/green] {DEMO_NOTE}")
+    console.print(f"  ISO/IEC 27001 assessment #{ids['iso']}: {DEMO_ISO_NAME} ({len(iso_states)} declarations)")
+    console.print(f"  BNM RMiT assessment #{ids['rmit']}: {DEMO_RMIT_NAME} ({len(rmit_states)} declarations)")
+    console.print(f"  Risk register: {len(risk_rows)} entries (3 linked, 1 standalone) - treatments: {treatment_text}")
+    console.print(
+        f"  TPSA vendor #{ids['vendor']}: {DEMO_VENDOR_NAME} ({len(answers)} responses) - "
+        f"overall {tpsa_result['overall_score']}/5 -> {rating_label}, "
+        f"{len(tpsa_result['concerns'])} concern(s)"
+    )
+    console.print(
+        "[dim]Open the dashboard (grc-automator serve): gap analysis, risk candidates, "
+        "SoA and the TPSA tab all reflect this data.[/dim]"
+    )
 
 
 @cli.command("map")
