@@ -203,6 +203,9 @@ What you can do in the browser:
   vocabulary) with rationale, and undecided ones are flagged — never hidden. A
   candidates panel derives provisional risk items from declared gaps: preview
   only, one click to pre-fill the register form, scores always yours.
+- **Corrective-action tracking** (cl. 10.2): register risks carry owner /
+  due-date / status actions with read-time overdue flags; recording a `mitigate`
+  decision prompts follow-up work — suggestion-only, never auto-created.
 - **TPSA workflow**: vendors, the 15-question questionnaire, weighted scoring and
   a markdown report export.
 - **AI chat** against your local Basalt model; if Basalt is unreachable the app

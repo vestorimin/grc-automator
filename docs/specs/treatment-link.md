@@ -134,7 +134,8 @@ pattern (isolated `GRC_DB_PATH`, `_state.clear()` before and after).
 ## §8 Manual verification checklist (live NAS, post-deploy)
 
 1. Create a risk via the UI with treatment `mitigate` → banner appears naming
-   the risk; panel scrolled into view; title input focused.
+   the risk; panel scrolled into view; the banner's "Create action" button is
+   focused (§4.1 — title focus comes only after prefill, §4.2).
 2. "Create action" → form prefilled (risk selected, title = risk title, owner /
    due / description blank); submit → action created; register summary counter
    drops by 1.
@@ -153,3 +154,13 @@ pattern (isolated `GRC_DB_PATH`, `_state.clear()` before and after).
 4. NAS: `git pull` + `sudo -n docker compose up -d --build` from the repo dir.
 5. Health check (`/api/health` → version 0.10.0, basalt reachable).
 6. Run §8 checklist against the live deployment; clean up all test data.
+
+## §10 Errata
+
+- **v0.10.1 (2026-12-23)** — running §8 against the live deployment found that
+  dismissing the banner (Skip / Create action) set `hidden` but did not visually
+  hide it: the panel's author-origin `display: flex` rule overrode the UA
+  stylesheet's `[hidden] { display: none }`. Fixed with an explicit
+  `.suggest-banner[hidden] { display: none }` rule; §8 re-run passed 25/25 with
+  zero residue. No specified behaviour changed — this was a rendering bug in
+  already-specified behaviour, patched per the release checklist above.
