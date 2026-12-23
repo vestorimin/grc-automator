@@ -319,3 +319,15 @@ is explicit per target, never global, and the marker is permanent: a skipped
 trust check stays visible in every artifact the probe produces. CLI surface:
 `probe add-target --no-verify-tls`; `probe list-targets` renders the marker on
 the config summary.
+
+**E4 — scheduled runs and seed thresholds (§4, §13; added 2026-12-23 with the
+NAS cron wiring).** The suite has no in-app scheduler (dependency-free
+principle); scheduling is external. On the NAS deployment a TrueNAS SCALE
+cronjob runs `docker exec grc-automator python -m src.cli probe run` daily;
+the CLI's exit code — 0 when all results pass, 1 on any warn/fail/error — is
+the alert hook (Windows Task Scheduler uses the same contract against a local
+install). The seed `nas-backups` target uses `max_age_hours: 48`, not 24:
+every scheduled run rewrites the SQLite DB under `/app/data`, so its age at
+the next run is ~24 h; a 24 h threshold would oscillate pass/warn on
+second-level timing. 48 h (2× the daily cadence) passes with headroom and
+still alerts if the scheduler stops for 2+ days.

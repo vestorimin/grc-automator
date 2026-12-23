@@ -213,7 +213,10 @@ python -m src.cli probe add-target nas-ports --kind host_ports --host 192.168.50
     --expect-open 18081
 
 # Backup freshness inside the container's data mount (bind-mounted dataset).
-python -m src.cli probe add-target nas-backups --kind path --path /app/data --max-age-hours 24
+# 48 h, not 24: each scheduled run rewrites the DB, so age at the next run is
+# ~24 h — a 24 h threshold would oscillate pass/warn on second-level timing.
+# 48 h passes with headroom and still alerts if the scheduler stops for 2+ days.
+python -m src.cli probe add-target nas-backups --kind path --path /app/data --max-age-hours 48
 
 python -m src.cli probe list-targets
 python -m src.cli probe run              # all enabled targets; exit 1 on warn/fail/error
@@ -226,6 +229,20 @@ hook: there is no in-app scheduler (dependency-free principle), so the schedule
 lives where ops already look — TrueNAS SCALE cron running
 `docker exec grc-automator python -m src.cli probe run`, or Windows Task
 Scheduler running the same command against a local install. Alert on exit code 1.
+
+The NAS deployment uses a TrueNAS cronjob (Tasks → Cron Jobs, or the API),
+created once and persisted in the TrueNAS config:
+
+```bash
+midclt call cronjob.create '{
+  "description": "GRC Automator daily evidence probe run",
+  "user": "root",
+  "command": "docker exec grc-automator python -m src.cli probe run",
+  "schedule": {"minute": "30", "hour": "7", "dom": "*", "month": "*", "dow": "*"},
+  "stdout": true, "stderr": true, "enabled": true}'
+```
+
+Daily at 07:30 NAS local time; output is captured in the TrueNAS task log.
 
 The dashboard's **Evidence** tab exposes the same surface: declare targets with
 per-kind forms, run now, inspect results with their detail strings, trend any
