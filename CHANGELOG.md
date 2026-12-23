@@ -3,6 +3,31 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.11.0] — 2026-12-24
+
+### Changed
+- **Dashboard navigation rebuilt as a sidebar shell**: the horizontal top bar
+  became a grouped left sidebar — Overview · Work · Intelligence · Reference —
+  with inline SVG icons and the version/health chips moved into it. Below
+  ~980px the sidebar collapses to an icon rail (CSS-only, no JS). The old top
+  bar is replaced by a sticky page head showing the active section's name.
+- Visual system pass: refined color/shadow tokens, card and table polish,
+  grouped-nav styling with an active-tab accent, and one form-grid rule so
+  every labeled field stacks label-above-control consistently across all six
+  forms.
+
+### Fixed
+- Native `date`/`number` inputs rendered white on the dark theme (the control
+  selector covered only text/search/select/textarea). The selector now covers
+  all form controls, and `color-scheme: dark` is set so native pickers,
+  scrollbars and spinners match the theme.
+
+### Notes
+- No behavior changes: every tab keeps its `data-tab` value and every panel
+  keeps its ID, so deep links (`#risk`, `#evidence`, …) are unaffected. The
+  only JS change is that the page-head title follows the active tab. All 332
+  tests pass unchanged; layout verified with local screenshots before release.
+
 ## [0.10.1] — 2026-12-23
 
 ### Fixed
@@ -180,6 +205,7 @@ semantic versioning; each release is tagged and published on GitHub.
   scorer, TPSA third-party assessment workflow, local-LLM AI assistant,
   CLI toolkit.
 
+[0.11.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.11.0
 [0.9.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.9.0
 [0.10.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.10.0
 [0.10.1]: https://github.com/vestorimin/grc-automator/releases/tag/v0.10.1
