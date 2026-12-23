@@ -3,6 +3,34 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.8.0] — 2026-12-23
+
+### Added
+- **Risk-register export**: hand the register to an auditor or risk owner as a
+  document, in three formats — CSV, PDF, DOCX — plus a JSON document endpoint.
+  Whole register by default; optional assessment filter exports only the risks
+  linked to one assessment (the audit-trail slice).
+- API: `GET /api/risk-export` (+ `.csv`, `.pdf`, `.docx`) with optional
+  `?assessment_id=` filter; unknown assessments are a hard 404, never a silent
+  empty export. No framework gate — the register is framework-agnostic.
+- CLI: `risk-export [--assessment ID] [--format csv|pdf|docx] [--out PATH]
+  [--summary]`; default JSON to stdout, dated filenames by default.
+- Dashboard: export row in the risk panel with a whole-register/assessment
+  scope selector and one-click CSV/PDF/DOCX downloads.
+
+### Honesty rules enforced
+- Every non-CSV format carries the working-draft disclaimer (ISMS-owner
+  approval required); every derived artifact is labelled provisional.
+- Undecided treatments render as the literal recorded state `undecided` — a
+  decision state, never hidden and never a placeholder; unscored residuals say
+  `(not scored)` in PDF/DOCX and keep empty cells in CSV.
+- Missing descriptions/rationales get explicit parenthesised markers only in
+  human-readable formats; CSV stays strictly tabular.
+- The export is a read-only projection: no scores, treatments, or rationales
+  are ever invented; audit content is never truncated (full-width sub-row in
+  PDF, native wrap in DOCX).
+- Spec: `docs/specs/risk-export.md`.
+
 ## [0.7.1] — 2026-12-23
 
 ### Added
