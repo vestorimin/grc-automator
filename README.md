@@ -197,8 +197,18 @@ target) on the dashboard; named assessment workspaces below it.
 | --- | --- |
 | ![Frameworks](docs/screenshots/frameworks.png) | ![Risk register](docs/screenshots/risk.png) |
 
-Searchable framework catalog with per-control counts; risk register with a
-5x5 likelihood/impact heatmap and inherent-to-residual band movement.
+Searchable framework catalog with per-control counts; risk register with
+inherent/residual band badges, undecided treatments surfaced (never hidden),
+and one-click CSV/PDF/DOCX exports of the working-draft register.
+
+| Statement of Applicability | Risk candidates from gaps |
+| --- | --- |
+| ![SoA panel](docs/screenshots/soa.png) | ![Risk candidates](docs/screenshots/risk-candidates.png) |
+
+The SoA panel lists every Annex A control with its applied/excluded decision —
+pending decisions and missing justifications are counted, never fabricated; the
+candidates view derives provisional risks from declared gaps, preview-only and
+never scored by the tool.
 
 | TPSA workflow | AI assistant |
 | --- | --- |
