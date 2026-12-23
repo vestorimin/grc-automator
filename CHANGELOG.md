@@ -3,6 +3,28 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.10.0] — 2026-12-23
+
+### Added
+- **Treatment-decision → corrective-action linkage**: the clause 6.1.3 → 10.2
+  loop now lives in one flow. Creating a risk with treatment `mitigate` offers
+  to prefill the corrective-action form (risk selected, title carried over as a
+  draft); "Skip" dismisses it with zero residue.
+- `/api/risk-summary` gains a derived `mitigate_untracked` counter — how many
+  mitigate decisions still have zero tracked actions. The register summary hint
+  line shows it alongside the existing counters; it refreshes when actions are
+  created or deleted.
+
+### Honesty rules enforced
+- Suggestion, never automation: no code path (UI, API or CLI) creates an action
+  without an explicit user submit. The prefill leaves owner, due date and
+  description blank — human commitments, not tool-derived values.
+- The counter is computed at read time from recorded state only (treatment
+  values + attached action rows); never stored, never fabricated. Only `mitigate`
+  decisions are eligible — `accept` explicitly requires no action, and undecided
+  risks are never counted or prompted.
+- Spec: `docs/specs/treatment-link.md`.
+
 ## [0.9.0] — 2026-12-23
 
 ### Added
@@ -150,6 +172,7 @@ semantic versioning; each release is tagged and published on GitHub.
   CLI toolkit.
 
 [0.9.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.9.0
+[0.10.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.10.0
 [0.8.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.8.0
 [0.7.1]: https://github.com/vestorimin/grc-automator/releases/tag/v0.7.1
 [0.7.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.7.0
