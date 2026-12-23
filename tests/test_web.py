@@ -68,6 +68,21 @@ def test_health(api):
     assert body["basalt"]["reachable"] is False
 
 
+def test_security_headers_middleware(api):
+    """The dashboard ships its own hardening: every response carries the five
+    headers the security_headers probe expects, with a strict 'self'-only CSP."""
+    from src.engines.probes import DEFAULT_SETTINGS
+
+    for path in ("/api/health", "/"):  # API and static mount both covered
+        response = api.get(path)
+        assert response.status_code == 200
+        headers = {k.lower() for k in response.headers}
+        for name in DEFAULT_SETTINGS["expected_headers"]:
+            assert name.lower() in headers, f"missing {name} on {path}"
+        csp = response.headers["Content-Security-Policy"]
+        assert "default-src 'self'" in csp and "'unsafe-inline'" not in csp
+
+
 def test_list_frameworks(api):
     body = api.get("/api/frameworks").json()
     assert {f["key"] for f in body} == EXPECTED_FRAMEWORKS

@@ -54,6 +54,30 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 app = FastAPI(title="GRC Automator", version=__version__)
 
+
+# ---------------------------------------------------------------------------
+# Security response headers — the dashboard ships its own remediation, so the
+# security_headers probe observes real hardening rather than a gap. The strict
+# CSP is safe by audit (2026-12-23): the frontend loads exactly two external
+# scripts (/vendor/chart.umd.js, /app.js) with zero inline <script>/<style>
+# blocks, style attributes or handlers, and no data: URIs — so 'self'-only
+# directives hold. CSSOM .style writes in app.js are not subject to style-src.
+# HSTS is only honoured by browsers over HTTPS (RFC 6797 §7.2), so setting it
+# unconditionally is harmless on plain HTTP and effective once TLS is enabled.
+# ---------------------------------------------------------------------------
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'"
+    )
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
 # Lazily initialised shared state: engine, session factory, catalogs, matrix.
 _state: dict[str, Any] = {}
 
