@@ -1,9 +1,9 @@
 """SQLAlchemy models and SQLite session helpers."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, create_engine
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, create_engine
 from sqlalchemy.orm import (
     DeclarativeBase,
     Mapped,
@@ -89,6 +89,29 @@ class RiskEntry(Base):
     treatment: Mapped[str | None] = mapped_column(String(20))  # mitigate/transfer/avoid/accept; NULL = undecided
     treatment_rationale: Mapped[str | None] = mapped_column(Text)  # decision record, distinct from evidence
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive)
+
+
+class CorrectiveAction(Base):
+    """Tracked remediation work attached to a registered risk.
+
+    v0.9.0: the clause 10.2 loop - a treatment decision says what will be done;
+    an action records the work (owner, due date, status). Actions attach only to
+    registered risks, never to preview-only candidates. No ORM cascade: risk
+    deletion is guarded while actions are attached, keeping the audit trail
+    explicit (same pattern as assessment deletion and risk linkage).
+    """
+
+    __tablename__ = "corrective_actions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    risk_id: Mapped[int] = mapped_column(ForeignKey("risk_register.id"), index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    owner: Mapped[str | None] = mapped_column(String(200))
+    due_date: Mapped[date | None] = mapped_column(Date)  # ISO date; NULL = no due date set
+    status: Mapped[str] = mapped_column(String(20), default="open", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, onupdate=utcnow_naive)
 
 
 class Vendor(Base):

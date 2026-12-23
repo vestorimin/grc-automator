@@ -401,6 +401,47 @@
       </div>
 
       <div class="panel">
+        <div class="panel-head">
+          <h2>Corrective actions</h2>
+          <span class="hint">tracked treatments for register risks &mdash; ISO/IEC 27001:2022 cl. 10.2</span>
+        </div>
+        <form id="action-form" class="form-grid">
+          <label>Risk
+            <select id="action-risk"></select></label>
+          <input type="text" id="action-title" placeholder="Action title" required>
+          <input type="text" id="action-desc" placeholder="Description (optional)">
+          <input type="text" id="action-owner" placeholder="Owner (optional)">
+          <label>Due date
+            <input type="date" id="action-due"></label>
+          <select id="action-status">
+            <option value="open">Open</option>
+            <option value="in_progress">In progress</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+          <p class="hint" id="action-form-hint" hidden>Editing an existing action &mdash; saving replaces every field (full replacement).</p>
+          <div class="btn-row">
+            <button type="submit" class="btn primary" id="action-submit">Add action</button>
+            <button type="button" class="btn" id="action-cancel-edit" hidden>Cancel edit</button>
+          </div>
+        </form>
+        <div class="form-grid">
+          <label>Export scope
+            <select id="action-export-assessment"><option value="">— all actions —</option></select></label>
+          <div class="btn-row">
+            <a id="action-dl-csv" class="btn small" download href="/api/corrective-actions.csv">CSV</a>
+            <a id="action-dl-pdf" class="btn small" download href="/api/corrective-actions.pdf">PDF</a>
+            <a id="action-dl-docx" class="btn small" download href="/api/corrective-actions.docx">DOCX</a>
+          </div>
+        </div>
+        <p class="hint">Working draft &mdash; requires ISMS-owner review before use as an audit artifact. Overdue is computed from recorded due dates and statuses, never stored.</p>
+        <table class="table" id="action-table">
+          <thead><tr><th>Risk</th><th>Action</th><th>Owner</th><th>Due</th><th>Status</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="panel">
         <h2>Inherent risk heatmap</h2>
         <div id="heatmap" class="heatmap"></div>
         <p class="hint">Rows: likelihood (5 = almost certain &rarr; 1 = rare). Columns: impact (1 = minor &rarr; 5 = severe).</p>

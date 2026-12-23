@@ -34,6 +34,8 @@ from ..engines import compliance_report, coverage_map, crosswalk, derive, gap_an
 from ..engines import maturity as maturity_engine
 from ..engines import probes
 from ..engines import (
+    action_report,
+    corrective_actions,
     risk_export,
     risk_register,
     risk_report,
@@ -46,6 +48,7 @@ from ..engines import (
 from ..models.db import (
     Assessment,
     ControlState,
+    CorrectiveAction,
     ProbeResult,
     ProbeRun,
     ProbeTarget,
@@ -141,6 +144,22 @@ class RiskIn(BaseModel):
     control_id: str | None = None  # requires assessment_id
     treatment: str | None = None  # mitigate/transfer/avoid/accept; null = undecided
     treatment_rationale: str | None = None  # decision record, distinct from evidence
+
+
+class ActionIn(BaseModel):
+    """Corrective-action input (v0.9.0, spec docs/specs/corrective-actions.md §7).
+
+    Full-replacement semantics on PATCH, identical to RiskIn: omitted fields
+    reset to null/default, so clearing owner/due_date is a supported honest
+    operation. due_date is ISO YYYY-MM-DD or null (= no due date set); status
+    uses the clause 10.2 tracking vocabulary (open/in_progress/completed/cancelled).
+    """
+
+    title: str
+    description: str | None = None
+    owner: str | None = None
+    due_date: str | None = None  # ISO YYYY-MM-DD; null = no due date set
+    status: str = "open"  # open | in_progress | completed | cancelled
 
 
 class VendorIn(BaseModel):
@@ -267,6 +286,52 @@ def _risk_payload(entry: RiskEntry) -> dict:
         "derived": entry.assessment_id is not None,
         "created_at": entry.created_at.isoformat(timespec="seconds"),
     }
+
+
+def _action_payload(action: CorrectiveAction, risk: RiskEntry) -> dict:
+    """Project a stored action into the row shape used by API and exports (§5.1).
+
+    Parent-risk context (title, assessment/control linkage) is resolved from the
+    action's risk so every payload stands alone for auditors. `overdue` is
+    computed here at read time from recorded fields - never stored, never
+    inferred; completed/cancelled actions are never flagged however old their
+    due date (spec §3.3). One shape everywhere: per-risk and global endpoints
+    return identical payloads.
+    """
+    today = datetime.now(timezone.utc).date()
+    return {
+        "id": action.id,
+        "risk_id": action.risk_id,
+        "risk_title": risk.title,
+        "title": action.title,
+        "description": action.description,
+        "owner": action.owner,
+        "due_date": action.due_date.isoformat() if action.due_date else None,
+        "status": action.status,
+        "overdue": corrective_actions.is_overdue(action.due_date, action.status, today),
+        "source_assessment_id": risk.assessment_id,
+        "source_control_id": risk.control_id,
+        "created_at": action.created_at.isoformat(timespec="seconds"),
+    }
+
+
+def _validate_action_input(payload: ActionIn) -> None:
+    """Reject blank titles and invalid vocabulary early with clear messages.
+
+    Mirrors _validate_risk_input style: status via validate_action_status (the
+    error message lists the full vocabulary), due_date via parse_due_date (strict
+    ISO YYYY-MM-DD, so an unparseable date is never silently stored as NULL).
+    """
+    if not payload.title.strip():
+        raise HTTPException(status_code=400, detail="Action title is required")
+    try:
+        corrective_actions.validate_action_status(payload.status)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    try:
+        corrective_actions.parse_due_date(payload.due_date)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _validate_risk_input(payload: RiskIn) -> None:
@@ -1161,8 +1226,66 @@ def delete_risk(risk_id: int) -> None:
         entry = session.get(RiskEntry, risk_id)
         if entry is None:
             raise HTTPException(status_code=404, detail=f"Risk {risk_id} not found")
+        # Delete guard (spec §7.3): no ORM cascade - actions attached to this
+        # risk block deletion with 409 so the audit trail stays explicit, same
+        # pattern as the assessment-deletion guard above.
+        attached = (
+            session.query(func.count(CorrectiveAction.id))
+            .filter(CorrectiveAction.risk_id == risk_id)
+            .scalar()
+        )
+        if attached:
+            raise HTTPException(
+                status_code=409,
+                detail=f"{attached} corrective action(s) are attached to this risk — delete them first",
+            )
         session.delete(entry)
         session.commit()
+
+
+# ---------------------------------------------------------------------------
+# Corrective actions per risk (spec: docs/specs/corrective-actions.md §7.2)
+#
+# Actions attach only to registered risks - never to preview-only candidates
+# (§3.1). Listed in created_at ascending order (work order); unknown risk 404.
+# ---------------------------------------------------------------------------
+
+@app.get("/api/risks/{risk_id}/actions")
+def list_risk_actions(risk_id: int) -> list[dict]:
+    _ensure_initialized()
+    with _session() as session:
+        risk = session.get(RiskEntry, risk_id)
+        if risk is None:
+            raise HTTPException(status_code=404, detail=f"Risk {risk_id} not found")
+        actions = (
+            session.query(CorrectiveAction)
+            .filter(CorrectiveAction.risk_id == risk_id)
+            .order_by(CorrectiveAction.created_at.asc())
+            .all()
+        )
+        return [_action_payload(action, risk) for action in actions]
+
+
+@app.post("/api/risks/{risk_id}/actions", status_code=201)
+def create_risk_action(risk_id: int, payload: ActionIn) -> dict:
+    _ensure_initialized()
+    _validate_action_input(payload)
+    with _session() as session:
+        risk = session.get(RiskEntry, risk_id)
+        if risk is None:
+            raise HTTPException(status_code=404, detail=f"Risk {risk_id} not found")
+        action = CorrectiveAction(
+            risk_id=risk.id,
+            title=payload.title.strip(),
+            description=payload.description,
+            owner=payload.owner,
+            due_date=corrective_actions.parse_due_date(payload.due_date),
+            status=corrective_actions.validate_action_status(payload.status),
+        )
+        session.add(action)
+        session.commit()
+        session.refresh(action)
+        return _action_payload(action, risk)
 
 
 @app.get("/api/assessments/{assessment_id}/risk-candidates")
@@ -1266,6 +1389,142 @@ def risk_export_docx(assessment_id: int | None = None) -> Response:
         filename = _risk_export_filename("docx", assessment_id)
     return Response(
         content=risk_report.render_docx(doc),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+# ---------------------------------------------------------------------------
+# Corrective actions - global endpoints (spec: docs/specs/corrective-actions.md §7)
+#
+# Read-only projection of stored rows; overdue is computed at read time, never
+# stored. The bare list endpoint stays list-shaped for the frontend; the export
+# document lives at /document - no ambiguity between the two. Unknown assessment
+# ids 404 (a typo'd id must never silently return an empty list).
+# ---------------------------------------------------------------------------
+
+def _action_rows(session, assessment_id: int | None) -> list[dict]:
+    """Project all corrective actions, optionally filtered by parent-risk assessment."""
+    if assessment_id is not None:
+        _assessment_or_404(session, assessment_id)
+    query = session.query(CorrectiveAction, RiskEntry).join(
+        RiskEntry, CorrectiveAction.risk_id == RiskEntry.id
+    )
+    if assessment_id is not None:
+        query = query.filter(RiskEntry.assessment_id == assessment_id)
+    rows = query.order_by(CorrectiveAction.created_at.asc()).all()
+    return [_action_payload(action, risk) for action, risk in rows]
+
+
+def _action_export_doc(session, assessment_id: int | None) -> dict:
+    """Build the export document for all actions or one assessment's actions."""
+    return corrective_actions.action_document(
+        _action_rows(session, assessment_id), scope_assessment_id=assessment_id
+    )
+
+
+def _action_export_filename(ext: str, assessment_id: int | None) -> str:
+    if assessment_id is not None:
+        return f"corrective_actions_assessment{assessment_id}.{ext}"
+    return f"corrective_actions.{ext}"
+
+
+@app.get("/api/corrective-actions")
+def list_corrective_actions(assessment_id: int | None = None) -> list[dict]:
+    """Plain list of action payloads (whole set or assessment-filtered)."""
+    _ensure_initialized()
+    with _session() as session:
+        return _action_rows(session, assessment_id)
+
+
+@app.get("/api/actions/{action_id}")
+def get_action(action_id: int) -> dict:
+    _ensure_initialized()
+    with _session() as session:
+        action = session.get(CorrectiveAction, action_id)
+        if action is None:
+            raise HTTPException(status_code=404, detail=f"Corrective action {action_id} not found")
+        risk = session.get(RiskEntry, action.risk_id)
+        return _action_payload(action, risk)
+
+
+@app.patch("/api/actions/{action_id}")
+def update_action(action_id: int, payload: ActionIn) -> dict:
+    """Full-replacement update (v0.6.x convention): omitted fields reset to null.
+
+    Clearing owner or due_date is a supported honest operation - "we no longer
+    track an owner/date for this" - not a gap to be papered over (§7.4).
+    """
+    _ensure_initialized()
+    _validate_action_input(payload)
+    with _session() as session:
+        action = session.get(CorrectiveAction, action_id)
+        if action is None:
+            raise HTTPException(status_code=404, detail=f"Corrective action {action_id} not found")
+        risk = session.get(RiskEntry, action.risk_id)
+        action.title = payload.title.strip()
+        action.description = payload.description
+        action.owner = payload.owner
+        action.due_date = corrective_actions.parse_due_date(payload.due_date)
+        action.status = corrective_actions.validate_action_status(payload.status)
+        session.commit()
+        session.refresh(action)
+        return _action_payload(action, risk)
+
+
+@app.delete("/api/actions/{action_id}", status_code=204)
+def delete_action(action_id: int) -> None:
+    _ensure_initialized()
+    with _session() as session:
+        action = session.get(CorrectiveAction, action_id)
+        if action is None:
+            raise HTTPException(status_code=404, detail=f"Corrective action {action_id} not found")
+        session.delete(action)
+        session.commit()
+
+
+@app.get("/api/corrective-actions/document")
+def corrective_actions_json(assessment_id: int | None = None) -> dict:
+    """Corrective-action export document as JSON (whole set or assessment-filtered)."""
+    _ensure_initialized()
+    with _session() as session:
+        return _action_export_doc(session, assessment_id)
+
+
+@app.get("/api/corrective-actions.csv")
+def corrective_actions_csv(assessment_id: int | None = None) -> Response:
+    _ensure_initialized()
+    with _session() as session:
+        doc = _action_export_doc(session, assessment_id)
+        filename = _action_export_filename("csv", assessment_id)
+    return Response(
+        content=action_report.render_csv(doc),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/api/corrective-actions.pdf")
+def corrective_actions_pdf(assessment_id: int | None = None) -> Response:
+    _ensure_initialized()
+    with _session() as session:
+        doc = _action_export_doc(session, assessment_id)
+        filename = _action_export_filename("pdf", assessment_id)
+    return Response(
+        content=action_report.render_pdf(doc),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/api/corrective-actions.docx")
+def corrective_actions_docx(assessment_id: int | None = None) -> Response:
+    _ensure_initialized()
+    with _session() as session:
+        doc = _action_export_doc(session, assessment_id)
+        filename = _action_export_filename("docx", assessment_id)
+    return Response(
+        content=action_report.render_docx(doc),
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

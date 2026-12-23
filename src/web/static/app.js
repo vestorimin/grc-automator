@@ -34,6 +34,10 @@ function statusLabel(status) { return STATUS_LABELS[status] || status.replace(/_
 const RISK_STATUS_LABELS = { open: "Open", treating: "Treating", accepted: "Accepted", closed: "Closed" };
 function riskStatusLabel(status) { return RISK_STATUS_LABELS[String(status).toLowerCase()] || String(status); }
 
+// Display labels for corrective-action statuses (spec §9 vocabulary).
+const ACTION_STATUS_LABELS = { open: "Open", in_progress: "In progress", completed: "Completed", cancelled: "Cancelled" };
+function actionStatusLabel(status) { return ACTION_STATUS_LABELS[String(status).toLowerCase()] || String(status); }
+
 async function api(path, options = {}) {
   const init = { headers: { "Content-Type": "application/json" }, ...options };
   if (init.body && typeof init.body !== "string") init.body = JSON.stringify(init.body);
@@ -1798,7 +1802,7 @@ function renderControlChip() {
 }
 
 function fillRiskSelects() {
-  for (const select of [$("#risk-assessment"), $("#candidate-assessment"), $("#export-assessment")]) {
+  for (const select of [$("#risk-assessment"), $("#candidate-assessment"), $("#export-assessment"), $("#action-export-assessment")]) {
     const placeholder = select.querySelector("option"); // keep the "— … —" option
     select.innerHTML = "";
     if (placeholder) select.appendChild(placeholder);
@@ -1896,6 +1900,8 @@ async function loadRisks() {
     return;
   }
   loadRiskSummary(); // independent fetch; a failure just leaves the hint blank
+  riskRegisterCache = risks; // feeds the corrective-actions risk select (§9)
+  fillActionRiskSelect();
 
   const tbody = $("#risk-table tbody");
   tbody.innerHTML = "";
@@ -1906,6 +1912,7 @@ async function loadRisks() {
     tr.appendChild(td);
     tbody.appendChild(tr);
     renderHeatmap([]);
+    await loadActions(); // no risks → no actions possible (FK), but keep the panel honest
     return;
   }
   for (const r of risks) {
@@ -1981,6 +1988,7 @@ async function loadRisks() {
     tbody.appendChild(tr);
   }
   renderHeatmap(risks);
+  await loadActions(); // after the register loads, so the action select is populated
 }
 
 function renderHeatmap(risks) {
@@ -2035,6 +2043,181 @@ async function loadRiskSummary() {
     $("#risk-summary-hint").textContent = "";
   }
 }
+
+// ---------------------------------------------------------------------------
+// Corrective actions (spec: docs/specs/corrective-actions.md §9) — tracked
+// treatments attached to register risks (ISO/IEC 27001:2022 cl. 10.2). The
+// form attaches actions only to registered risks; candidates never appear in
+// the risk select (§3.1). Overdue is computed server-side at read time and
+// rendered as a badge — never stored, never inferred client-side.
+// ---------------------------------------------------------------------------
+
+let editingActionId = null;  // non-null while the form is in PATCH (update) mode
+let riskRegisterCache = [];  // last loaded register — feeds the action risk select
+
+function fillActionRiskSelect() {
+  const select = $("#action-risk");
+  const previous = select.value;
+  select.innerHTML = "";
+  for (const r of riskRegisterCache) {
+    const opt = document.createElement("option");
+    opt.value = String(r.id);
+    opt.textContent = `#${r.id} — ${r.title}`;
+    select.appendChild(opt);
+  }
+  // Keep the current selection across reloads when the risk still exists.
+  if (previous && Array.from(select.options).some((o) => o.value === previous)) {
+    select.value = previous;
+  }
+}
+
+function setActionFormMode(action) {
+  editingActionId = action ? action.id : null;
+  if (action) {
+    // Prefill for full-replacement PATCH (§7.4). The risk select is disabled:
+    // the API never reassigns an action to another risk (ActionIn has no risk_id).
+    $("#action-risk").value = String(action.risk_id);
+    $("#action-risk").disabled = true;
+    $("#action-title").value = action.title;
+    $("#action-desc").value = action.description || "";
+    $("#action-owner").value = action.owner || "";
+    $("#action-due").value = action.due_date || "";
+    $("#action-status").value = action.status;
+    $("#action-submit").textContent = "Save changes";
+    $("#action-cancel-edit").hidden = false;
+    $("#action-form-hint").hidden = false;
+  } else {
+    $("#action-form").reset();
+    $("#action-risk").disabled = false;
+    $("#action-submit").textContent = "Add action";
+    $("#action-cancel-edit").hidden = true;
+    $("#action-form-hint").hidden = true;
+  }
+}
+
+$("#action-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const body = {
+    title: $("#action-title").value,
+    description: $("#action-desc").value || null,
+    owner: $("#action-owner").value || null,
+    due_date: $("#action-due").value || null,
+    status: $("#action-status").value,
+  };
+  try {
+    if (editingActionId != null) {
+      // Full replacement (§7.4): every field travels in the body, so editing
+      // never silently clears a field the form happens to leave blank.
+      await api(`/api/actions/${editingActionId}`, { method: "PATCH", body });
+      toast("Action updated");
+    } else {
+      const riskId = $("#action-risk").value;
+      if (!riskId) {
+        toast("Pick a risk first", "error");
+        return;
+      }
+      await api(`/api/risks/${riskId}/actions`, { method: "POST", body });
+      toast("Action added");
+    }
+    setActionFormMode(null);
+    await loadActions();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+$("#action-cancel-edit").addEventListener("click", () => setActionFormMode(null));
+
+async function loadActions() {
+  let actions = [];
+  try {
+    actions = await api("/api/corrective-actions");
+  } catch (err) {
+    toast(err.message, "error");
+    return;
+  }
+  const tbody = $("#action-table tbody");
+  tbody.innerHTML = "";
+  if (!actions.length) {
+    const tr = document.createElement("tr");
+    const td = cell("No corrective actions yet.");
+    td.colSpan = 6;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    return;
+  }
+  for (const a of actions) {
+    const tr = document.createElement("tr");
+    tr.appendChild(cell(a.risk_title));
+
+    const actionTd = document.createElement("td");
+    actionTd.textContent = a.title;
+    if (a.description) {
+      const note = document.createElement("div");
+      note.className = "hint";
+      note.textContent = a.description;
+      actionTd.appendChild(note);
+    }
+    tr.appendChild(actionTd);
+
+    tr.appendChild(cell(a.owner));
+
+    const dueTd = document.createElement("td");
+    if (a.due_date) {
+      dueTd.appendChild(document.createTextNode(`${a.due_date} `));
+      if (a.overdue) dueTd.appendChild(badge("overdue", "overdue"));
+    } else {
+      dueTd.textContent = "—";
+    }
+    tr.appendChild(dueTd);
+
+    const statusTd = document.createElement("td");
+    statusTd.appendChild(badge(actionStatusLabel(a.status), a.status));
+    tr.appendChild(statusTd);
+
+    const buttonsTd = document.createElement("td");
+    const btnRow = document.createElement("div");
+    btnRow.className = "btn-row";
+    const editBtn = document.createElement("button");
+    editBtn.className = "btn small";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", () => {
+      setActionFormMode(a);
+      $("#action-form").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    const delBtn = document.createElement("button");
+    delBtn.className = "btn small danger";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", async () => {
+      if (!confirm(`Delete action "${a.title}"?`)) return;
+      try {
+        await api(`/api/actions/${a.id}`, { method: "DELETE" });
+        toast("Action deleted");
+        if (editingActionId === a.id) setActionFormMode(null);
+        await loadActions();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+    btnRow.appendChild(editBtn);
+    btnRow.appendChild(delBtn);
+    buttonsTd.appendChild(btnRow);
+    tr.appendChild(buttonsTd);
+    tbody.appendChild(tr);
+  }
+}
+
+// Action export row: same mechanics as the register export — static endpoints,
+// only the assessment filter changes their hrefs.
+function refreshActionExportLinks() {
+  const id = $("#action-export-assessment").value;
+  const query = id ? `?assessment_id=${id}` : "";
+  $("#action-dl-csv").href = `/api/corrective-actions.csv${query}`;
+  $("#action-dl-pdf").href = `/api/corrective-actions.pdf${query}`;
+  $("#action-dl-docx").href = `/api/corrective-actions.docx${query}`;
+}
+
+$("#action-export-assessment").addEventListener("change", refreshActionExportLinks);
 
 // ---------------------------------------------------------------------------
 // TPSA tab

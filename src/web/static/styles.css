@@ -298,6 +298,14 @@ canvas { max-height: 340px; }
 /* Undecided is surfaced, never hidden — dashed border marks it as awaiting a decision. */
 .badge.undecided { background: rgba(240, 167, 46, 0.15); color: var(--amber); border: 1px dashed rgba(240, 167, 46, 0.5); }
 
+/* Corrective-action statuses (cl. 10.2 tracking vocabulary). */
+.badge.open { background: rgba(79, 142, 247, 0.15); color: var(--blue); }
+.badge.in_progress { background: rgba(240, 167, 46, 0.15); color: var(--amber); }
+.badge.completed { background: rgba(47, 191, 113, 0.15); color: var(--green); }
+.badge.cancelled { background: rgba(107, 118, 144, 0.18); color: var(--gray); }
+/* Overdue is computed at read time (active status + past due date), never stored. */
+.badge.overdue { background: rgba(229, 72, 77, 0.2); color: var(--red); }
+
 /* Red chip variant for run-history fail/error counts. */
 .chip.bad { color: var(--red); border-color: rgba(229, 72, 77, 0.4); }
 

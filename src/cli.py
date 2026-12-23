@@ -15,11 +15,12 @@ from .ai.client import BasaltClient
 from .ai.grc_assistant import GrcAssistant
 from .engines import gap_analyzer, mapper
 from .engines import probes
-from .engines import risk_export, risk_register, risk_report, risk_scorer, soa, soa_report
+from .engines import action_report, corrective_actions, risk_export, risk_register, risk_report, risk_scorer, soa, soa_report
 from .engines import tpsa as tpsa_engine
 from .models.db import (
     Assessment,
     ControlState,
+    CorrectiveAction,
     ProbeResult,
     ProbeRun,
     ProbeTarget,
@@ -237,6 +238,82 @@ def risks_command(assessment_id: int | None, as_json: bool) -> None:
             entry.treatment or "undecided",
             entry.status,
             source,
+        )
+    console.print(table)
+
+
+@cli.command("actions")
+@click.option("--risk", "risk_id", type=int, default=None, help="Only actions attached to this risk.")
+@click.option("--assessment", "assessment_id", type=int, default=None, help="Only actions whose parent risk is linked to this assessment.")
+@click.option("--json", "as_json", is_flag=True, help="Print raw JSON instead of a table.")
+def actions_command(risk_id: int | None, assessment_id: int | None, as_json: bool) -> None:
+    """List corrective actions attached to register risks (cl. 10.2 tracking).
+
+    Overdue is computed from recorded due dates and statuses - never stored,
+    never inferred; completed/cancelled actions are never flagged however old
+    their due date (spec: docs/specs/corrective-actions.md §3.3).
+    """
+    engine = init_db()  # idempotent create_all — also runs pending column migrations
+    session = get_session(engine)
+    try:
+        if risk_id is not None and session.get(RiskEntry, risk_id) is None:
+            raise click.ClickException(f"risk {risk_id} not found")
+        if assessment_id is not None and session.get(Assessment, assessment_id) is None:
+            raise click.ClickException(f"assessment {assessment_id} not found")
+        query = (
+            session.query(CorrectiveAction, RiskEntry)
+            .join(RiskEntry, CorrectiveAction.risk_id == RiskEntry.id)
+            .order_by(CorrectiveAction.created_at.asc())
+        )
+        if risk_id is not None:
+            query = query.filter(CorrectiveAction.risk_id == risk_id)
+        if assessment_id is not None:
+            query = query.filter(RiskEntry.assessment_id == assessment_id)
+        rows = query.all()
+    finally:
+        session.close()
+
+    today = datetime.now(timezone.utc).date()
+    payloads = [
+        {
+            "id": action.id,
+            "risk_id": action.risk_id,
+            "risk_title": risk.title,
+            "title": action.title,
+            "description": action.description,
+            "owner": action.owner,
+            "due_date": action.due_date.isoformat() if action.due_date else None,
+            "status": action.status,
+            "overdue": corrective_actions.is_overdue(action.due_date, action.status, today),
+            "source_assessment_id": risk.assessment_id,
+            "source_control_id": risk.control_id,
+            "created_at": action.created_at.isoformat(timespec="seconds"),
+        }
+        for action, risk in rows
+    ]
+
+    if as_json:
+        click.echo(json.dumps(payloads, indent=2))
+        return
+
+    table = Table(title=f"Corrective actions ({len(payloads)})")
+    table.add_column("ID")
+    table.add_column("Risk", overflow="fold")
+    table.add_column("Action", overflow="fold")
+    table.add_column("Owner")
+    table.add_column("Due")
+    table.add_column("Status")
+    for row in payloads:
+        due_text = row["due_date"] or "(none)"
+        if row["overdue"]:
+            due_text += " (overdue)"
+        table.add_row(
+            str(row["id"]),
+            row["risk_title"],
+            row["title"],
+            row["owner"] or "—",
+            due_text,
+            row["status"],
         )
     console.print(table)
 
@@ -1055,6 +1132,101 @@ def risk_export_command(assessment_id: int | None, fmt: str | None, out_path: st
     if out_path is None:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
         stem = f"risk_register_{_slug(assessment_name)}" if assessment_name else "risk_register"
+        out_path = f"{stem}_{stamp}.{fmt}"
+    path = Path(out_path)
+    if fmt == "csv":
+        path.write_text(data, encoding="utf-8", newline="")
+    else:
+        path.write_bytes(data)
+    console.print(f"[green]Wrote[/green] {path}")
+
+
+# ---------------------------------------------------------------------------
+# action-export — corrective-action export document (spec: docs/specs/corrective-actions.md)
+#
+# Companion to risk-export. Overdue flags are computed at read time from recorded
+# due dates and statuses - never stored, never invented; actions without a due
+# date are surfaced in the summary, never hidden.
+# ---------------------------------------------------------------------------
+
+@cli.command("action-export")
+@click.option("--assessment", "assessment_id", type=int, default=None, help="Only actions whose parent risk is linked to this assessment.")
+@click.option(
+    "--format", "fmt", default=None, type=click.Choice(["csv", "pdf", "docx"]),
+    help="Render CSV/PDF/DOCX instead of printing the JSON document.",
+)
+@click.option(
+    "--out", "out_path", default=None, type=click.Path(dir_okay=False),
+    help="Output file (default with --format: corrective_actions[_<slug>]_<date>.<ext> in cwd).",
+)
+@click.option("--summary", is_flag=True, help="Print only the summary counts (no document render).")
+def action_export_command(assessment_id: int | None, fmt: str | None, out_path: str | None, summary: bool) -> None:
+    """Export corrective actions — whole set, or one assessment's linked actions."""
+    engine = init_db()  # idempotent create_all — also runs pending column migrations
+    session = get_session(engine)
+    try:
+        assessment_name = None
+        if assessment_id is not None:
+            assessment = session.get(Assessment, assessment_id)
+            if assessment is None:
+                raise click.ClickException(f"assessment {assessment_id} not found")
+            assessment_name = assessment.name
+        query = (
+            session.query(CorrectiveAction, RiskEntry)
+            .join(RiskEntry, CorrectiveAction.risk_id == RiskEntry.id)
+            .order_by(CorrectiveAction.created_at.asc())
+        )
+        if assessment_id is not None:
+            query = query.filter(RiskEntry.assessment_id == assessment_id)
+        rows_db = query.all()
+
+        today = datetime.now(timezone.utc).date()
+        rows = []
+        for action, risk in rows_db:
+            rows.append(
+                {
+                    "id": action.id,
+                    "risk_id": action.risk_id,
+                    "risk_title": risk.title,
+                    "title": action.title,
+                    "description": action.description,
+                    "owner": action.owner,
+                    "due_date": action.due_date.isoformat() if action.due_date else None,
+                    "status": action.status,
+                    "overdue": corrective_actions.is_overdue(action.due_date, action.status, today),
+                    "source_assessment_id": risk.assessment_id,
+                    "source_control_id": risk.control_id,
+                    "created_at": action.created_at.isoformat(timespec="seconds"),
+                }
+            )
+        doc = corrective_actions.action_document(rows, scope_assessment_id=assessment_id)
+    finally:
+        session.close()
+
+    if summary:
+        scope_label = "all actions" if assessment_id is None else f"linked to assessment {assessment_id}"
+        table = Table(title=f"Action export — {scope_label}")
+        for column in ("Metric", "Count"):
+            table.add_column(column)
+        s = doc["summary"]
+        table.add_row("Total actions", str(s["total"]))
+        for option, count in s["by_status"].items():
+            table.add_row(f"  status {option}", str(count))
+        table.add_row("Overdue (active + past due)", str(s["overdue"]))
+        table.add_row("Without due date", str(s["without_due_date"]))
+        console.print(table)
+        return
+
+    if fmt is None:
+        # Default: JSON document on stdout (pipe-friendly for scripting).
+        console.print_json(json.dumps(doc))
+        return
+
+    renderer = {"csv": action_report.render_csv, "pdf": action_report.render_pdf, "docx": action_report.render_docx}[fmt]
+    data = renderer(doc)
+    if out_path is None:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
+        stem = f"corrective_actions_{_slug(assessment_name)}" if assessment_name else "corrective_actions"
         out_path = f"{stem}_{stamp}.{fmt}"
     path = Path(out_path)
     if fmt == "csv":
