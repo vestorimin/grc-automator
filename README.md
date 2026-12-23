@@ -33,7 +33,7 @@ Senior GRC professionals juggle multiple frameworks (ISO 27001, NIST CSF, BNM RM
 | `soa` | ISO/IEC 27001 Statement of Applicability generator (clause 6.1.3(d)) — CSV/PDF/DOCX from assessment declarations |
 | `risk_scorer` | Inherent/residual risk calculation with configurable matrices |
 | `risk_register` | Assessment-linked register: cl. 6.1.3 treatment decisions (mitigate/transfer/avoid/accept) + provisional gap-derived candidates — never fabricated scores |
-| `corrective_actions` | Cl. 10.2 tracking for register risks — owner/due-date/status per action, overdue computed at read time, CSV/PDF/DOCX exports of the working-draft tracker |
+| `corrective_actions` | Cl. 10.2 tracking for register risks — owner/due-date/status per action, overdue computed at read time, CSV/PDF/DOCX exports of the working-draft tracker; mitigate decisions prompt follow-up work (suggestion-only) |
 | `tpsa` | Third-party security assessment workflow with vendor scoring |
 | `ai_assistant` | Local LLM integration for policy drafting, control explanations, Q&A |
 | `web` | Dashboard + JSON API: assessments, gap/maturity visualizations, risk register, TPSA, AI chat |
@@ -348,6 +348,19 @@ Design constraints that keep tracking honest:
   recorded state; human-readable formats mark missing fields explicitly (`(no
   owner recorded)`, `(no due date set)`), CSV keeps empty cells, and every
   non-CSV format carries the working-draft disclaimer.
+
+### Treatment → action linkage (v0.10.0)
+
+Recording a risk with `treatment = mitigate` in the dashboard prompts follow-up:
+an amber banner names the risk and offers to prefill the corrective-action form.
+The prompt is suggestion-only — nothing is created until you submit it, Skip
+dismisses it, and no other treatment ever triggers it (`accept` requires no
+action; `transfer`/`avoid` are strategic alternatives, not remediation). The
+summary hint line surfaces **mitigate without tracked action: N** — risks whose
+decision is mitigate but which carry no corrective action yet. Like every other
+counter here, it is computed at read time from recorded state, never stored:
+attach an action and the number drops immediately; nothing else about the risk
+or the action changes.
 
 ## Evidence Probes
 
