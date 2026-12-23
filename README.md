@@ -204,9 +204,10 @@ rebuilds. Seed targets for the NAS deployment:
 # error until TLS is fronted; that error state is itself evidence.
 python -m src.cli probe add-target dashboard --kind https --url https://192.168.50.32:8090
 
-# Basalt endpoint ports on the NAS host — declared ports only, no scanning.
-python -m src.cli probe add-target nas-ports --kind host_ports --host 192.168.50.32 \
-    --expect-open 18081 --expect-closed 445
+# Basalt endpoint ports — declared ports only, no scanning. Point --host at
+# wherever Basalt runs (the PC in this deployment).
+python -m src.cli probe add-target nas-ports --kind host_ports --host 192.168.50.208 \
+    --expect-open 18081
 
 # Backup freshness inside the container's data mount (bind-mounted dataset).
 python -m src.cli probe add-target nas-backups --kind path --path /app/data --max-age-hours 24
