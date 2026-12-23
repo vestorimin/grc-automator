@@ -33,6 +33,7 @@ Senior GRC professionals juggle multiple frameworks (ISO 27001, NIST CSF, BNM RM
 | `soa` | ISO/IEC 27001 Statement of Applicability generator (clause 6.1.3(d)) — CSV/PDF/DOCX from assessment declarations |
 | `risk_scorer` | Inherent/residual risk calculation with configurable matrices |
 | `risk_register` | Assessment-linked register: cl. 6.1.3 treatment decisions (mitigate/transfer/avoid/accept) + provisional gap-derived candidates — never fabricated scores |
+| `corrective_actions` | Cl. 10.2 tracking for register risks — owner/due-date/status per action, overdue computed at read time, CSV/PDF/DOCX exports of the working-draft tracker |
 | `tpsa` | Third-party security assessment workflow with vendor scoring |
 | `ai_assistant` | Local LLM integration for policy drafting, control explanations, Q&A |
 | `web` | Dashboard + JSON API: assessments, gap/maturity visualizations, risk register, TPSA, AI chat |
@@ -62,6 +63,12 @@ python -m src.cli risks
 
 # Preview provisional risk candidates from an assessment's gaps (nothing is persisted)
 python -m src.cli risk-candidates 1
+
+# List corrective actions with read-time overdue flags
+python -m src.cli actions
+
+# Export the action tracker as a working-draft document (CSV/PDF/DOCX)
+python -m src.cli action-export --format pdf
 
 # Suggest cross-framework mappings for one control
 python -m src.cli map A.8.5
@@ -230,6 +237,13 @@ pending decisions and missing justifications are counted, never fabricated; the
 candidates view derives provisional risks from declared gaps, preview-only and
 never scored by the tool.
 
+Corrective actions close the loop from treatment decision to tracked remediation
+(clause 10.2): owner, due date and status per action, with overdue computed at
+read time — only active work can be flagged, so a completed action stays
+unflagged past its due date:
+
+![Corrective actions](docs/screenshots/actions.png)
+
 | TPSA workflow | AI assistant |
 | --- | --- |
 | ![TPSA](docs/screenshots/tpsa.png) | ![AI assistant](docs/screenshots/chat.png) |
@@ -305,6 +319,35 @@ pre-fill the register form. Design constraints that keep decisions honest:
 - **No orphan links, no silent deletes.** A control link requires an assessment;
   deleting an assessment with linked risks is refused (HTTP 409) until they are
   unlinked.
+
+### Corrective actions (clause 10.2)
+
+Treatment decisions become tracked work: each register risk can carry corrective
+actions with an owner, due date and status (`open` / `in_progress` / `completed` /
+`cancelled`) — the ISO/IEC 27001:2022 clause 10.2 loop of gap → risk → decision →
+remediation (the 2013 edition numbered this 10.1):
+
+```bash
+python -m src.cli actions                        # tracker with read-time overdue flags
+python -m src.cli actions --risk 3               # one risk's actions
+python -m src.cli action-export --format pdf     # working-draft document
+```
+
+Design constraints that keep tracking honest:
+
+- **Actions attach only to registered risks** — never to preview-only candidates;
+  a candidate becomes trackable work only after a human registers it.
+- **Overdue is computed at read time, never stored.** Only active statuses can be
+  overdue; completed or cancelled actions are never flagged however old their due
+  date, so a stale flag can never contradict today's date.
+- **Clearing a field is an honest operation.** Action edits are full-replacement:
+  omitting owner or due date clears them, and the stored state reflects that.
+- **No silent deletes.** Deleting a risk with attached actions is refused (HTTP
+  409) until the actions are removed first.
+- **Exports never invent.** The tracker export is a read-only projection of
+  recorded state; human-readable formats mark missing fields explicitly (`(no
+  owner recorded)`, `(no due date set)`), CSV keeps empty cells, and every
+  non-CSV format carries the working-draft disclaimer.
 
 ## Evidence Probes
 
