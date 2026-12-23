@@ -1319,7 +1319,19 @@ def risk_summary() -> dict:
     _ensure_initialized()
     with _session() as session:
         entries = session.query(RiskEntry).order_by(RiskEntry.created_at.desc()).all()
-        return risk_register.summarize([_risk_payload(entry) for entry in entries])
+        summary = risk_register.summarize([_risk_payload(entry) for entry in entries])
+        # Derived at read time (spec: docs/specs/treatment-link.md §3): mitigate
+        # decisions with zero tracked actions. Never stored, recomputed per
+        # request — same principle as overdue (corrective-actions spec §3.3).
+        actioned_risk_ids = {
+            row.risk_id for row in session.query(CorrectiveAction.risk_id).distinct()
+        }
+        summary["mitigate_untracked"] = sum(
+            1
+            for entry in entries
+            if entry.treatment == "mitigate" and entry.id not in actioned_risk_ids
+        )
+        return summary
 
 
 # ---------------------------------------------------------------------------

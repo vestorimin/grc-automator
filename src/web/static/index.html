@@ -400,10 +400,17 @@
         </table>
       </div>
 
-      <div class="panel">
+      <div class="panel" id="actions-panel">
         <div class="panel-head">
           <h2>Corrective actions</h2>
           <span class="hint">tracked treatments for register risks &mdash; ISO/IEC 27001:2022 cl. 10.2</span>
+        </div>
+        <div class="suggest-banner" id="mitigate-suggest" hidden>
+          <span id="mitigate-suggest-text"></span>
+          <div class="btn-row">
+            <button type="button" class="btn primary small" id="mitigate-create-action">Create action</button>
+            <button type="button" class="btn small" id="mitigate-skip">Skip</button>
+          </div>
         </div>
         <form id="action-form" class="form-grid">
           <label>Risk

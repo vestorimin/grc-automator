@@ -1769,12 +1769,18 @@ $("#risk-form").addEventListener("submit", async (event) => {
     treatment_rationale: $("#risk-treatment-rationale").value || null,
   };
   try {
-    await api("/api/risks", { method: "POST", body });
+    const created = await api("/api/risks", { method: "POST", body });
     $("#risk-form").reset();
     riskControlLink = null;
     renderControlChip();
     toast("Risk added");
     await loadRisks();
+    // Suggestion only (spec: docs/specs/treatment-link.md §4): a mitigate
+    // decision offers to prefill the action form. Nothing persists until the
+    // user submits that form explicitly.
+    if (body.treatment === "mitigate") {
+      showMitigateSuggestion(created);
+    }
   } catch (err) {
     toast(err.message, "error");
   }
@@ -2038,7 +2044,10 @@ async function loadRiskSummary() {
       `${bands.Low}/${bands.Medium}/${bands.High}/${bands.Critical}` +
       ` · treatment: ${decided || "none decided yet"}` +
       ` · linked to assessments: ${s.linked_to_assessment}` +
-      ` · residual unscored: ${s.residual_unscored}`;
+      ` · residual unscored: ${s.residual_unscored}` +
+      // Derived at read time (treatment-link.md §3/§5); plain statement of the
+      // recorded state, not a verdict on register health.
+      ` · mitigate without tracked action: ${s.mitigate_untracked}`;
   } catch {
     $("#risk-summary-hint").textContent = "";
   }
@@ -2054,6 +2063,39 @@ async function loadRiskSummary() {
 
 let editingActionId = null;  // non-null while the form is in PATCH (update) mode
 let riskRegisterCache = [];  // last loaded register — feeds the action risk select
+let mitigateSuggestedRisk = null;  // risk awaiting an action suggestion (spec: treatment-link.md §4)
+
+// Treatment→action linkage (spec: docs/specs/treatment-link.md §4). The banner
+// is a suggestion, never an automation: "Create action" prefills the form as a
+// draft — owner/due/description stay blank because they are human commitments.
+// Nothing persists until the user submits the action form; Skip or reload
+// leaves zero residue.
+function showMitigateSuggestion(risk) {
+  mitigateSuggestedRisk = risk;
+  $("#mitigate-suggest-text").textContent =
+    `Risk #${risk.id} — ${risk.title} was recorded with treatment mitigate. ` +
+    `Track its remediation as a corrective action?`;
+  $("#mitigate-suggest").hidden = false;
+  $("#actions-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("#mitigate-create-action").focus({ preventScroll: true });
+}
+
+function hideMitigateSuggestion() {
+  mitigateSuggestedRisk = null;
+  $("#mitigate-suggest").hidden = true;
+}
+
+$("#mitigate-create-action").addEventListener("click", () => {
+  if (!mitigateSuggestedRisk) return;
+  // Exit any edit mode first so the prefill is a fresh create (§4.2).
+  setActionFormMode(null);
+  $("#action-risk").value = String(mitigateSuggestedRisk.id);
+  $("#action-title").value = mitigateSuggestedRisk.title;
+  hideMitigateSuggestion();
+  $("#action-title").focus({ preventScroll: true });
+});
+
+$("#mitigate-skip").addEventListener("click", hideMitigateSuggestion);
 
 function fillActionRiskSelect() {
   const select = $("#action-risk");
@@ -2118,6 +2160,7 @@ $("#action-form").addEventListener("submit", async (event) => {
       }
       await api(`/api/risks/${riskId}/actions`, { method: "POST", body });
       toast("Action added");
+      loadRiskSummary(); // mitigate_untracked can drop — refresh the hint (fire-and-forget)
     }
     setActionFormMode(null);
     await loadActions();
@@ -2195,6 +2238,7 @@ async function loadActions() {
         toast("Action deleted");
         if (editingActionId === a.id) setActionFormMode(null);
         await loadActions();
+        loadRiskSummary(); // mitigate_untracked can rise again — refresh the hint
       } catch (err) {
         toast(err.message, "error");
       }
