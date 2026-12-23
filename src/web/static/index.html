@@ -384,6 +384,16 @@
           <span class="hint">bands: low &le;6 &middot; medium &le;12 &middot; high &le;19 &middot; critical &ge;20 (inherent)</span>
         </div>
         <p class="hint" id="risk-summary-hint"></p>
+        <div class="form-grid">
+          <label>Export scope
+            <select id="export-assessment"><option value="">— whole register —</option></select></label>
+          <div class="btn-row">
+            <a id="risk-dl-csv" class="btn small" download href="/api/risk-export.csv">CSV</a>
+            <a id="risk-dl-pdf" class="btn small" download href="/api/risk-export.pdf">PDF</a>
+            <a id="risk-dl-docx" class="btn small" download href="/api/risk-export.docx">DOCX</a>
+          </div>
+        </div>
+        <p class="hint">Working draft &mdash; requires ISMS-owner review and approval before use as an audit artifact. Undecided treatments are included and labelled.</p>
         <table class="table" id="risk-table">
           <thead><tr><th>Title</th><th>Inherent</th><th>Residual</th><th>Treatment</th><th>Owner</th><th>Status</th><th>Source</th><th></th></tr></thead>
           <tbody></tbody>

@@ -33,7 +33,16 @@ from ..ai.summary_writer import write_executive_summary
 from ..engines import compliance_report, coverage_map, crosswalk, derive, gap_analyzer, mapper
 from ..engines import maturity as maturity_engine
 from ..engines import probes
-from ..engines import risk_register, risk_scorer, soa, soa_report, summary_report, tpsa as tpsa_engine
+from ..engines import (
+    risk_export,
+    risk_register,
+    risk_report,
+    risk_scorer,
+    soa,
+    soa_report,
+    summary_report,
+    tpsa as tpsa_engine,
+)
 from ..models.db import (
     Assessment,
     ControlState,
@@ -1188,6 +1197,78 @@ def risk_summary() -> dict:
     with _session() as session:
         entries = session.query(RiskEntry).order_by(RiskEntry.created_at.desc()).all()
         return risk_register.summarize([_risk_payload(entry) for entry in entries])
+
+
+# ---------------------------------------------------------------------------
+# Risk-register export (spec: docs/specs/risk-export.md)
+#
+# Read-only projection of stored rows — no candidate auto-add, no score
+# derivation, no treatment inference. Unknown assessment ids 404; an
+# assessment with no linked risks yields an empty-but-valid document.
+# ---------------------------------------------------------------------------
+
+def _risk_export_doc(session, assessment_id: int | None) -> dict:
+    """Build the export document for the whole register or one assessment's risks."""
+    if assessment_id is not None:
+        _assessment_or_404(session, assessment_id)
+    query = session.query(RiskEntry).order_by(RiskEntry.created_at.desc())
+    if assessment_id is not None:
+        query = query.filter(RiskEntry.assessment_id == assessment_id)
+    entries = [_risk_payload(entry) for entry in query.all()]
+    return risk_export.register_document(entries, scope_assessment_id=assessment_id)
+
+
+def _risk_export_filename(ext: str, assessment_id: int | None) -> str:
+    if assessment_id is not None:
+        return f"risk_register_assessment{assessment_id}.{ext}"
+    return f"risk_register.{ext}"
+
+
+@app.get("/api/risk-export")
+def risk_export_json(assessment_id: int | None = None) -> dict:
+    """Risk-register export document as JSON (whole register or assessment-filtered)."""
+    _ensure_initialized()
+    with _session() as session:
+        return _risk_export_doc(session, assessment_id)
+
+
+@app.get("/api/risk-export.csv")
+def risk_export_csv(assessment_id: int | None = None) -> Response:
+    _ensure_initialized()
+    with _session() as session:
+        doc = _risk_export_doc(session, assessment_id)
+        filename = _risk_export_filename("csv", assessment_id)
+    return Response(
+        content=risk_report.render_csv(doc),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/api/risk-export.pdf")
+def risk_export_pdf(assessment_id: int | None = None) -> Response:
+    _ensure_initialized()
+    with _session() as session:
+        doc = _risk_export_doc(session, assessment_id)
+        filename = _risk_export_filename("pdf", assessment_id)
+    return Response(
+        content=risk_report.render_pdf(doc),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/api/risk-export.docx")
+def risk_export_docx(assessment_id: int | None = None) -> Response:
+    _ensure_initialized()
+    with _session() as session:
+        doc = _risk_export_doc(session, assessment_id)
+        filename = _risk_export_filename("docx", assessment_id)
+    return Response(
+        content=risk_report.render_docx(doc),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 # ---------------------------------------------------------------------------

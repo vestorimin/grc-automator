@@ -15,7 +15,7 @@ from .ai.client import BasaltClient
 from .ai.grc_assistant import GrcAssistant
 from .engines import gap_analyzer, mapper
 from .engines import probes
-from .engines import risk_register, risk_scorer, soa, soa_report
+from .engines import risk_export, risk_register, risk_report, risk_scorer, soa, soa_report
 from .engines import tpsa as tpsa_engine
 from .models.db import (
     Assessment,
@@ -955,6 +955,107 @@ def soa_command(assessment_id: int, fmt: str | None, out_path: str | None, summa
     if out_path is None:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
         out_path = f"soa_{_slug(assessment.name)}_{stamp}.{fmt}"
+    path = Path(out_path)
+    if fmt == "csv":
+        path.write_text(data, encoding="utf-8", newline="")
+    else:
+        path.write_bytes(data)
+    console.print(f"[green]Wrote[/green] {path}")
+
+
+# ---------------------------------------------------------------------------
+# risk-export — risk-register export document (spec: docs/specs/risk-export.md)
+#
+# Companion to the SoA command. The register is framework-agnostic, so there
+# is no framework gate here; undecided treatments and unscored residual risks
+# are surfaced in every format, never hidden or invented.
+# ---------------------------------------------------------------------------
+
+@cli.command("risk-export")
+@click.option("--assessment", "assessment_id", type=int, default=None, help="Only risks linked to this assessment.")
+@click.option(
+    "--format", "fmt", default=None, type=click.Choice(["csv", "pdf", "docx"]),
+    help="Render CSV/PDF/DOCX instead of printing the JSON document.",
+)
+@click.option(
+    "--out", "out_path", default=None, type=click.Path(dir_okay=False),
+    help="Output file (default with --format: risk_register[_<slug>]_<date>.<ext> in cwd).",
+)
+@click.option("--summary", is_flag=True, help="Print only the summary counts (no document render).")
+def risk_export_command(assessment_id: int | None, fmt: str | None, out_path: str | None, summary: bool) -> None:
+    """Export the risk register — whole register, or one assessment's linked risks."""
+    engine = init_db()  # idempotent create_all — also runs pending column migrations
+    session = get_session(engine)
+    try:
+        assessment_name = None
+        if assessment_id is not None:
+            assessment = session.get(Assessment, assessment_id)
+            if assessment is None:
+                raise click.ClickException(f"assessment {assessment_id} not found")
+            assessment_name = assessment.name
+        query = session.query(RiskEntry).order_by(RiskEntry.created_at.desc())
+        if assessment_id is not None:
+            query = query.filter(RiskEntry.assessment_id == assessment_id)
+        entries = query.all()
+
+        matrix = risk_scorer.RiskMatrix()
+        rows = []
+        for entry in entries:
+            inherent = matrix.assess(entry.inherent_likelihood, entry.inherent_impact)
+            residual = None
+            if entry.residual_likelihood is not None and entry.residual_impact is not None:
+                residual = matrix.assess(entry.residual_likelihood, entry.residual_impact)
+            rows.append(
+                {
+                    "id": entry.id,
+                    "title": entry.title,
+                    "description": entry.description,
+                    "owner": entry.owner,
+                    "status": entry.status or "open",
+                    "inherent_likelihood": entry.inherent_likelihood,
+                    "inherent_impact": entry.inherent_impact,
+                    "residual_likelihood": entry.residual_likelihood,
+                    "residual_impact": entry.residual_impact,
+                    "inherent": inherent,
+                    "residual": residual,
+                    "assessment_id": entry.assessment_id,
+                    "control_id": entry.control_id,
+                    "treatment": entry.treatment,
+                    "treatment_rationale": entry.treatment_rationale,
+                    "created_at": entry.created_at.isoformat(timespec="seconds"),
+                }
+            )
+        doc = risk_export.register_document(rows, scope_assessment_id=assessment_id)
+    finally:
+        session.close()
+
+    if summary:
+        scope_label = "whole register" if assessment_id is None else f"linked to assessment {assessment_id}"
+        table = Table(title=f"Risk export — {scope_label}")
+        for column in ("Metric", "Count"):
+            table.add_column(column)
+        s = doc["summary"]
+        table.add_row("Total risks", str(s["total"]))
+        for band, count in s["by_inherent_band"].items():
+            table.add_row(f"  inherent {band}", str(count))
+        for option, count in s["by_treatment"].items():
+            table.add_row(f"  treatment {option}", str(count))
+        table.add_row("Linked to assessments", str(s["linked_to_assessment"]))
+        table.add_row("Residual unscored", str(s["residual_unscored"]))
+        console.print(table)
+        return
+
+    if fmt is None:
+        # Default: JSON document on stdout (pipe-friendly for scripting).
+        console.print_json(json.dumps(doc))
+        return
+
+    renderer = {"csv": risk_report.render_csv, "pdf": risk_report.render_pdf, "docx": risk_report.render_docx}[fmt]
+    data = renderer(doc)
+    if out_path is None:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
+        stem = f"risk_register_{_slug(assessment_name)}" if assessment_name else "risk_register"
+        out_path = f"{stem}_{stamp}.{fmt}"
     path = Path(out_path)
     if fmt == "csv":
         path.write_text(data, encoding="utf-8", newline="")

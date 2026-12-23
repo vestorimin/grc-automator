@@ -1798,7 +1798,7 @@ function renderControlChip() {
 }
 
 function fillRiskSelects() {
-  for (const select of [$("#risk-assessment"), $("#candidate-assessment")]) {
+  for (const select of [$("#risk-assessment"), $("#candidate-assessment"), $("#export-assessment")]) {
     const placeholder = select.querySelector("option"); // keep the "— … —" option
     select.innerHTML = "";
     if (placeholder) select.appendChild(placeholder);
@@ -1809,7 +1809,20 @@ function fillRiskSelects() {
       select.appendChild(opt);
     }
   }
+  refreshRiskExportLinks();
 }
+
+// Risk-register export (spec: docs/specs/risk-export.md §8). The download
+// links are static endpoints; only the assessment filter changes their hrefs.
+function refreshRiskExportLinks() {
+  const id = $("#export-assessment").value;
+  const query = id ? `?assessment_id=${id}` : "";
+  $("#risk-dl-csv").href = `/api/risk-export.csv${query}`;
+  $("#risk-dl-pdf").href = `/api/risk-export.pdf${query}`;
+  $("#risk-dl-docx").href = `/api/risk-export.docx${query}`;
+}
+
+$("#export-assessment").addEventListener("change", refreshRiskExportLinks);
 
 // ---------------------------------------------------------------------------
 // Risk candidates from gaps (spec §8): preview only, never auto-persisted.
