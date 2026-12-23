@@ -17,6 +17,7 @@ Senior GRC professionals juggle multiple frameworks (ISO 27001, NIST CSF, BNM RM
 |--------|-------------|
 | `frameworks` | Control definitions for ISO 27001:2022, NIST CSF 2.0, BNM RMiT, CIS Controls v8 |
 | `gap_analyzer` | Compare current state against any framework, output gap report |
+| `soa` | ISO/IEC 27001 Statement of Applicability generator (clause 6.1.3(d)) — CSV/PDF/DOCX from assessment declarations |
 | `risk_scorer` | Inherent/residual risk calculation with configurable matrices |
 | `tpsa` | Third-party security assessment workflow with vendor scoring |
 | `ai_assistant` | Local LLM integration for policy drafting, control explanations, Q&A |
@@ -43,6 +44,9 @@ python -m src.cli risk --likelihood 4 --impact 5 --residual-likelihood 2 --resid
 
 # Suggest cross-framework mappings for one control
 python -m src.cli map A.8.5
+
+# Generate a Statement of Applicability for an ISO 27001 assessment (JSON to stdout)
+python -m src.cli soa 1 --summary
 
 # Score a vendor's third-party security assessment responses
 python -m src.cli tpsa --vendor "Acme Cloud Sdn Bhd" --answers data/example_tpsa_answers.yaml
@@ -127,6 +131,10 @@ What you can do in the browser:
   references within a catalog, plus hand-curated pairings (e.g. BNM RMiT ↔ ISO
   27001) with an original rationale and an explicit candidate/verified status, so
   SME-reviewed mappings are never confused with drafts.
+- **Statement of Applicability**: for ISO 27001 assessments, an SoA panel shows
+  the clause 6.1.3(d) decision per control (applied / excluded / pending) with
+  one-click CSV/PDF/DOCX downloads; non-ISO assessments get an honest note
+  instead of a fabricated document.
 - **Risk register** with inherent/residual scoring and band movement.
 - **TPSA workflow**: vendors, the 15-question questionnaire, weighted scoring and
   a markdown report export.
@@ -162,6 +170,38 @@ scoring; the chat tab shows a clear offline chip when Basalt is unreachable.
 Assessment detail views are deep-linkable (`/#assessment/<id>`), e.g.:
 
 ![Assessment detail](docs/screenshots/assessment-detail.png)
+
+## Statement of Applicability (SoA)
+
+For ISO/IEC 27001 assessments the toolkit generates a Statement of
+Applicability — the clause 6.1.3(d) artifact listing every Annex A control with
+an applied/excluded decision, implementation status and justification:
+
+```bash
+python -m src.cli soa 1                    # JSON document to stdout
+python -m src.cli soa 1 --summary          # summary counts only
+python -m src.cli soa 1 --format csv       # writes soa_<name>_<date>.csv in cwd
+python -m src.cli soa 1 --format pdf --out soa.pdf
+```
+
+The same document is available from the dashboard (assessment detail → SoA
+panel) and the JSON API (`/api/assessments/{id}/soa`, `.csv`, `.pdf`, `.docx`).
+
+Design constraints that keep the artifact honest:
+
+- **ISO-only.** Generating an "SoA" for another standard would misrepresent the
+  artifact, so non-ISO assessments are rejected (CLI exit code 2, HTTP 400).
+- **Pending, never fabricated.** Controls with no declared state appear as
+  *pending decision* — the generator never invents implementation claims.
+- **Justification ≠ evidence.** The justification column carries rationale only
+  (why a control is applied or excluded); evidence notes stay out of SoA rows.
+  Applied controls without a recorded rationale are counted as
+  `justification_missing` in the summary so gaps are visible before review.
+- **Working draft.** Every rendered document is labelled as a working draft
+  requiring ISMS-owner approval — this tool prepares the artifact, it does not
+  approve it.
+- **Scope caveat.** The ISO 27001 catalog covers Annex A only (93 controls), so
+  generated SoAs always carry an explicit partial-scope note.
 
 ## Evidence Probes
 

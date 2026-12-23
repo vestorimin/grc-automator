@@ -1,5 +1,7 @@
 # Example declared control states for gap analysis.
-# Demonstrates every accepted status value and the optional evidence field.
+# Demonstrates every accepted status value, the optional evidence field, and
+# the optional rationale field (the SoA justification per ISO/IEC 27001 clause
+# 6.1.3(d) — distinct from evidence: rationale says WHY a decision was made).
 # Usage: python -m src.cli gap-analysis --framework iso27001 --input data/example_control_states.yaml
 controls:
   A.5.1: implemented
@@ -7,11 +9,16 @@ controls:
   A.5.9:
     status: partial
     evidence: "Information asset inventory exists but has not been reviewed in over a year"
+    rationale: "Asset owner accountability is required by the risk treatment for the payments platform"
   A.5.15:
     status: partial
     evidence: "Access control policy approved; enforcement incomplete for admin accounts"
+    rationale: "Segregation of duties is mandated for privileged access in the ISMS scope"
   A.5.24: planned
   A.6.5:
     status: not_implemented
     evidence: "Offboarding checklist does not cover revocation of logical access"
-  A.5.30: not_applicable
+    rationale: "Responsibilities after termination are defined; checklist revision is scheduled"
+  A.5.30:
+    status: not_applicable
+    rationale: "ICT readiness for business continuity is covered by the group-wide BCM programme; no separate local control needed"

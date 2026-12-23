@@ -33,7 +33,7 @@ from ..ai.summary_writer import write_executive_summary
 from ..engines import compliance_report, coverage_map, crosswalk, derive, gap_analyzer, mapper
 from ..engines import maturity as maturity_engine
 from ..engines import probes
-from ..engines import risk_scorer, summary_report, tpsa as tpsa_engine
+from ..engines import risk_scorer, soa, soa_report, summary_report, tpsa as tpsa_engine
 from ..models.db import (
     Assessment,
     ControlState,
@@ -115,6 +115,7 @@ class StateItem(BaseModel):
     control_id: str
     status: str
     evidence: str | None = None
+    rationale: str | None = None  # SoA justification (cl. 6.1.3(d)); distinct from evidence
 
 
 class RiskIn(BaseModel):
@@ -196,12 +197,15 @@ def _states_dict(session, assessment_id: int) -> dict[str, dict]:
     rows = session.execute(
         select(ControlState).where(ControlState.assessment_id == assessment_id)
     ).scalars()
-    return {row.control_id: {"status": row.status, "evidence": row.evidence} for row in rows}
+    return {
+        row.control_id: {"status": row.status, "evidence": row.evidence, "rationale": row.rationale}
+        for row in rows
+    }
 
 
 def _assessment_payload(session, assessment: Assessment) -> dict:
     states = [
-        {"control_id": s.control_id, "status": s.status, "evidence": s.evidence}
+        {"control_id": s.control_id, "status": s.status, "evidence": s.evidence, "rationale": s.rationale}
         for s in sorted(assessment.states, key=lambda s: s.control_id)
     ]
     return {
@@ -651,11 +655,13 @@ def upsert_states(assessment_id: int, items: list[StateItem]) -> dict:
                         control_id=item.control_id,
                         status=item.status,
                         evidence=item.evidence,
+                        rationale=item.rationale,
                     )
                 )
             else:
                 existing.status = item.status
                 existing.evidence = item.evidence
+                existing.rationale = item.rationale
                 existing.updated_at = utcnow_naive()
         assessment.updated_at = utcnow_naive()
         session.commit()
@@ -679,6 +685,73 @@ def delete_state(assessment_id: int, control_id: str) -> None:
         session.delete(row)
         assessment.updated_at = utcnow_naive()
         session.commit()
+
+
+# ---------------------------------------------------------------------------
+# Statement of Applicability (ISO/IEC 27001 only — clause 6.1.3(d) artifact)
+# ---------------------------------------------------------------------------
+
+def _soa_doc(session, assessment_id: int) -> tuple[dict, Assessment]:
+    """Build the SoA document for an assessment.
+
+    404 for unknown assessments; 400 for non-ISO frameworks — generating an
+    "SoA" for another standard would misrepresent the artifact (spec §5.1).
+    """
+    assessment = _assessment_or_404(session, assessment_id)
+    catalog = _state["catalogs"][assessment.framework]
+    try:
+        doc = soa.soa_document(assessment, catalog, _states_dict(session, assessment.id))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return doc, assessment
+
+
+@app.get("/api/assessments/{assessment_id}/soa")
+def soa_json(assessment_id: int) -> dict:
+    """SoA document as JSON: one row per catalog control, pending decisions explicit."""
+    _ensure_initialized()
+    with _session() as session:
+        doc, _ = _soa_doc(session, assessment_id)
+        return doc
+
+
+@app.get("/api/assessments/{assessment_id}/soa.csv")
+def soa_export_csv(assessment_id: int) -> Response:
+    _ensure_initialized()
+    with _session() as session:
+        doc, assessment = _soa_doc(session, assessment_id)
+        filename = f"soa_{_slug(assessment.framework)}_{_slug(assessment.name)}.csv"
+    return Response(
+        content=soa_report.render_csv(doc),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/api/assessments/{assessment_id}/soa.pdf")
+def soa_export_pdf(assessment_id: int) -> Response:
+    _ensure_initialized()
+    with _session() as session:
+        doc, assessment = _soa_doc(session, assessment_id)
+        filename = f"soa_{_slug(assessment.framework)}_{_slug(assessment.name)}.pdf"
+    return Response(
+        content=soa_report.render_pdf(doc),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/api/assessments/{assessment_id}/soa.docx")
+def soa_export_docx(assessment_id: int) -> Response:
+    _ensure_initialized()
+    with _session() as session:
+        doc, assessment = _soa_doc(session, assessment_id)
+        filename = f"soa_{_slug(assessment.framework)}_{_slug(assessment.name)}.docx"
+    return Response(
+        content=soa_report.render_docx(doc),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 # ---------------------------------------------------------------------------

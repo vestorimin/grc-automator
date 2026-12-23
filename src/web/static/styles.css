@@ -264,6 +264,11 @@ canvas { max-height: 340px; }
 .badge.not_implemented { background: rgba(229, 72, 77, 0.15); color: var(--red); }
 .badge.not_applicable { background: rgba(107, 118, 144, 0.18); color: var(--gray); }
 
+/* SoA applicability decisions (distinct from declared-status vocabulary). */
+.badge.yes { background: rgba(47, 191, 113, 0.15); color: var(--green); }
+.badge.no { background: rgba(107, 118, 144, 0.18); color: var(--gray); }
+.badge.pending { background: rgba(240, 167, 46, 0.15); color: var(--amber); }
+
 .badge.low { background: rgba(47, 191, 113, 0.15); color: var(--green); }
 .badge.medium { background: rgba(240, 167, 46, 0.15); color: var(--amber); }
 .badge.high { background: rgba(240, 120, 46, 0.18); color: #f0782e; }

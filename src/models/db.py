@@ -42,7 +42,12 @@ class Assessment(Base):
 
 
 class ControlState(Base):
-    """Declared implementation status of one control within an assessment."""
+    """Declared implementation status of one control within an assessment.
+
+    `rationale` is the SoA justification (ISO/IEC 27001 clause 6.1.3(d)): why
+    the control is applied or excluded. It is deliberately distinct from
+    `evidence` (proof of implementation) — the two are never conflated.
+    """
 
     __tablename__ = "control_states"
 
@@ -51,6 +56,7 @@ class ControlState(Base):
     control_id: Mapped[str] = mapped_column(String(50), index=True)
     status: Mapped[str] = mapped_column(String(30), nullable=False)
     evidence: Mapped[str | None] = mapped_column(Text)
+    rationale: Mapped[str | None] = mapped_column(Text)  # SoA justification, cl. 6.1.3(d)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, onupdate=utcnow_naive)
 
     assessment: Mapped["Assessment"] = relationship(back_populates="states")
@@ -169,10 +175,31 @@ def make_engine(db_path: str | Path | None = None):
     return create_engine(f"sqlite:///{path}")
 
 
+def _migrate(engine) -> None:
+    """Idempotent column migrations for databases that predate a release.
+
+    create_all() never adds columns to existing tables, so new columns must be
+    ALTERed explicitly (e.g. ControlState.rationale, added in v0.6.0 — the NAS
+    database predates it). Safe on every startup and CLI invocation: PRAGMA
+    check first, no-op when the column is present or the table does not exist
+    yet (create_all runs before this and creates fresh tables with all columns).
+    """
+    with engine.begin() as conn:
+        exists = conn.exec_driver_sql(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='control_states'"
+        ).fetchone()
+        if exists is None:
+            return  # fresh database — nothing to migrate
+        columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(control_states)")}
+        if "rationale" not in columns:
+            conn.exec_driver_sql("ALTER TABLE control_states ADD COLUMN rationale TEXT")
+
+
 def init_db(engine=None):
-    """Create all tables. Returns the engine."""
+    """Create all tables and apply pending column migrations. Returns the engine."""
     engine = engine if engine is not None else make_engine()
     Base.metadata.create_all(engine)
+    _migrate(engine)
     return engine
 
 

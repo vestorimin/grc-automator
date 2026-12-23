@@ -18,6 +18,10 @@ Input file (YAML or JSON), either shape is accepted:
       A.5.2:
         status: partial
         evidence: "Documented but not yet rolled out to branch offices"
+        rationale: "Risk treatment requires the control; rollout in progress"
+
+`rationale` is optional and feeds the Statement of Applicability (SoA) — it is
+the justification for the applicability decision, distinct from `evidence`.
 """
 
 import json
@@ -41,7 +45,7 @@ GAP_STATUSES = ("not_implemented", "planned", "partial")  # severity order
 
 
 def parse_input_file(path: str | Path) -> dict[str, dict]:
-    """Read a YAML/JSON control-state file into {control_id: {status, evidence}}."""
+    """Read a YAML/JSON control-state file into {control_id: {status, evidence, rationale}}."""
     path = Path(path)
     text = path.read_text(encoding="utf-8")
     data = yaml.safe_load(text) if path.suffix.lower() in (".yaml", ".yml") else json.loads(text)
@@ -53,14 +57,15 @@ def parse_input_file(path: str | Path) -> dict[str, dict]:
     states: dict[str, dict] = {}
     for control_id, value in raw.items():
         if isinstance(value, str):
-            states[str(control_id)] = {"status": value, "evidence": None}
+            states[str(control_id)] = {"status": value, "evidence": None, "rationale": None}
         elif isinstance(value, dict) and "status" in value:
             states[str(control_id)] = {
                 "status": value["status"],
                 "evidence": value.get("evidence"),
+                "rationale": value.get("rationale"),
             }
         else:
-            raise ValueError(f"{path}: invalid entry for '{control_id}' (expected status string or {{status, evidence}})")
+            raise ValueError(f"{path}: invalid entry for '{control_id}' (expected status string or {{status, evidence, rationale}})")
 
     invalid = {cid: s["status"] for cid, s in states.items() if s["status"] not in VALID_STATUSES}
     if invalid:

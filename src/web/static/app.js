@@ -1029,6 +1029,17 @@ async function renderAssessmentDetail(assessment) {
     evidenceArea.addEventListener("input", () => autoGrow(evidenceArea));
     tr.appendChild(evidenceArea);
 
+    // SoA justification: rationale for the apply/exclude decision (cl. 6.1.3(d)).
+    // Distinct from evidence — evidence never enters the SoA document.
+    const rationaleArea = document.createElement("textarea");
+    rationaleArea.rows = 1;
+    rationaleArea.value = s.rationale || "";
+    rationaleArea.placeholder = "Justification (why applied/excluded)";
+    rationaleArea.dataset.controlId = s.control_id;
+    rationaleArea.className = "state-rationale";
+    rationaleArea.addEventListener("input", () => autoGrow(rationaleArea));
+    tr.appendChild(rationaleArea);
+
     const actionsTd = document.createElement("td");
     const delBtn = document.createElement("button");
     delBtn.className = "btn small danger";
@@ -1048,6 +1059,7 @@ async function renderAssessmentDetail(assessment) {
     tr.appendChild(actionsTd);
     tbody.appendChild(tr);
     autoGrow(evidenceArea);
+    autoGrow(rationaleArea);
   }
   fillStatusFilter($("#state-filter"), STATUSES.map((s) => [s, statusLabel(s)]), "All statuses");
   $("#state-filter-row").hidden = !assessment.states.length;
@@ -1102,6 +1114,9 @@ async function renderAssessmentDetail(assessment) {
   } catch (err) {
     toast(err.message, "error");
   }
+
+  // Statement of Applicability (ISO/IEC 27001 only — API rejects others honestly).
+  await renderSoa(assessment);
 
   // Coverage ripple: verified relationships only (see /api/.../mapping).
   await renderMapping(assessment);
@@ -1395,6 +1410,81 @@ async function renderDerived(assessment) {
   }
 }
 
+// Statement of Applicability panel (spec: docs/specs/soa-generator.md §9).
+// ISO/IEC 27001 only: the API answers 400 for other frameworks and we surface
+// that message as an honest note — never fabricate an SoA for another standard.
+const SOA_APPLIED_LABELS = { yes: "Yes", no: "No", pending: "Pending" };
+
+async function renderSoa(assessment) {
+  const note = $("#soa-note");
+  const panel = $("#soa-panel");
+  panel.hidden = true;
+  try {
+    const doc = await api(`/api/assessments/${assessment.id}/soa`);
+    note.hidden = true;
+    panel.hidden = false;
+
+    $("#soa-badge").textContent = doc.framework_name;
+    $("#soa-disclaimer").textContent = doc.disclaimer;
+    $("#soa-dl-csv").href = `/api/assessments/${assessment.id}/soa.csv`;
+    $("#soa-dl-pdf").href = `/api/assessments/${assessment.id}/soa.pdf`;
+    $("#soa-dl-docx").href = `/api/assessments/${assessment.id}/soa.docx`;
+
+    const kpis = $("#soa-kpis");
+    kpis.innerHTML = "";
+    const s = doc.summary;
+    const items = [
+      { label: "Controls", value: s.total_controls, cls: "" },
+      { label: "Applied", value: s.applied, cls: "green" },
+      { label: "Excluded", value: s.excluded, cls: "" },
+      { label: "Pending decision", value: s.pending_decision, cls: s.pending_decision ? "amber" : "" },
+      { label: "Justification missing", value: s.justification_missing, cls: s.justification_missing ? "amber" : "green" },
+    ];
+    for (const item of items) {
+      const div = document.createElement("div");
+      div.className = `kpi ${item.cls}`;
+      div.innerHTML = `<div class="value"></div><div class="label"></div>`;
+      $(".value", div).textContent = item.value;
+      $(".label", div).textContent = item.label;
+      kpis.appendChild(div);
+    }
+
+    const scopeEl = $("#soa-scope");
+    if (doc.scope_note) {
+      scopeEl.textContent = `Scope: ${doc.scope_note.detail}`;
+      scopeEl.hidden = false;
+    } else {
+      scopeEl.hidden = true;
+    }
+
+    const tbody = $("#soa-preview tbody");
+    tbody.innerHTML = "";
+    for (const row of doc.rows) {
+      const tr = document.createElement("tr");
+      tr.appendChild(cell(row.control_id));
+      tr.appendChild(cell(row.title));
+      const appliedTd = document.createElement("td");
+      appliedTd.appendChild(badge(SOA_APPLIED_LABELS[row.applied] || row.applied, row.applied));
+      tr.appendChild(appliedTd);
+      const implTd = document.createElement("td");
+      if (row.implementation_status) {
+        // "not implemented" (spaced label) maps back to the status vocabulary.
+        const key = row.implementation_status === "not implemented" ? "not_implemented" : row.implementation_status;
+        implTd.appendChild(statusBadge(key));
+      } else {
+        implTd.textContent = "—";
+      }
+      tr.appendChild(implTd);
+      tr.appendChild(cell(row.justification || ""));
+      tbody.appendChild(tr);
+    }
+  } catch (err) {
+    // Non-ISO framework: show the API's own explanation, render nothing else.
+    note.textContent = err.message;
+    note.hidden = false;
+  }
+}
+
 // Save all edited rows in one bulk PUT.
 $("#state-table").addEventListener("change", () => { /* handled on explicit save below */ });
 
@@ -1411,7 +1501,13 @@ async function saveStates(assessmentId) {
   $$("#state-table .state-status").forEach((select) => {
     const controlId = select.dataset.controlId;
     const evidence = $(`#state-table .state-evidence[data-control-id="${CSS.escape(controlId)}"]`);
-    items.push({ control_id: controlId, status: select.value, evidence: evidence ? evidence.value || null : null });
+    const rationale = $(`#state-table .state-rationale[data-control-id="${CSS.escape(controlId)}"]`);
+    items.push({
+      control_id: controlId,
+      status: select.value,
+      evidence: evidence ? evidence.value || null : null,
+      rationale: rationale ? rationale.value.trim() || null : null,
+    });
   });
   if (!items.length) return;
   try {
@@ -1450,10 +1546,12 @@ $("#add-state-form").addEventListener("submit", async (event) => {
         control_id: controlId,
         status: $("#add-state-status").value,
         evidence: $("#add-state-evidence").value || null,
+        rationale: $("#add-state-rationale").value.trim() || null,
       }],
     });
     $("#add-state-control").value = "";
     $("#add-state-evidence").value = "";
+    $("#add-state-rationale").value = "";
     toast(`Declared ${controlId}`);
     await openAssessment(state.currentAssessmentId);
     await loadAssessments();
@@ -1470,6 +1568,7 @@ $("#btn-load-example").addEventListener("click", async () => {
       control_id,
       status: typeof v === "string" ? v : v.status,
       evidence: typeof v === "string" ? null : (v.evidence || null),
+      rationale: typeof v === "string" ? null : (v.rationale || null),
     }));
     await api(`/api/assessments/${state.currentAssessmentId}/states`, { method: "PUT", body: items });
     toast(`Loaded ${items.length} example states`);

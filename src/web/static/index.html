@@ -229,7 +229,7 @@
           <span class="hint" id="state-filter-count"></span>
         </div>
         <table class="table" id="state-table">
-          <thead><tr><th>Control</th><th>Title</th><th>Status</th><th>Evidence</th><th></th></tr></thead>
+          <thead><tr><th>Control</th><th>Title</th><th>Status</th><th>Evidence</th><th>Justification</th><th></th></tr></thead>
           <tbody></tbody>
         </table>
 
@@ -237,8 +237,29 @@
           <select id="add-state-control"></select>
           <select id="add-state-status"></select>
           <input type="text" id="add-state-evidence" placeholder="Evidence note (optional)">
+          <input type="text" id="add-state-rationale" placeholder="Justification for SoA (optional)">
           <button type="submit" class="btn primary">Add / update state</button>
         </form>
+
+        <h3>Statement of Applicability</h3>
+        <p class="hint" id="soa-note" hidden></p>
+        <div id="soa-panel" hidden>
+          <div class="panel-head">
+            <span id="soa-badge" class="badge"></span>
+            <div class="btn-row">
+              <a id="soa-dl-csv" class="btn small" download>CSV</a>
+              <a id="soa-dl-pdf" class="btn small" download>PDF</a>
+              <a id="soa-dl-docx" class="btn small" download>DOCX</a>
+            </div>
+          </div>
+          <p class="hint" id="soa-disclaimer"></p>
+          <div class="kpi-row small" id="soa-kpis"></div>
+          <p class="hint" id="soa-scope" hidden></p>
+          <table class="table" id="soa-preview">
+            <thead><tr><th>Control</th><th>Title</th><th>Applied</th><th>Implementation status</th><th>Justification</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
 
         <h3>Coverage ripple</h3>
         <p class="hint" id="mapping-hint"></p>

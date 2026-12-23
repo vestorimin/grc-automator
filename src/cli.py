@@ -1,7 +1,10 @@
 """Command-line interface for GRC Automator."""
 
 import json
+import re
 import sys
+from datetime import datetime, timezone
+from pathlib import Path
 
 import click
 from rich.console import Console
@@ -12,9 +15,17 @@ from .ai.client import BasaltClient
 from .ai.grc_assistant import GrcAssistant
 from .engines import gap_analyzer, mapper
 from .engines import probes
-from .engines import risk_scorer
+from .engines import risk_scorer, soa, soa_report
 from .engines import tpsa as tpsa_engine
-from .models.db import ProbeResult, ProbeRun, ProbeTarget, get_session, init_db
+from .models.db import (
+    Assessment,
+    ControlState,
+    ProbeResult,
+    ProbeRun,
+    ProbeTarget,
+    get_session,
+    init_db,
+)
 from .utils.config import load_settings
 from .utils.framework_loader import load_all, load_framework, resolve_framework_key
 
@@ -509,6 +520,83 @@ def probe_history_command(limit: int) -> None:
             str(summary.get("fail", 0)), str(summary.get("error", 0)), str(result_count),
         )
     console.print(table)
+
+
+# ---------------------------------------------------------------------------
+# soa — Statement of Applicability (spec: docs/specs/soa-generator.md)
+#
+# ISO/IEC 27001 clause 6.1.3(d) artifact. Non-ISO frameworks are rejected with
+# exit code 2 (an SoA for another standard would misrepresent the artifact).
+# ---------------------------------------------------------------------------
+
+def _slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "report"
+
+
+@cli.command("soa")
+@click.argument("assessment_id", type=int, metavar="ASSESSMENT_ID")
+@click.option(
+    "--format", "fmt", default=None, type=click.Choice(["csv", "pdf", "docx"]),
+    help="Render CSV/PDF/DOCX instead of printing the JSON document.",
+)
+@click.option(
+    "--out", "out_path", default=None, type=click.Path(dir_okay=False),
+    help="Output file (default with --format: soa_<slug>_<date>.<ext> in cwd).",
+)
+@click.option("--summary", is_flag=True, help="Print only the summary counts (no document render).")
+def soa_command(assessment_id: int, fmt: str | None, out_path: str | None, summary: bool) -> None:
+    """Generate a Statement of Applicability for an ISO/IEC 27001 assessment."""
+    engine = init_db()  # idempotent create_all — also runs the rationale migration
+    session = get_session(engine)
+    try:
+        assessment = session.get(Assessment, assessment_id)
+        if assessment is None:
+            raise click.ClickException(f"assessment {assessment_id} not found")
+        catalog = load_framework(assessment.framework)
+        states = {
+            row.control_id: {"status": row.status, "evidence": row.evidence, "rationale": row.rationale}
+            for row in session.query(ControlState).filter(ControlState.assessment_id == assessment_id)
+        }
+        try:
+            doc = soa.soa_document(assessment, catalog, states)
+        except ValueError as exc:
+            err = click.ClickException(str(exc))
+            err.exit_code = 2  # spec §5.1/§8: non-ISO framework is a usage error
+            raise err from exc
+    finally:
+        session.close()
+
+    if summary:
+        table = Table(title=f"SoA summary — {assessment.name} (assessment {assessment.id})")
+        for column in ("Metric", "Count"):
+            table.add_column(column)
+        s = doc["summary"]
+        table.add_row("Total controls", str(s["total_controls"]))
+        table.add_row("Applied", str(s["applied"]))
+        table.add_row("Excluded", str(s["excluded"]))
+        table.add_row("Pending decision", str(s["pending_decision"]))
+        table.add_row("Justification missing", str(s["justification_missing"]))
+        for status, count in sorted(s["by_status"].items()):
+            table.add_row(f"  {status}", str(count))
+        console.print(table)
+        return
+
+    if fmt is None:
+        # Default: JSON document on stdout (pipe-friendly for scripting).
+        console.print_json(json.dumps(doc))
+        return
+
+    renderer = {"csv": soa_report.render_csv, "pdf": soa_report.render_pdf, "docx": soa_report.render_docx}[fmt]
+    data = renderer(doc)
+    if out_path is None:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
+        out_path = f"soa_{_slug(assessment.name)}_{stamp}.{fmt}"
+    path = Path(out_path)
+    if fmt == "csv":
+        path.write_text(data, encoding="utf-8", newline="")
+    else:
+        path.write_bytes(data)
+    console.print(f"[green]Wrote[/green] {path}")
 
 
 if __name__ == "__main__":
