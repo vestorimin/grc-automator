@@ -1,0 +1,20 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12" # matches the Dockerfile base image
+          cache: pip
+      - run: pip install -r requirements.txt
+      # `python -m pytest` puts the repo root on sys.path so `src.*` imports resolve.
+      # The suite is fully offline (fake transports, TestClient) — no network needed.
+      - run: python -m pytest -q

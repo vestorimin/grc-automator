@@ -1,5 +1,7 @@
 # GRC Automator
 
+[![tests](https://github.com/vestorimin/grc-automator/actions/workflows/tests.yml/badge.svg)](https://github.com/vestorimin/grc-automator/actions/workflows/tests.yml)
+
 A Python-based Governance, Risk & Compliance toolkit that maps controls across multiple security frameworks, performs gap analysis, runs third-party security assessments, and provides an AI-powered GRC assistant.
 
 ## Why This Exists
