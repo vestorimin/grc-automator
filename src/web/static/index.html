@@ -143,7 +143,7 @@
           <div class="chart-box">
             <h3 id="comp-radar-title">Current vs target by domain</h3>
             <canvas id="chart-comp-radar"></canvas>
-            <p class="empty-note" id="comp-radar-empty" hidden>Select an assessment with declared states.</p>
+            <p class="empty-note" id="comp-radar-empty" hidden>Pick an assessment above and declare control states to draw its maturity radar.</p>
           </div>
           <div class="chart-box">
             <h3>Domain mapping</h3>
@@ -177,12 +177,12 @@
           <div class="chart-box">
             <h3>Status mix</h3>
             <canvas id="chart-status-donut"></canvas>
-            <p class="empty-note" id="donut-empty" hidden>No declared control states yet.</p>
+            <p class="empty-note" id="donut-empty" hidden>No declared control states yet &mdash; declare statuses on an assessment to see the status mix.</p>
           </div>
           <div class="chart-box">
             <h3>Coverage by domain</h3>
             <canvas id="chart-group-bars"></canvas>
-            <p class="empty-note" id="bars-empty" hidden>Select an assessment with declared states.</p>
+            <p class="empty-note" id="bars-empty" hidden>Select an assessment with declared control states to see coverage by domain.</p>
           </div>
         </div>
       </div>
@@ -196,7 +196,7 @@
           <div class="chart-box">
             <h3 id="radar-title">Maturity by domain (current vs target)</h3>
             <canvas id="chart-maturity-radar"></canvas>
-            <p class="empty-note" id="radar-empty" hidden>Select an assessment with declared states.</p>
+            <p class="empty-note" id="radar-empty" hidden>Select an assessment with declared control states to see maturity by domain.</p>
           </div>
           <div class="chart-box">
             <h3>Domains</h3>
@@ -221,7 +221,7 @@
           <span class="hint">one bar per assessment &middot; weighted coverage of declared controls</span>
         </div>
         <canvas id="chart-per-standard"></canvas>
-        <p class="empty-note" id="perstd-empty" hidden>Create an assessment to see coverage per standard.</p>
+        <p class="empty-note" id="perstd-empty" hidden>No assessments yet &mdash; create one to compare coverage across standards.</p>
       </div>
 
       <div class="panel">
@@ -230,7 +230,7 @@
           <span class="hint" id="unified-note"></span>
         </div>
         <canvas id="chart-unified-radar"></canvas>
-        <p class="empty-note" id="unified-empty" hidden>No declared states across frameworks yet.</p>
+        <p class="empty-note" id="unified-empty" hidden>No declared states across frameworks yet &mdash; declare control states on your assessments to compare maturity.</p>
       </div>
     </section>
 
@@ -506,7 +506,13 @@
       <div class="panel">
         <h2>Inherent risk heatmap</h2>
         <div id="heatmap" class="heatmap"></div>
-        <p class="hint">Rows: likelihood (5 = almost certain &rarr; 1 = rare). Columns: impact (1 = minor &rarr; 5 = severe).</p>
+        <div class="heatmap-legend">
+          <span class="hm-key"><span class="hm-swatch" data-band="low"></span>Low 1&ndash;6</span>
+          <span class="hm-key"><span class="hm-swatch" data-band="medium"></span>Medium 7&ndash;12</span>
+          <span class="hm-key"><span class="hm-swatch" data-band="high"></span>High 13&ndash;19</span>
+          <span class="hm-key"><span class="hm-swatch" data-band="critical"></span>Critical 20&ndash;25</span>
+        </div>
+        <p class="hint">Rows: likelihood (5 = almost certain &rarr; 1 = rare). Columns: impact (1 = minor &rarr; 5 = severe). Cell colour is the inherent band (likelihood &times; impact); cell numbers count registered risks.</p>
       </div>
     </section>
 

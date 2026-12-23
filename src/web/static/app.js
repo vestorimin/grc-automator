@@ -30,6 +30,12 @@ const STATUS_LABELS = {
 
 function statusLabel(status) { return STATUS_LABELS[status] || status.replace(/_/g, " "); }
 
+// Truncate long axis labels so radar point labels and bar ticks stay inside
+// the canvas; full names remain available via tooltips and the domain table.
+function shortLabel(text, max = 16) {
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
+
 // Display labels for risk register statuses.
 const RISK_STATUS_LABELS = { open: "Open", treating: "Treating", accepted: "Accepted", closed: "Closed" };
 function riskStatusLabel(status) { return RISK_STATUS_LABELS[String(status).toLowerCase()] || String(status); }
@@ -176,6 +182,12 @@ if (hashTarget.startsWith("assessment/")) {
 // ---------------------------------------------------------------------------
 
 async function boot() {
+  // Heatmap legend swatches take their colours from BAND_COLORS — the same
+  // source that colours the cells — via CSSOM writes, so the strict
+  // style-src CSP (no inline style attributes) stays intact.
+  for (const el of $$(".hm-swatch")) {
+    el.style.background = BAND_COLORS[el.dataset.band] || "transparent";
+  }
   try {
     const health = await api("/api/health");
     $("#version-chip").textContent = `v${health.version}`;
@@ -460,7 +472,7 @@ async function renderCompRadar(assessmentId) {
   makeChart("chart-comp-radar", {
     type: "radar",
     data: {
-      labels: domains.map((d) => d.domain),
+      labels: domains.map((d) => shortLabel(d.domain)), // tooltip title carries the full name
       datasets: [
         {
           label: "Current",
@@ -665,6 +677,7 @@ function renderStatusDonut(gap) {
   const labels = Object.keys(by).filter((k) => by[k] > 0);
   $("#donut-empty").hidden = labels.length > 0;
   if (!labels.length) return;
+  const total = labels.reduce((sum, k) => sum + by[k], 0);
   makeChart("chart-status-donut", {
     type: "doughnut",
     data: {
@@ -676,9 +689,48 @@ function renderStatusDonut(gap) {
       }],
     },
     options: {
-      plugins: { legend: { position: "bottom" } },
+      plugins: {
+        legend: {
+          position: "bottom",
+          // Legend entries carry per-status counts; tooltips keep the plain label.
+          labels: {
+            generateLabels(chart) {
+              const ds = chart.data.datasets[0];
+              return chart.data.labels.map((label, i) => ({
+                text: `${label} (${ds.data[i]})`,
+                fillStyle: ds.backgroundColor[i],
+                strokeStyle: ds.backgroundColor[i],
+                lineWidth: 0,
+                hidden: !chart.getDataVisibility(i),
+                index: i,
+              }));
+            },
+          },
+        },
+      },
       cutout: "62%",
     },
+    // Inline plugin: declared-control total in the donut hole. Read-time
+    // arithmetic over the same by_status counts the legend shows — nothing
+    // is stored or inferred.
+    plugins: [{
+      id: "donut-center-total",
+      afterDraw(chart) {
+        const arc = chart.getDatasetMeta(0).data[0];
+        if (!arc) return;
+        const ctx = chart.ctx;
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#e6ebf5";
+        ctx.font = `700 22px ${CHART_DEFAULTS.font.family}`;
+        ctx.fillText(String(total), arc.x, arc.y - 9);
+        ctx.fillStyle = "#8b96ad";
+        ctx.font = `11px ${CHART_DEFAULTS.font.family}`;
+        ctx.fillText("controls", arc.x, arc.y + 11);
+        ctx.restore();
+      },
+    }],
   });
 }
 
@@ -686,10 +738,11 @@ function renderGroupBars(gap) {
   const groups = gap.groups.filter((g) => g.coverage_pct !== null);
   $("#bars-empty").hidden = groups.length > 0;
   if (!groups.length) return;
+  const names = groups.map((g) => g.group);
   makeChart("chart-group-bars", {
     type: "bar",
     data: {
-      labels: groups.map((g) => g.group),
+      labels: names,
       datasets: [{
         label: "Coverage %",
         data: groups.map((g) => g.coverage_pct),
@@ -699,8 +752,15 @@ function renderGroupBars(gap) {
     },
     options: {
       indexAxis: "y",
-      scales: { x: { min: 0, max: 100, title: { display: true, text: "weighted coverage %" } } },
-      plugins: { legend: { display: false } },
+      scales: {
+        x: { min: 0, max: 100, title: { display: true, text: "weighted coverage %" } },
+        // Long group names are truncated on the axis; the tooltip shows the full name.
+        y: { ticks: { callback(value) { return shortLabel(this.getLabelForValue(value), 24); } } },
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { title: (items) => (items.length ? names[items[0].dataIndex] : "") } },
+      },
     },
   });
 }
@@ -733,7 +793,7 @@ function renderMaturityRadar(maturity) {
   makeChart("chart-maturity-radar", {
     type: "radar",
     data: {
-      labels: domains.map((d) => d.domain),
+      labels: domains.map((d) => shortLabel(d.domain)), // tooltip title carries the full name
       datasets: [
         {
           label: "Current",
@@ -753,8 +813,20 @@ function renderMaturityRadar(maturity) {
       ],
     },
     options: {
-      scales: { r: { min: 0, max: 5, ticks: { stepSize: 1 } } },
-      plugins: { legend: { position: "bottom" } },
+      scales: {
+        r: {
+          min: 0,
+          max: 5,
+          ticks: { stepSize: 1, backdropColor: "transparent", color: "#6b7690", font: { size: 10 } },
+          grid: { color: "rgba(42,53,80,0.7)" },
+          angleLines: { color: "rgba(42,53,80,0.7)" },
+          pointLabels: { color: "#c3cde0", font: { size: 11, weight: 600 } },
+        },
+      },
+      plugins: {
+        legend: { position: "bottom", labels: { usePointStyle: true, boxWidth: 9, padding: 14 } },
+        tooltip: { callbacks: { title: (items) => (items.length ? domains[items[0].dataIndex].domain : "") } },
+      },
     },
   });
 }
@@ -804,10 +876,11 @@ async function renderPerStandardBars() {
     const rows = state.assessments
       .map((a, i) => ({ a, gap: gaps[i] }))
       .filter((r) => r.gap);
+    const names = rows.map((r) => `${r.a.name} (${r.a.framework_name})`);
     makeChart("chart-per-standard", {
       type: "bar",
       data: {
-        labels: rows.map((r) => `${r.a.name} (${r.a.framework_name})`),
+        labels: names,
         datasets: [{
           label: "Coverage %",
           data: rows.map((r) => r.gap.summary.coverage_pct),
@@ -820,8 +893,15 @@ async function renderPerStandardBars() {
       },
       options: {
         indexAxis: "y",
-        scales: { x: { min: 0, max: 100 } },
-        plugins: { legend: { display: false } },
+        scales: {
+          x: { min: 0, max: 100 },
+          // Assessment names can be long; truncate the axis, tooltip shows the full name.
+          y: { ticks: { callback(value) { return shortLabel(this.getLabelForValue(value), 30); } } },
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { title: (items) => (items.length ? names[items[0].dataIndex] : "") } },
+        },
       },
     });
   } catch (err) {
@@ -839,7 +919,7 @@ async function renderUnifiedMaturity() {
     makeChart("chart-unified-radar", {
       type: "radar",
       data: {
-        labels: themes.map((t) => t.theme),
+        labels: themes.map((t) => shortLabel(t.theme)), // tooltip title carries the full name
         datasets: [{
           label: "Unified maturity (all assessments)",
           data: themes.map((t) => t.score * 5),
@@ -849,8 +929,20 @@ async function renderUnifiedMaturity() {
         }],
       },
       options: {
-        scales: { r: { min: 0, max: 5, ticks: { stepSize: 1 } } },
-        plugins: { legend: { position: "bottom" } },
+        scales: {
+          r: {
+            min: 0,
+            max: 5,
+            ticks: { stepSize: 1, backdropColor: "transparent", color: "#6b7690", font: { size: 10 } },
+            grid: { color: "rgba(42,53,80,0.7)" },
+            angleLines: { color: "rgba(42,53,80,0.7)" },
+            pointLabels: { color: "#c3cde0", font: { size: 11, weight: 600 } },
+          },
+        },
+        plugins: {
+          legend: { position: "bottom", labels: { usePointStyle: true, boxWidth: 9, padding: 14 } },
+          tooltip: { callbacks: { title: (items) => (items.length ? themes[items[0].dataIndex].theme : "") } },
+        },
       },
     });
   } catch (err) {
