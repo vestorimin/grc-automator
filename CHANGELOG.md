@@ -3,6 +3,51 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.14.0] — 2026-12-24
+
+### Added
+- **PDPA framework (Malaysia's Personal Data Protection Act 2010, Act 709)**:
+  the second pillar of Malaysian regulation alongside BNM RMiT. New verified
+  catalog `frameworks/pdpa.yaml` with 11 units — the seven Personal Data
+  Protection Principles at sections 6–12 (canonical numbering per the official
+  bilingual reprint) plus four Amendment Act A1727 duties: breach notification
+  (new s12B), DPO appointment (new s12A), processor security duties (s9 as
+  amended) and sensitive/biometric handling (s4 as amended). All three A1727
+  commencement phases are in force (latest 1 June 2025); the PDP Regulations
+  2013 amendments remain in public consultation and are stated as such.
+- Loader wiring: `pdpa` resolves from aliases including "Act 709", "Personal
+  Data Protection Act 2010" and "Act A1727"; parsed through the shared
+  mas-trm-shaped branch — engines never special-case a framework.
+- **PDPA ↔ ISO 27001 crosswalk** (`crosswalks/pdpa_iso27001.yaml`): 9 curated
+  pairs (Security Principle ↔ A.8.2, Disclosure ↔ A.8.12, Retention ↔ A.8.10,
+  breach notification ↔ A.5.26, DPO ↔ A.5.2, processor duties ↔ A.5.20,
+  sensitive/biometric ↔ A.5.12, General/Notice ↔ A.5.1), all `partial` and
+  `candidate` pending SME review; honest exclusions documented (notice, access
+  and lawful-basis duties have no Annex A counterpart).
+- **Demo seed**: third assessment "Demo Bank Berhad - PDPA Assessment" with 6
+  declarations spanning implemented/partial/not_implemented
+  (`data/example_pdpa_states.yaml`); JSON payload gains `pdpa_assessment_id`
+  and `pdpa_declarations`; validate-before-write and the re-run guard now cover
+  three assessments.
+- Dashboard: PDPA joins the "Malaysian regulation" domain group in the unified
+  view and appears in the framework matrix as "PDPA (Act 709)".
+
+### Honesty rules enforced
+- No verbatim statutory text anywhere: section IDs and principle names are
+  factual identifiers; every requirement statement is an original paraphrase.
+- Catalog scope is `partial` and says what it does not cover (procedural
+  detail, exemptions, cross-border transfer rules); compliance percentages
+  reflect mapped scope only.
+- Crosswalk pairs ship as `candidate`, never presented as verified mappings.
+- No probe→PDPA mappings (probes observe infrastructure, not lawful-basis or
+  notice practices) — deferred explicitly rather than forced.
+- Spec: `docs/specs/pdpa-framework.md` (approved, implemented).
+
+### Notes
+- Test gate grew to 397 passing (loader count/alias/scope + PDPA structure
+  test; demo-seed three-assessment assertions; unmapped-control tests moved to
+  A.5.7 since A.5.2 is now a crosswalk target).
+
 ## [0.13.0] — 2026-12-24
 
 ### Added
