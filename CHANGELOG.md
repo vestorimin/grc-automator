@@ -3,6 +3,41 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.13.0] — 2026-12-24
+
+### Added
+- **ServiceNow Table API sync (demo integration)**: grc-automator can push its
+  risk register and corrective actions to a ServiceNow instance over the Table
+  API (`/api/now/table/*`, JSON REST) and pull remote changes back. Ships with
+  a built-in mock simulator, so the whole flow runs offline — no credentials,
+  nothing leaves the LAN; pointing at a real instance is opt-in via config only.
+- CLI: `sync-servicenow [--direction push|pull|both] [--dry-run]
+  [--on-conflict keep-local|keep-remote] [--json]` with per-record provenance
+  events and stable exit codes (conflicts are handled, not failures).
+- API: `GET /api/servicenow/status` (config state, mapping counts, last run,
+  open conflicts), `POST /api/servicenow/sync` (409 with setup guidance when
+  unconfigured; 400 on bad direction/on_conflict checked before the gate),
+  `GET /api/servicenow/events` (limit clamped to 1..100).
+- Dashboard: new **Integration** sidebar group with a ServiceNow Sync tab —
+  config-state chip, base URL/auth hint, mapping + open-conflict stats, run
+  controls (direction select, dry-run checkbox), last-run summary card and an
+  event log table with amber-tinted conflict rows. Plain DOM/textContent only;
+  CSP-safe.
+
+### Honesty rules enforced
+- Conflicts are logged, never auto-resolved: both sides changed → the run logs
+  the conflict and changes nothing; resolving one is an explicit operator
+  choice (`--on-conflict keep-local|keep-remote`). Without the flag the same
+  conflict re-reports stably on every run.
+- Dry-run makes no remote writes and no DB rows — plan-only events reuse the
+  same event vocabulary ("would create/push/apply/import/resolve").
+- Treatment stays literal (`undecided` passes through as recorded); owners,
+  due dates and residual scores are never fabricated or zero-filled — records
+  missing non-nullable inherent scores are refused on pull, not guessed.
+- Delete does not propagate: a locally deleted record leaves the remote one
+  orphaned and the next pull re-imports it — documented, logged, expected.
+- Spec: `docs/specs/servicenow-sync.md` (approved, implemented).
+
 ## [0.12.0] — 2026-12-24
 
 ### Changed

@@ -38,6 +38,7 @@ Senior GRC professionals juggle multiple frameworks (ISO 27001, NIST CSF, BNM RM
 | `ai_assistant` | Local LLM integration for policy drafting, control explanations, Q&A |
 | `web` | Dashboard + JSON API: assessments, gap/maturity visualizations, risk register, TPSA, AI chat |
 | `probes` | Scheduled infrastructure evidence probes — TLS expiry, security headers, reachability, declared-port exposure, backup freshness — with timestamped results and trend lines |
+| `servicenow` | Demo Table API sync: push risks/actions to ServiceNow, pull remote changes back; conflicts logged, never auto-resolved; built-in mock keeps the demo fully offline |
 | `demo-seed` | One-command demo workspace: fictional ISO + RMiT assessments, risk register with treatment decisions, scored TPSA vendor — labelled fictional, never duplicates an existing run |
 
 ## Quick Start
@@ -461,6 +462,46 @@ Network-remote probes work from anywhere the container can reach; `path` targets
 need the observed path visible inside the container, so bind-mount the dataset
 you want watched.
 
+## ServiceNow Sync
+
+A **demo capability**, not a real-org integration (spec:
+`docs/specs/servicenow-sync.md`). grc-automator acts as the GRC system of record
+and syncs its risk register and corrective actions to a ServiceNow instance over
+the Table API (`/api/now/table/*`, JSON REST). The build ships with a local mock
+simulator, so the full push/pull flow runs offline — no credentials, nothing
+leaves the LAN. Pointing at a real instance is opt-in via config only and
+clearly labelled (cloud SaaS vs LAN posture; the IRM risk table needs the
+Integrated Risk Management plugin on a real instance).
+
+```bash
+# Terminal 1: start the mock simulator
+python -m src.integrations.servicenow.mock          # listens on 127.0.0.1:8095
+
+# Terminal 2: point the connector at it and sync both ways
+# (set GRC_SN_BASE_URL=http://127.0.0.1:8095 first; any username/password works)
+python -m src.cli sync-servicenow --direction both
+```
+
+- **Push** sends risks → `sn_risk_risk` and actions → `task` (table names are
+  configurable); **pull** imports unmapped remote records back into the register.
+- Idempotent via a `sys_id` mapping table with baseline hashes — unchanged
+  records are skipped, not rewritten; every step is logged as an event.
+- **Conflicts are logged, never auto-resolved.** When both sides changed, the run
+  logs the conflict and changes nothing on either side; resolving one is an
+  explicit operator choice: `--on-conflict keep-local|keep-remote`. Without the
+  flag the same conflict re-reports on every run — nothing is silently merged.
+- **Dry-run** (`--dry-run`) plans only: no remote writes, no DB rows; plan events
+  reuse the same vocabulary ("would create/push/apply/import/resolve").
+- Delete does not propagate: deleting a record locally leaves the remote one
+  orphaned and the next pull re-imports it — documented, logged, expected.
+
+The dashboard's **ServiceNow Sync** tab (Integration group) exposes the same
+surface: config-state chip, mapping counts, last-run summary, open-conflict
+count, run button with direction + dry-run, and the event log with visually
+distinct conflict rows. Credentials come from `GRC_SN_*` env vars only; the
+committed config carries empty defaults and `enabled: false`, so the rest of
+the dashboard needs none of it.
+
 ## Configuration
 
 Edit `config/settings.yaml`:
@@ -487,6 +528,7 @@ no file edits needed when moving between machines:
 | `GRC_DB_PATH` | SQLite database location | `data/grc.db` |
 | `GRC_BASALT_HOST` / `GRC_BASALT_PORT` | Local LLM endpoint | `127.0.0.1:18081` |
 | `GRC_WEB_HOST` / `GRC_WEB_PORT` | Dashboard bind address | `0.0.0.0:8090` |
+| `GRC_SN_BASE_URL`, `GRC_SN_USERNAME`, `GRC_SN_PASSWORD`, `GRC_SN_TOKEN_URL`, `GRC_SN_CLIENT_ID`, `GRC_SN_CLIENT_SECRET` | ServiceNow sync endpoint + credentials (see ServiceNow Sync above) | integration disabled by default |
 
 ## Deployment on TrueNAS (Docker Compose)
 

@@ -1,7 +1,8 @@
 # ServiceNow Sync — v0.13.0 specification
 
-Status: proposed design (implementation pending; status flips to "approved,
-implemented" at release).
+Status: approved, implemented (v0.13.0 — phases A–D shipped: mock + client +
+mapping, sync engine + DB models + CLI, web endpoints + dashboard panel;
+64 new tests, suite 396 passing).
 Spec author: project owner + AI assistant. No verbatim standard or vendor text
 is reproduced; ServiceNow table/field names below describe the Table API contract
 we implement against the mock, not copied documentation.
