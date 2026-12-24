@@ -1,0 +1,146 @@
+# =============================================================================
+# Curated crosswalk: PDPA (Act 709, as amended)  ->  ISO/IEC 27001:2022 Annex A
+# -----------------------------------------------------------------------------
+# Purpose: hand-drafted mappings so that declaring a PDPA principle in an
+#   assessment surfaces the ISO 27001 requirements that the same evidence
+#   addresses. Every entry carries an original rationale written by this
+#   project; no verbatim text from either source is reproduced (PDPA is
+#   Malaysian law - section IDs and principle names are factual identifiers;
+#   ISO/IEC 27001 is proprietary - control IDs and titles are factual
+#   identifiers only).
+#
+# Direction semantics: `relationship` describes the SOURCE relative to the TARGET.
+#   equivalent : source and target address substantially the same scope
+#   superset   : source scope fully contains target scope
+#   subset     : source scope is fully contained in target scope
+#   partial    : overlap exists; neither side fully contains the other
+#
+# Verification workflow: entries start as `verification: candidate` — a proposed
+#   pairing drafted from the catalog texts above, NOT yet SME-verified. A reviewer
+#   checks each pair against the cited references and flips the entry to
+#   `verification: verified` (optionally adjusting relationship/rationale).
+#   Only verified entries should be represented as authoritative mappings;
+#   candidates are shown in the UI with an explicit "candidate" badge.
+#
+# Review record: none yet — all entries are candidates awaiting SME review.
+#
+# Honest exclusions (documented, not guessed):
+#   - s7 Notice and Choice: transparency/notice duties have no dedicated Annex A
+#     control; the closest overlap is policy communication under A.5.1, which is
+#     mapped as a partial pair rather than forced to equivalence.
+#   - s11 Data Integrity (accuracy) and s12 Access (data subject rights): these
+#     are privacy-law concepts with no Annex A counterpart — ISO addresses them
+#     under management-system clauses that this catalog does not map. They are
+#     deliberately absent rather than force-fitted to unrelated controls.
+#   - Lawful-basis/consent mechanics (s6) likewise have no Annex A counterpart;
+#     only the policy-governance overlap is mapped.
+# =============================================================================
+# Framework keys are the canonical catalog keys (as returned by /api/frameworks),
+# NOT display names or standard numbers — the engine matches them literally.
+source_framework: pdpa
+target_framework: iso27001
+
+entries:
+  - source: '6'
+    target: A.5.1
+    relationship: partial
+    rationale: >-
+      Both demand defined, documented rules governing how personal data and
+      information are processed. The PDPA General Principle additionally fixes
+      a lawful basis (typically consent) that Annex A does not address — consent
+      is a privacy-law concept with no control counterpart — while A.5.1 covers
+      the whole ISMS policy set, not only data-processing rules. Overlap exists
+      at the governance level; neither side fully contains the other.
+    verification: candidate
+
+  - source: '7'
+    target: A.5.1
+    relationship: partial
+    rationale: >-
+      The Notice and Choice Principle requires documented processing rules to be
+      communicated to those affected (data subjects); A.5.1 requires the policy
+      set to be communicated to personnel and relevant interested parties. The
+      audiences and purposes differ — statutory transparency versus internal
+      policy awareness — so the pairing is a partial overlap at the
+      communication-of-rules level, not an equivalence.
+    verification: candidate
+
+  - source: '8'
+    target: A.8.12
+    relationship: partial
+    rationale: >-
+      Both aim to prevent unauthorised disclosure of information. The PDPA
+      Disclosure Principle frames the limit as purpose-bound (data may not be
+      disclosed beyond the noticed purposes or without consent), whereas
+      A.8.12 prescribes technical leakage-prevention measures across all
+      information. The protective intent overlaps; the mechanisms and scopes
+      differ in both directions.
+    verification: candidate
+
+  - source: '9'
+    target: A.8.2
+    relationship: partial
+    rationale: >-
+      Both protect information against unauthorised access. The Security
+      Principle's protective intent is broader (loss, modification, disclosure)
+      but it prescribes no mechanisms; A.8.2 in turn applies to all assets and
+      systems, not only personal data, and adds joiner/mover/leaver process
+      detail the principle does not state. Neither side fully contains the
+      other.
+    verification: candidate
+
+  - source: '10'
+    target: A.8.10
+    relationship: partial
+    rationale: >-
+      Both require information to be removed when it is no longer needed. The
+      PDPA Retention Principle ties deletion to purpose-limitation (data may not
+      be kept beyond the collection purpose) and demands secure disposal;
+      A.8.10 addresses deletion from systems as an operational hygiene control.
+      The end state overlaps; the triggering logic and scope differ.
+    verification: candidate
+
+  - source: A.1
+    target: A.5.26
+    relationship: partial
+    rationale: >-
+      Both govern what must happen after a security incident. The PDPA breach
+      notification duty adds regulatory reporting to the Commissioner and
+      informing affected data subjects where significant harm is likely;
+      A.5.26 covers assessment, response, containment and lessons learned.
+      Response mechanics overlap; notification duties exist only on the PDPA
+      side and incident-learning detail only on the ISO side.
+    verification: candidate
+
+  - source: A.2
+    target: A.5.2
+    relationship: partial
+    rationale: >-
+      Both require a named, accountable officer for compliance in a defined
+      domain. The DPO duty is a statutory privacy-compliance role with published
+      contact details; A.5.2 defines information security roles and
+      responsibilities across the organisation. The accountability shape overlaps;
+      the domains, thresholds and publication duties differ.
+    verification: candidate
+
+  - source: A.3
+    target: A.5.20
+    relationship: partial
+    rationale: >-
+      Both impose security obligations on parties processing data on behalf of
+      another. Under the amended PDPA the processor's Security Principle duty is
+      direct and statutory; A.5.20 addresses information security within supplier
+      agreements contractually. The obligation target overlaps; one is imposed by
+      law, the other by contract.
+    verification: candidate
+
+  - source: A.4
+    target: A.5.12
+    relationship: partial
+    rationale: >-
+      Both drive differentiated handling based on how sensitive the information
+      is. The PDPA places biometric data in the sensitive category with stricter
+      lawful-basis and handling expectations; A.5.12 requires classification of
+      information to drive proportional protection. The classify-then-protect
+      shape overlaps; the categories, triggers and legal consequences differ.
+    verification: candidate

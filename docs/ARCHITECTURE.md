@@ -30,7 +30,7 @@ These invariants are enforced in code and covered by tests, not just documented.
 ## Layered structure
 
 ```
-frameworks/*.yaml          verified catalogs (9 frameworks, clause-cited)
+frameworks/*.yaml          verified catalogs (10 frameworks, clause-cited)
 crosswalks/*.yaml          curated hand-verified cross-framework pairings
         │
         ▼
@@ -78,6 +78,7 @@ publisher holds copyright:
 | NIST (CSF, AI RMF, GenAI Profile, SP 800-53) | US Government work — public domain; SP 800-53 statements reproduced verbatim from the official OSCAL catalog. |
 | CIS Controls v8 | Verbatim with attribution per CIS terms. |
 | BNM RMiT, MAS TRM | Paraphrased only; clause IDs and headings are factual identifiers. |
+| PDPA (Act 709, Malaysia) | Statutory text paraphrased only; section numbers (ss6–12, A1727 duties) are factual identifiers. No verbatim quotation of the Act or its regulations. |
 
 The loader asserts uniqueness of control IDs at load time, so a corrupted or
 duplicated catalog fails loudly instead of silently rotting.
@@ -88,10 +89,10 @@ Two frameworks using the same ID (e.g. `A.8.5` in ISO and something unrelated
 elsewhere) are **not** assumed to mean the same thing. The `/api/map` heuristic
 is clearly labelled as a suggestion tool; the only authoritative pairings live
 in `crosswalks/` — hand-curated, SME-reviewable mappings (currently 14 verified
-BNM RMiT ↔ ISO 27001 pairs) that carry an explicit candidate-vs-verified status
-and an original rationale. Standard-sanctioned cross-references *within* a
-catalog (e.g. ISO 42001's own clause links) are preserved separately and used
-for the coverage-ripple view.
+BNM RMiT ↔ ISO 27001 pairs and 9 candidate PDPA ↔ ISO 27001 pairs) that carry an
+explicit candidate-vs-verified status and an original rationale. Standard-sanctioned
+cross-references *within* a catalog (e.g. ISO 42001's own clause links) are
+preserved separately and used for the coverage-ripple view.
 
 ### D3 — Honesty as a first-class requirement
 

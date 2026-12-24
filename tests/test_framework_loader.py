@@ -14,10 +14,11 @@ EXPECTED_COUNTS = {
     "genai-profile": 212,
     "nist-sp800-53": 300,
     "mas-trm": 64,
+    "pdpa": 11,
 }
 
 # Frameworks whose catalog deliberately covers only part of the standard.
-PARTIAL_SCOPE = {"iso27001", "nist-sp800-53", "mas-trm"}
+PARTIAL_SCOPE = {"iso27001", "nist-sp800-53", "mas-trm", "pdpa"}
 
 
 def test_resolve_aliases():
@@ -36,6 +37,10 @@ def test_resolve_aliases():
     assert resolve_framework_key("NIST SP 800-53 Rev 5") == "nist-sp800-53"
     assert resolve_framework_key("MAS TRM") == "mas-trm"
     assert resolve_framework_key("TRM") == "mas-trm"
+    assert resolve_framework_key("PDPA") == "pdpa"
+    assert resolve_framework_key("Act 709") == "pdpa"
+    assert resolve_framework_key("Personal Data Protection Act 2010") == "pdpa"
+    assert resolve_framework_key("Act A1727") == "pdpa"
 
 
 def test_unknown_framework_raises():
@@ -61,6 +66,17 @@ def test_rmit_mandatory_guidance_split():
     types = [c.extra["type"] for c in rmit.controls]
     assert types.count("S") == 111
     assert types.count("G") == 10
+
+
+def test_pdpa_principles_and_amendment_duties():
+    """PDPA catalog: 7 principles at ss6-12 + 4 Amendment Act A1727 duties."""
+    pdpa = load_framework("pdpa")
+    principle_ids = [c.id for c in pdpa.controls if not c.id.startswith("A.")]
+    duty_ids = [c.id for c in pdpa.controls if c.id.startswith("A.")]
+    assert principle_ids == ["6", "7", "8", "9", "10", "11", "12"]
+    assert duty_ids == ["A.1", "A.2", "A.3", "A.4"]
+    for control in pdpa.controls:
+        assert control.extra.get("parent_label"), control.id
 
 
 def test_cis_safeguards_carry_metadata():

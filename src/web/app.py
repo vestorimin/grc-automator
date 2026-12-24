@@ -492,7 +492,7 @@ def browse_controls(key: str, q: str = "", group: str = "") -> list[dict]:
 _DOMAIN_GROUPS = {
     "infosec": ("Information security", ["iso27001", "nist-csf", "cis-controls", "nist-sp800-53"]),
     "ai-governance": ("AI governance", ["iso42001", "genai-profile", "nist-ai-rmf"]),
-    "malaysian-regulation": ("Malaysian regulation", ["bnm-rmit", "mas-trm"]),
+    "malaysian-regulation": ("Malaysian regulation", ["bnm-rmit", "mas-trm", "pdpa"]),
 }
 
 

@@ -1,0 +1,28 @@
+# Example declared control states for a PDPA (Act 709) gap analysis.
+# Clause IDs reference frameworks/pdpa.yaml (verified catalog); the same status
+# vocabulary as the ISO/RMIT example files applies. Demonstrates how a Malaysian
+# data-protection assessment looks side by side with the ISMS and RMiT ones.
+# Usage: python -m src.cli gap-analysis --framework pdpa --input data/example_pdpa_states.yaml
+controls:
+  '6':
+    status: implemented
+    evidence: "Consent records captured at onboarding for all retail customer processing; lawful-basis register maintained by the privacy office"
+  '7':
+    status: partial
+    evidence: "Privacy notice published on the website and mobile app; in-branch collection points still hand out the legacy printed notice without source disclosure"
+    rationale: "Channel rollout is sequenced - branch notices are being reprinted with the amended content set first"
+  '9':
+    status: implemented
+    evidence: "Encryption at rest and in transit for customer data stores; access restricted by role; processor security clauses verified in the annual vendor review"
+  '10':
+    status: partial
+    evidence: "Retention schedule defined for core banking records; marketing-data deletion job not yet scheduled, so stale campaigns persist past their purpose"
+    rationale: "Deletion automation is queued after the retention schedule sign-off by the data governance committee"
+  A.1:
+    status: not_implemented
+    evidence: "No breach notification runbook or Commissioner reporting template since the duty took effect on 1 June 2025"
+    rationale: "Incident response exists but the regulatory notification step was never added; remediation is scheduled next quarter"
+  A.2:
+    status: not_implemented
+    evidence: "No data protection officer appointed despite exceeding the appointment thresholds; contact details not published"
+    rationale: "Appointment is pending the board's approval of the privacy office restructuring"

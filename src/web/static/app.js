@@ -3044,7 +3044,7 @@ const DOMAIN_CENTERS = {
 
 let connSelection = null; // { type: "node" | "edge", key } or null
 
-// Compact labels for the 9x9 framework matrix — full catalog names are too long
+// Compact labels for the framework matrix — full catalog names are too long
 // for grid headers. Canonical keys stay untouched; only display is shortened.
 const COMPACT_FW_LABELS = {
   "bnm-rmit": "BNM RMiT",
@@ -3056,6 +3056,7 @@ const COMPACT_FW_LABELS = {
   "nist-ai-rmf": "NIST AI RMF",
   "nist-csf": "NIST CSF 2.0",
   "nist-sp800-53": "NIST 800-53",
+  "pdpa": "PDPA (Act 709)",
 };
 
 function fwShort(key) { return COMPACT_FW_LABELS[key] || fwName(key); }

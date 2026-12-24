@@ -1,0 +1,141 @@
+# =============================================================================
+# Personal Data Protection Act 2010 (Act 709), Malaysia — as amended by the
+#   Personal Data Protection (Amendment) Act 2024 (Act A1727).
+# Source document: Act 709 consolidated reprint (pdp.gov.my / AGC); Amendment
+#   Act A1727 (2024), phased into force across three dates in 2025.
+# Scope: the seven Personal Data Protection Principles at sections 6-12 (listed
+#   at section 5), plus four assessable duties introduced or reshaped by A1727.
+# PDPA is Malaysian law. Section numbers and principle names are factual
+#   identifiers; NO verbatim statutory text is reproduced — every requirement
+#   statement below is an original practitioner-written paraphrase produced for
+#   this project. Structure verified 2026-12-24 against the official bilingual
+#   reprint: the seven principles occupy sections 6 through 12 (listed at s5).
+# Amendment status (verified 2026-12-24): A1727 phased in force 1 Jan / 1 Apr /
+#   1 Jun 2025 (all live). Breach notification (new s12B) and DPO appointment
+#   (new s12A) apply since 1 June 2025. Penalties for principle breaches raised
+#   to RM1,000,000 fine and/or 3 years' imprisonment. The PDP Regulations 2013
+#   amendments remain in public consultation (Paper No. 4/2025) — not gazetted;
+#   procedural detail is therefore NOT mapped here.
+# =============================================================================
+framework: pdpa
+name: Personal Data Protection Act 2010 (Act 709, as amended)
+document_reference: Act 709 (PDPA 2010), amended by Act A1727 (2024)
+version: consolidated reprint 2026 + Amendment Act A1727
+publisher: Department of Personal Data Protection of Malaysia (JPDP)
+source_url: https://pdp.gov.my
+license: 'Malaysian law: section IDs and principle names are factual identifiers; requirement statements are original paraphrases'
+verified_date: '2026-12-24'
+scope:
+  status: partial
+  label: Personal Data Protection Principles (ss 6-12) plus Amendment Act A1727 duties
+  detail: >-
+    Maps the seven principles at section level and the assessable duties added
+    or reshaped by the 2024 Amendment Act (breach notification, DPO appointment,
+    processor security duties, sensitive/biometric data). Procedural detail,
+    exemptions and cross-border transfer mechanisms are not mapped; the PDP
+    Regulations 2013 amendments remain in public consultation. Compliance
+    percentages computed from this catalog reflect mapped scope only.
+sections:
+- id: P
+  title: Personal Data Protection Principles (ss 6-12)
+  clause_count: 7
+- id: A
+  title: Amendment Act A1727 duties
+  clause_count: 4
+clauses:
+- id: '6'
+  section: P
+  title: General Principle
+  requirement: >-
+    Personal data may be processed only where a lawful basis exists — typically
+    the data subject's consent for ordinary personal data. Sensitive personal
+    data receives stricter treatment and may be processed only in narrowly
+    defined circumstances. Processing must be fair and lawfully grounded, not
+    merely permitted by silence or convenience.
+- id: '7'
+  section: P
+  title: Notice and Choice Principle
+  requirement: >-
+    At or before collection, the data user must give the data subject a written
+    notice covering who they are, why the data is being processed, whether it
+    may be disclosed to third parties, the classes of data involved, and the
+    sources used. Where consent is required, the data subject must be given a
+    genuine free choice — not a take-it-or-leave-it condition imposed on
+    unrelated services.
+- id: '8'
+  section: P
+  title: Disclosure Principle
+  requirement: >-
+    Personal data must not be disclosed for purposes other than those stated in
+    the notice (or purposes directly related to them). Disclosure to third
+    parties requires the data subject's consent or a defined exception; onward
+    transfer by a recipient is similarly restricted, so data does not travel
+    further than the original purpose allows.
+- id: '9'
+  section: P
+  title: Security Principle
+  requirement: >-
+    Practical steps must be taken to protect personal data against loss,
+    unauthorised or unlawful processing, modification, and disclosure without
+    authorisation. Following the 2024 amendment this duty binds both data
+    controllers and data processors directly — a processor cannot hide behind
+    the controller's programme.
+- id: '10'
+  section: P
+  title: Retention Principle
+  requirement: >-
+    Personal data must not be kept longer than necessary for the purpose for
+    which it was collected. Once the purpose is served, the data must be
+    disposed of or deleted so that it cannot be used, viewed or recovered —
+    retention "just in case" is not a lawful basis.
+- id: '11'
+  section: P
+  title: Data Integrity Principle
+  requirement: >-
+    Reasonable steps must be taken to ensure personal data is accurate,
+    complete and not misleading, having regard to the purpose of processing.
+    Where data becomes inaccurate, incomplete or misleading, processing or
+    disclosure must stop or the data must be corrected, updated or removed.
+- id: '12'
+  section: P
+  title: Access Principle
+  requirement: >-
+    A data subject may request access to the personal data about them held by
+    the data user and request correction of any error. The data user must
+    honour these requests within a reasonable time, subject to defined
+    exceptions — access is a right, not a courtesy.
+- id: A.1
+  section: A
+  title: Breach notification (A1727, new s12B)
+  requirement: >-
+    Where a personal data breach occurs — total or partial loss of control of
+    the data, or unauthorised collection, disclosure or similar activity — and
+    significant harm to the data subject is likely, the controller must notify
+    the Personal Data Protection Commissioner. Where the breach affects data
+    subjects, they must also be informed without undue delay. This duty has
+    applied since 1 June 2025.
+- id: A.2
+  section: A
+  title: Data Protection Officer appointment (A1727, new s12A)
+  requirement: >-
+    A data controller must appoint one or more data protection officers
+    accountable for compliance with the Act; processors above the prescribed
+    thresholds carry the same duty. The officer's contact details must be made
+    available on request. Applies since 1 June 2025.
+- id: A.3
+  section: A
+  title: Processor duties (A1727, s9 as amended)
+  requirement: >-
+    Data processors are directly subject to the Security Principle and must
+    comply with it in their own right, not merely through contract. Controller-
+    processor arrangements must impose security obligations; where a processor
+    causes a breach, the controller's notification duty still applies and the
+    processor must assist in meeting it.
+- id: A.4
+  section: A
+  title: Sensitive data and biometric handling (A1727, s4 as amended)
+  requirement: >-
+    Biometric data is added to the category of sensitive personal data. Its
+    processing therefore attracts the stricter lawful-basis rules that apply to
+    sensitive data generally, and demands heightened handling controls —
+    biometric identifiers are irreplaceable once compromised.

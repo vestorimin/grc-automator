@@ -21,12 +21,12 @@ from src.web.app import app
 EXPECTED_FRAMEWORKS = {
     "iso27001", "nist-csf", "cis-controls", "bnm-rmit",
     "nist-ai-rmf", "iso42001", "genai-profile",
-    "nist-sp800-53", "mas-trm",
+    "nist-sp800-53", "mas-trm", "pdpa",
 }
 EXPECTED_COUNTS = {
     "iso27001": 93, "nist-csf": 106, "cis-controls": 153, "bnm-rmit": 121,
     "nist-ai-rmf": 72, "iso42001": 68, "genai-profile": 212,
-    "nist-sp800-53": 300, "mas-trm": 64,
+    "nist-sp800-53": 300, "mas-trm": 64, "pdpa": 11,
 }
 
 _ENV_KEYS = ("GRC_DB_PATH", "GRC_BASALT_HOST", "GRC_BASALT_PORT")
@@ -520,7 +520,7 @@ def test_crosswalk_empty_for_unmapped_control(api):
     assessment = _create_assessment(api, "Crosswalk: unmapped", framework="iso27001")
     aid = assessment["id"]
     api.put(f"/api/assessments/{aid}/states", json=[
-        {"control_id": "A.5.2", "status": "implemented"}  # no curated mapping
+        {"control_id": "A.5.7", "status": "implemented"}  # no curated mapping in any shipped crosswalk
     ])
 
     body = api.get(f"/api/assessments/{aid}/crosswalk").json()
@@ -579,7 +579,7 @@ def test_derive_endpoint_empty_for_unmapped_control(api):
     assessment = _create_assessment(api, "Derive: unmapped", framework="iso27001")
     aid = assessment["id"]
     api.put(f"/api/assessments/{aid}/states", json=[
-        {"control_id": "A.5.2", "status": "implemented"}  # no curated mapping
+        {"control_id": "A.5.7", "status": "implemented"}  # no curated mapping in any shipped crosswalk
     ])
 
     body = api.get(f"/api/assessments/{aid}/derive").json()

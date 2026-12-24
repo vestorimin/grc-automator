@@ -4,7 +4,7 @@
 
 **An ISMS automation workbench for GRC practitioners.** Declare control states once — the toolkit derives gap analyses, Statements of Applicability, risk registers with treatment decisions, vendor assessments and timestamped infrastructure evidence. Every derived artifact is labelled provisional until a human reviews it; nothing is fabricated, nothing is silently decided.
 
-- **Nine verified framework catalogs** — ISO/IEC 27001 & 42001, NIST CSF 2.0 / AI RMF / GenAI Profile / SP 800-53 Rev 5, BNM RMiT, CIS Controls v8, MAS TRM — each verified against authoritative sources before use
+- **Ten verified framework catalogs** — ISO/IEC 27001 & 42001, NIST CSF 2.0 / AI RMF / GenAI Profile / SP 800-53 Rev 5, BNM RMiT, MAS TRM, Malaysia's PDPA (Act 709, as amended), CIS Controls v8 — each verified against authoritative sources before use
 - **Honesty by design** — pending decisions are counted, undecided treatments surfaced (never hidden), working-draft labels on every generated document
 - **Sovereign AI** — the assistant runs against a local LLM on your own network; assessment data never leaves it
 - **Self-auditing evidence** — scheduled probes record TLS expiry, security headers, declared-port exposure and backup freshness as dated, trendable snapshots
@@ -17,7 +17,7 @@ Design rationale and layering decisions: [`docs/ARCHITECTURE.md`](docs/ARCHITECT
 
 ## Why This Exists
 
-Senior GRC professionals juggle multiple frameworks (ISO 27001, NIST CSF, BNM RMiT, CIS Controls) with overlapping but differently-worded controls. This tool:
+Senior GRC professionals juggle multiple frameworks (ISO 27001, NIST CSF, BNM RMiT, Malaysia's PDPA, CIS Controls) with overlapping but differently-worded controls. This tool:
 
 - **Maps controls** across frameworks so you assess once and report many
 - **Scores risk** using a structured methodology (likelihood × impact)
@@ -28,7 +28,7 @@ Senior GRC professionals juggle multiple frameworks (ISO 27001, NIST CSF, BNM RM
 
 | Module | Description |
 |--------|-------------|
-| `frameworks` | Control definitions for nine frameworks — see Framework Coverage below |
+| `frameworks` | Control definitions for ten frameworks — see Framework Coverage below |
 | `gap_analyzer` | Compare current state against any framework, output gap report |
 | `soa` | ISO/IEC 27001 Statement of Applicability generator (clause 6.1.3(d)) — CSV/PDF/DOCX from assessment declarations |
 | `risk_scorer` | Inherent/residual risk calculation with configurable matrices |
@@ -39,7 +39,7 @@ Senior GRC professionals juggle multiple frameworks (ISO 27001, NIST CSF, BNM RM
 | `web` | Dashboard + JSON API: assessments, gap/maturity visualizations, risk register, TPSA, AI chat |
 | `probes` | Scheduled infrastructure evidence probes — TLS expiry, security headers, reachability, declared-port exposure, backup freshness — with timestamped results and trend lines |
 | `servicenow` | Demo Table API sync: push risks/actions to ServiceNow, pull remote changes back; conflicts logged, never auto-resolved; built-in mock keeps the demo fully offline |
-| `demo-seed` | One-command demo workspace: fictional ISO + RMiT assessments, risk register with treatment decisions, scored TPSA vendor — labelled fictional, never duplicates an existing run |
+| `demo-seed` | One-command demo workspace: fictional ISO + RMiT + PDPA assessments, risk register with treatment decisions, scored TPSA vendor — labelled fictional, never duplicates an existing run |
 
 ## Quick Start
 
@@ -104,9 +104,10 @@ python -m src.cli serve         # open http://localhost:8090 and explore
 What lands in the database, all sourced from the shipped example files under
 `data/`:
 
-- **Two assessments** — a fictional bank's ISO 27001 ISMS assessment (7 declared
-  control states) and BNM RMiT assessment (4 clauses, with rationale text), so
-  gap analysis, coverage and maturity views are populated immediately.
+- **Three assessments** — a fictional bank's ISO 27001 ISMS assessment (7 declared
+  control states), BNM RMiT assessment (4 clauses, with rationale text) and PDPA
+  (Act 709) assessment (6 declarations spanning implemented/partial/not-implemented),
+  so gap analysis, coverage and maturity views are populated immediately.
 - **A risk register with treatment decisions** — three risks linked to controls
   (two mitigated, one undecided), plus one standalone risk with a transfer
   decision; the undecided entry is surfaced, never hidden.
@@ -155,12 +156,13 @@ grc-automator/
 | NIST GenAI Profile | 212 actions across 49 subcategories (Generative AI and AI-enabled systems) | NIST Generative AI Profile companion to the AI RMF |
 | NIST SP 800-53 Rev 5 | 300 active base controls across 20 families (enhancements excluded by design) | NIST SP 800-53 Rev 5, official OSCAL catalog Release 5.2.0 |
 | MAS TRM (2021) | 64 clauses — 61 subsections (Sections 3–15) + Annexes A/B/C | Monetary Authority of Singapore Technology Risk Management Guidelines |
+| PDPA (Act 709) | 11 units — 7 principles (ss6–12) + 4 Amendment Act A1727 duties (A.1–A.4), in force since 1 Jun 2025 | Personal Data Protection Act 2010 (Malaysia), as amended |
 
 All catalogs were verified against authoritative sources before use; each YAML file
 carries its publisher, version and verification date in the header. Licensing
 stances differ per publisher (NIST is public domain and reproduced verbatim; ISO,
-BNM and MAS content is cited by clause with original descriptions) — details in
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+BNM, MAS and Malaysian statutory content is cited by clause with original
+paraphrases) — details in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## AI Assistant
 
@@ -193,8 +195,9 @@ What you can do in the browser:
 - **Coverage ripple & curated crosswalk**: declaring a control surfaces the
   requirements it also addresses in other frameworks — standard-sanctioned
   references within a catalog, plus hand-curated pairings (e.g. BNM RMiT ↔ ISO
-  27001) with an original rationale and an explicit candidate/verified status, so
-  SME-reviewed mappings are never confused with drafts.
+  27001, PDPA principles ↔ ISO 27001 Annex A) with an original rationale and an
+  explicit candidate/verified status, so SME-reviewed mappings are never confused
+  with drafts.
 - **Statement of Applicability**: for ISO 27001 assessments, an SoA panel shows
   the clause 6.1.3(d) decision per control (applied / excluded / pending) with
   one-click CSV/PDF/DOCX downloads; non-ISO assessments get an honest note

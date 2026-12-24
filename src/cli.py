@@ -389,6 +389,7 @@ def risk_candidates_command(assessment_id: int, as_json: bool) -> None:
 DEMO_NOTE = "Seeded demo data (fictional) via 'grc-automator demo-seed' - for evaluation only."
 DEMO_ISO_NAME = "Demo Bank Berhad - ISMS Assessment"
 DEMO_RMIT_NAME = "Demo Bank Berhad - RMiT Assessment"
+DEMO_PDPA_NAME = "Demo Bank Berhad - PDPA Assessment"
 DEMO_VENDOR_NAME = "Acme Cloud Sdn Bhd"
 
 
@@ -475,24 +476,29 @@ def _demo_risk_rows() -> list[dict]:
 def demo_seed_command(as_json: bool) -> None:
     """Seed a realistic demo workspace from the shipped example files.
 
-    Creates an ISO/IEC 27001 assessment and a BNM RMiT assessment with declared
-    control states, a risk register demonstrating the treatment vocabulary
-    (including one undecided entry), and a scored TPSA vendor. All content is
-    fictional demo data - labelled as such in the database and in this output.
+    Creates an ISO/IEC 27001 assessment, a BNM RMiT assessment and a PDPA
+    (Act 709) assessment with declared control states, a risk register
+    demonstrating the treatment vocabulary (including one undecided entry),
+    and a scored TPSA vendor. All content is fictional demo data - labelled
+    as such in the database and in this output.
 
     Fails if the demo names already exist; nothing is written unless every
     input validates first.
     """
     iso_key = resolve_framework_key("iso27001")
     rmit_key = resolve_framework_key("rmit")
+    pdpa_key = resolve_framework_key("pdpa")
     iso_catalog = load_framework(iso_key)
     rmit_catalog = load_framework(rmit_key)
+    pdpa_catalog = load_framework(pdpa_key)
 
     # Validate everything before touching the database.
     iso_states = gap_analyzer.parse_input_file(resolve_path("data/example_control_states.yaml"))
     _demo_fail_unknown(iso_states, iso_catalog, "data/example_control_states.yaml")
     rmit_states = gap_analyzer.parse_input_file(resolve_path("data/example_rmit_states.yaml"))
     _demo_fail_unknown(rmit_states, rmit_catalog, "data/example_rmit_states.yaml")
+    pdpa_states = gap_analyzer.parse_input_file(resolve_path("data/example_pdpa_states.yaml"))
+    _demo_fail_unknown(pdpa_states, pdpa_catalog, "data/example_pdpa_states.yaml")
 
     try:
         answers = tpsa_engine.load_answers(resolve_path("data/example_tpsa_answers.yaml"))
@@ -508,7 +514,7 @@ def demo_seed_command(as_json: bool) -> None:
     engine = init_db()  # idempotent create_all — also runs pending column migrations
     session = get_session(engine)
     try:
-        for name in (DEMO_ISO_NAME, DEMO_RMIT_NAME):
+        for name in (DEMO_ISO_NAME, DEMO_RMIT_NAME, DEMO_PDPA_NAME):
             if session.query(Assessment).filter(Assessment.name == name).first() is not None:
                 raise click.ClickException(
                     f"assessment '{name}' already exists - demo data looks seeded; "
@@ -522,10 +528,11 @@ def demo_seed_command(as_json: bool) -> None:
 
         iso = Assessment(name=DEMO_ISO_NAME, framework=iso_key, notes=DEMO_NOTE)
         rmit = Assessment(name=DEMO_RMIT_NAME, framework=rmit_key, notes=DEMO_NOTE)
-        session.add_all([iso, rmit])
+        pdpa = Assessment(name=DEMO_PDPA_NAME, framework=pdpa_key, notes=DEMO_NOTE)
+        session.add_all([iso, rmit, pdpa])
         session.flush()  # assign ids before linking states and risks
 
-        for assessment, states in ((iso, iso_states), (rmit, rmit_states)):
+        for assessment, states in ((iso, iso_states), (rmit, rmit_states), (pdpa, pdpa_states)):
             session.add_all([
                 ControlState(
                     assessment_id=assessment.id,
@@ -563,7 +570,7 @@ def demo_seed_command(as_json: bool) -> None:
             for question_id, answer in sorted(answers.items())
         ])
         session.commit()
-        ids = {"iso": iso.id, "rmit": rmit.id, "vendor": vendor.id}
+        ids = {"iso": iso.id, "rmit": rmit.id, "pdpa": pdpa.id, "vendor": vendor.id}
     finally:
         session.close()
 
@@ -572,9 +579,11 @@ def demo_seed_command(as_json: bool) -> None:
         "note": DEMO_NOTE,
         "iso_assessment_id": ids["iso"],
         "rmit_assessment_id": ids["rmit"],
+        "pdpa_assessment_id": ids["pdpa"],
         "vendor_id": ids["vendor"],
         "iso_declarations": len(iso_states),
         "rmit_declarations": len(rmit_states),
+        "pdpa_declarations": len(pdpa_states),
         "risk_entries": len(risk_rows),
         "vendor_responses": len(answers),
         "tpsa_overall_score": tpsa_result["overall_score"],
@@ -595,6 +604,7 @@ def demo_seed_command(as_json: bool) -> None:
     console.print(f"[green]Demo workspace seeded.[/green] {DEMO_NOTE}")
     console.print(f"  ISO/IEC 27001 assessment #{ids['iso']}: {DEMO_ISO_NAME} ({len(iso_states)} declarations)")
     console.print(f"  BNM RMiT assessment #{ids['rmit']}: {DEMO_RMIT_NAME} ({len(rmit_states)} declarations)")
+    console.print(f"  PDPA (Act 709) assessment #{ids['pdpa']}: {DEMO_PDPA_NAME} ({len(pdpa_states)} declarations)")
     console.print(f"  Risk register: {len(risk_rows)} entries (3 linked, 1 standalone) - treatments: {treatment_text}")
     console.print(
         f"  TPSA vendor #{ids['vendor']}: {DEMO_VENDOR_NAME} ({len(answers)} responses) - "

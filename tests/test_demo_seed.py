@@ -1,8 +1,9 @@
 """Tests for the demo-seed command (v0.7.1).
 
 Covers: one-command seeding of a realistic demo workspace from the shipped
-example files (ISO + RMiT assessments, risk register with treatment decisions,
-scored TPSA vendor), the validate-before-write guarantee, and the re-run guard.
+example files (ISO + RMiT + PDPA assessments, risk register with treatment
+decisions, scored TPSA vendor), the validate-before-write guarantee, and the
+re-run guard.
 
 Honesty rules under test: all seeded content is labelled fictional; the
 undecided risk stays undecided (treatment NULL); standalone risks keep NULL
@@ -54,9 +55,11 @@ def test_demo_seed_json_payload_and_database(tmp_path, monkeypatch):
     # Fictional-data labelling is part of the payload contract.
     assert "fictional" in payload["note"] and "demo-seed" in payload["note"]
     # Counts mirror the shipped example files (data/example_control_states.yaml:
-    # 7 declarations, data/example_rmit_states.yaml: 4, answers file: 15).
+    # 7 declarations, data/example_rmit_states.yaml: 4,
+    # data/example_pdpa_states.yaml: 6, answers file: 15).
     assert payload["iso_declarations"] == 7
     assert payload["rmit_declarations"] == 4
+    assert payload["pdpa_declarations"] == 6
     assert payload["risk_entries"] == 4
     assert payload["vendor_responses"] == 15
     assert isinstance(payload["tpsa_overall_score"], (int, float))
@@ -65,23 +68,27 @@ def test_demo_seed_json_payload_and_database(tmp_path, monkeypatch):
 
     assessments = {a.name: a for a in _rows(Assessment, db_path)}
     assert set(assessments) == {"Demo Bank Berhad - ISMS Assessment",
-                                "Demo Bank Berhad - RMiT Assessment"}
+                                "Demo Bank Berhad - RMiT Assessment",
+                                "Demo Bank Berhad - PDPA Assessment"}
     frameworks = {a.framework for a in assessments.values()}
-    assert frameworks == {"iso27001", "bnm-rmit"}  # alias 'rmit' resolved to the catalog key
+    # alias 'rmit' resolved to the catalog key; 'pdpa' likewise.
+    assert frameworks == {"iso27001", "bnm-rmit", "pdpa"}
     for assessment in assessments.values():
         assert "fictional" in assessment.notes  # demo label persisted, not just printed
 
     iso_id = assessments["Demo Bank Berhad - ISMS Assessment"].id
     rmit_id = assessments["Demo Bank Berhad - RMiT Assessment"].id
+    pdpa_id = assessments["Demo Bank Berhad - PDPA Assessment"].id
     states = _rows(ControlState, db_path)
     assert sum(1 for s in states if s.assessment_id == iso_id) == 7
     assert sum(1 for s in states if s.assessment_id == rmit_id) == 4
+    assert sum(1 for s in states if s.assessment_id == pdpa_id) == 6
     # Every seeded control ID really exists in its catalog.
-    iso_catalog = load_framework("iso27001")
-    rmit_catalog = load_framework("bnm-rmit")
+    catalogs = {iso_id: load_framework("iso27001"),
+                rmit_id: load_framework("bnm-rmit"),
+                pdpa_id: load_framework("pdpa")}
     for state in states:
-        catalog = iso_catalog if state.assessment_id == iso_id else rmit_catalog
-        assert catalog.get(state.control_id) is not None
+        assert catalogs[state.assessment_id].get(state.control_id) is not None
 
     risks = _rows(RiskEntry, db_path)
     assert len(risks) == 4
@@ -141,7 +148,7 @@ def test_demo_seed_refuses_second_run(tmp_path, monkeypatch):
     assert "already exists" in second.output
 
     # The refused run wrote nothing: counts are exactly the first seed's.
-    assert len(_rows(Assessment, db_path)) == 2
+    assert len(_rows(Assessment, db_path)) == 3
     assert len(_rows(RiskEntry, db_path)) == 4
     assert len(_rows(Vendor, db_path)) == 1
 

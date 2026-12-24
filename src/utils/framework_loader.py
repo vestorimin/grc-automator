@@ -23,6 +23,7 @@ FRAMEWORK_FILES = {
     "genai-profile": "genai_profile.yaml",
     "nist-sp800-53": "nist_sp800_53.yaml",
     "mas-trm": "mas_trm.yaml",
+    "pdpa": "pdpa.yaml",
 }
 
 # Friendly aliases (matched after lowercasing and stripping non-alphanumerics).
@@ -44,6 +45,10 @@ ALIASES = {
     "mas-trm": {
         "trm", "mas", "mastrm", "mastrmguidelines", "technologyriskmanagement",
         "masguidelines",
+    },
+    "pdpa": {
+        "pdpa", "act709", "pdpa2010", "pdp", "personaldataprotectionact",
+        "personaldataprotectionact2010", "pdpaamendment", "acta1727",
     },
 }
 
@@ -252,6 +257,24 @@ def load_framework(key: str) -> FrameworkCatalog:
         # 64 units: 61 subsections (Sections 3-15) + Annexes A/B/C. Each clause
         # carries its own verbatim heading title; there is no S/G type split
         # because TRM is guidance throughout ("should" language).
+        section_titles = {str(s["id"]): s["title"] for s in data.get("sections", [])}
+        controls = [
+            Control(
+                id=str(c["id"]),
+                framework=key,
+                title=c["title"],
+                statement=c["requirement"],
+                parent=str(c["section"]),
+                extra={
+                    "parent_label": section_titles.get(str(c["section"]), ""),
+                },
+            )
+            for c in data["clauses"]
+        ]
+        unit = "clause"
+    elif key == "pdpa":
+        # 11 units: the seven Personal Data Protection Principles (ss 6-12) plus
+        # four assessable duties introduced/reshaped by Amendment Act A1727.
         section_titles = {str(s["id"]): s["title"] for s in data.get("sections", [])}
         controls = [
             Control(
