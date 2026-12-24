@@ -307,6 +307,28 @@ def test_risk_summary_counts(risk_api):
     assert summary["residual_unscored"] == sum(1 for r in risks if r["residual"] is None)
 
 
+def test_risk_summary_exposes_matrix_thresholds(risk_api):
+    """The summary carries the server's band thresholds so client-side heatmap
+    colours/legends never diverge from server verdicts (risk-heatmap.md §4)."""
+    summary = risk_api.get("/api/risk-summary").json()
+    thresholds = summary["matrix"]["thresholds"]
+    assert thresholds == {"low": 6, "medium": 12, "high": 19}  # settings.yaml defaults
+
+    def expected_band(score):
+        if score <= thresholds["low"]:
+            return "Low"
+        if score <= thresholds["medium"]:
+            return "Medium"
+        if score <= thresholds["high"]:
+            return "High"
+        return "Critical"
+
+    # Consistency: every listed risk's server-assigned band matches the exposed
+    # thresholds — the frontend derives its displays from exactly these numbers.
+    for r in risk_api.get("/api/risks").json():
+        assert r["inherent"]["band"] == expected_band(r["inherent"]["score"])
+
+
 def test_patch_full_replacement_clears_new_fields(risk_api):
     aid = _create_assessment(risk_api, "PATCH semantics baseline")["id"]
     created = risk_api.post("/api/risks", json={

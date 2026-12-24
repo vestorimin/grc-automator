@@ -441,10 +441,10 @@
         </table>
       </div>
 
-      <div class="panel">
+      <div class="panel" id="register-panel">
         <div class="panel-head">
           <h2>Risk register</h2>
-          <span class="hint">bands: low &le;6 &middot; medium &le;12 &middot; high &le;19 &middot; critical &ge;20 (inherent)</span>
+          <span class="hint" id="risk-bands-hint">bands: low &le;6 &middot; medium &le;12 &middot; high &le;19 &middot; critical &ge;20 (inherent)</span>
         </div>
         <p class="hint" id="risk-summary-hint"></p>
         <div class="form-grid">
@@ -457,6 +457,12 @@
           </div>
         </div>
         <p class="hint">Working draft &mdash; requires ISMS-owner review and approval before use as an audit artifact. Undecided treatments are included and labelled.</p>
+        <!-- Drill-down banner (spec: docs/specs/risk-heatmap.md §3). Transient view
+             state only — states shown/total plainly, never hides the register silently. -->
+        <div class="filter-banner" id="heatmap-filter" hidden>
+          <span id="heatmap-filter-text"></span>
+          <button type="button" class="btn small" id="heatmap-filter-clear">Clear filter</button>
+        </div>
         <table class="table" id="risk-table">
           <thead><tr><th>Title</th><th>Inherent</th><th>Residual</th><th>Treatment</th><th>Owner</th><th>Status</th><th>Source</th><th></th></tr></thead>
           <tbody></tbody>
@@ -512,15 +518,24 @@
       </div>
 
       <div class="panel">
-        <h2>Inherent risk heatmap</h2>
-        <div id="heatmap" class="heatmap"></div>
-        <div class="heatmap-legend">
-          <span class="hm-key"><span class="hm-swatch" data-band="low"></span>Low 1&ndash;6</span>
-          <span class="hm-key"><span class="hm-swatch" data-band="medium"></span>Medium 7&ndash;12</span>
-          <span class="hm-key"><span class="hm-swatch" data-band="high"></span>High 13&ndash;19</span>
-          <span class="hm-key"><span class="hm-swatch" data-band="critical"></span>Critical 20&ndash;25</span>
+        <div class="panel-head">
+          <h2>Risk heatmap</h2>
+          <!-- View toggle (spec: docs/specs/risk-heatmap.md §2). Residual plots only
+               scored residuals; unscored risks are stated, never placed. -->
+          <div class="btn-row" id="heatmap-view-toggle">
+            <button type="button" class="btn small primary" id="hm-view-inherent" aria-pressed="true">Inherent</button>
+            <button type="button" class="btn small" id="hm-view-residual" aria-pressed="false">Residual</button>
+          </div>
         </div>
-        <p class="hint">Rows: likelihood (5 = almost certain &rarr; 1 = rare). Columns: impact (1 = minor &rarr; 5 = severe). Cell colour is the inherent band (likelihood &times; impact); cell numbers count registered risks.</p>
+        <div id="heatmap" class="heatmap"></div>
+        <p class="hint" id="heatmap-note" hidden></p>
+        <div class="heatmap-legend">
+          <span class="hm-key"><span class="hm-swatch" data-band="low"></span><span id="hm-range-low">Low 1&ndash;6</span></span>
+          <span class="hm-key"><span class="hm-swatch" data-band="medium"></span><span id="hm-range-medium">Medium 7&ndash;12</span></span>
+          <span class="hm-key"><span class="hm-swatch" data-band="high"></span><span id="hm-range-high">High 13&ndash;19</span></span>
+          <span class="hm-key"><span class="hm-swatch" data-band="critical"></span><span id="hm-range-critical">Critical 20&ndash;25</span></span>
+        </div>
+        <p class="hint">Rows: likelihood (5 = almost certain &rarr; 1 = rare). Columns: impact (1 = minor &rarr; 5 = severe). Cell colour is the band of the plotted score (likelihood &times; impact); cell numbers count registered risks in the current view. Click a counted cell to filter the register above.</p>
       </div>
     </section>
 

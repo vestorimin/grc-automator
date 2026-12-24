@@ -556,6 +556,33 @@ label.checkbox { color: var(--muted); font-size: 12.5px; display: flex; gap: 6px
 .hm-key { display: inline-flex; align-items: center; gap: 6px; }
 .hm-swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 
+/* Drill-down states (spec: docs/specs/risk-heatmap.md §3). Only counted cells are
+   clickable; the selected cell keeps an outline while its filter is active. */
+.heatmap .cell.clickable { cursor: pointer; }
+.heatmap .cell.clickable:hover { outline: 2px solid rgba(255, 255, 255, 0.4); outline-offset: -2px; }
+.heatmap .cell.selected { outline: 3px solid #fff; outline-offset: -3px; }
+
+/* Filter banner above the register table — neutral counterpart of .suggest-banner.
+   The author-origin display:flex would override the UA [hidden] rule, so hide
+   explicitly (same lesson as .suggest-banner[hidden], styles.css §treatment-link). */
+.filter-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+.filter-banner[hidden] { display: none; }
+
+/* Drill-down scrolls to the register; clear the sticky header like #actions-panel. */
+#register-panel { scroll-margin-top: 64px; }
+
 /* ---------- chat ---------- */
 
 #chat-answer {

@@ -2004,6 +2004,10 @@ async function loadRisks() {
   loadRiskSummary(); // independent fetch; a failure just leaves the hint blank
   riskRegisterCache = risks; // feeds the corrective-actions risk select (§9)
   fillActionRiskSelect();
+  // §3: a reload invalidates any drill-down coordinate — scores may have changed
+  // under it, so a stale cell must never silently hide rows.
+  heatmapFilter = null;
+  applyHeatmapFilter();
 
   const tbody = $("#risk-table tbody");
   tbody.innerHTML = "";
@@ -2019,6 +2023,14 @@ async function loadRisks() {
   }
   for (const r of risks) {
     const tr = document.createElement("tr");
+    // Drill-down coordinates (spec: docs/specs/risk-heatmap.md §3). Both views'
+    // positions are stored so switching view mode never needs a re-fetch; the
+    // residual attributes stay empty when unscored — such a row is simply not
+    // matchable in residual view, which is the honest state.
+    tr.dataset.inherentL = String(r.inherent.likelihood);
+    tr.dataset.inherentI = String(r.inherent.impact);
+    tr.dataset.residualL = r.residual ? String(r.residual.likelihood) : "";
+    tr.dataset.residualI = r.residual ? String(r.residual.impact) : "";
     tr.appendChild(cell(r.title));
 
     const inherentTd = document.createElement("td");
@@ -2093,14 +2105,65 @@ async function loadRisks() {
   await loadActions(); // after the register loads, so the action select is populated
 }
 
+// ---------------------------------------------------------------------------
+// Heatmap view state (spec: docs/specs/risk-heatmap.md §2–§4). Both the view
+// mode and the drill-down filter are transient UI state — never persisted,
+// reset on reload. Band thresholds come from /api/risk-summary so cell colours,
+// legend ranges and the register hint all match the server's banding; the
+// built-in values are the previous hardcoded defaults (degrade to today's).
+// ---------------------------------------------------------------------------
+
+let heatmapView = "inherent"; // "inherent" | "residual"
+let heatmapFilter = null;     // {likelihood, impact} or null — active drill-down cell
+let bandThresholds = { low: 6, medium: 12, high: 19 };
+
+function bandForScore(score) {
+  return score <= bandThresholds.low ? "low"
+    : score <= bandThresholds.medium ? "medium"
+    : score <= bandThresholds.high ? "high"
+    : "critical";
+}
+
+// Push server thresholds into every threshold-dependent display (§4). Called
+// from loadRiskSummary; the HTML defaults already show the built-in values.
+function updateBandDisplays(t) {
+  bandThresholds = t;
+  $("#risk-bands-hint").textContent =
+    `bands: low ≤${t.low} · medium ≤${t.medium} · high ≤${t.high} · critical ≥${t.high + 1} (inherent)`;
+  $("#hm-range-low").textContent = `Low 1–${t.low}`;
+  $("#hm-range-medium").textContent = `Medium ${t.low + 1}–${t.medium}`;
+  $("#hm-range-high").textContent = `High ${t.medium + 1}–${t.high}`;
+  $("#hm-range-critical").textContent = `Critical ${t.high + 1}–25`;
+  // Cell colours read the same cache — re-render immediately so they never lag
+  // the legend/hint when server thresholds differ from the built-in defaults (§4).
+  if (riskRegisterCache.length) renderHeatmap(riskRegisterCache);
+}
+
 function renderHeatmap(risks) {
   const grid = $("#heatmap");
   grid.innerHTML = "";
-  // Counts by inherent likelihood (rows, 5→1) x impact (cols, 1→5).
+  // Counts by plotted likelihood (rows, 5→1) x impact (cols, 1→5) for the
+  // current view. Residual mode counts only risks carrying a full residual
+  // score; unscored risks are stated in the note, never placed (§2 honesty).
   const counts = Array.from({ length: 5 }, () => Array(5).fill(0));
+  let unscored = 0;
   for (const r of risks) {
-    counts[r.inherent.likelihood - 1][r.inherent.impact - 1] += 1;
+    if (heatmapView === "residual") {
+      if (!r.residual) { unscored += 1; continue; }
+      counts[r.residual.likelihood - 1][r.residual.impact - 1] += 1;
+    } else {
+      counts[r.inherent.likelihood - 1][r.inherent.impact - 1] += 1;
+    }
   }
+  const note = $("#heatmap-note");
+  if (heatmapView === "residual" && unscored > 0) {
+    note.textContent = `${unscored} of ${risks.length} risks have no residual score yet — not plotted in this view.`;
+    note.hidden = false;
+  } else {
+    note.textContent = "";
+    note.hidden = true;
+  }
+
   grid.appendChild(document.createElement("div")); // corner
   for (let impact = 1; impact <= 5; impact++) {
     const label = document.createElement("div");
@@ -2114,22 +2177,93 @@ function renderHeatmap(risks) {
     rowLabel.textContent = `L${likelihood}`;
     grid.appendChild(rowLabel);
     for (let impact = 1; impact <= 5; impact++) {
-      const scoreValue = likelihood * impact;
-      const band = scoreValue <= 6 ? "low" : scoreValue <= 12 ? "medium" : scoreValue <= 19 ? "high" : "critical";
+      const count = counts[likelihood - 1][impact - 1];
+      const band = bandForScore(likelihood * impact);
       const div = document.createElement("div");
       div.className = "cell";
-      div.style.background = BAND_COLORS[band];
-      div.textContent = counts[likelihood - 1][impact - 1] || "";
+      div.style.background = BAND_COLORS[band]; // CSSOM write — CSP-safe (§boot)
+      div.textContent = count || "";
+      if (count > 0) {
+        // Drill-down (§3): only counted cells are clickable; the click filters
+        // the register to exactly this view's L×I pair.
+        div.classList.add("clickable");
+        div.title = `Filter register: ${heatmapView} L${likelihood} × I${impact} (${count} risk${count === 1 ? "" : "s"})`;
+        div.addEventListener("click", () => toggleHeatmapFilter(likelihood, impact));
+      }
+      if (heatmapFilter && heatmapFilter.likelihood === likelihood && heatmapFilter.impact === impact) {
+        div.classList.add("selected");
+      }
       grid.appendChild(div);
     }
   }
 }
+
+function setHeatmapView(view) {
+  if (heatmapView === view) return;
+  heatmapView = view;
+  $("#hm-view-inherent").classList.toggle("primary", view === "inherent");
+  $("#hm-view-residual").classList.toggle("primary", view === "residual");
+  $("#hm-view-inherent").setAttribute("aria-pressed", String(view === "inherent"));
+  $("#hm-view-residual").setAttribute("aria-pressed", String(view === "residual"));
+  // §3: switching views clears the drill-down — the filter's coordinates belong
+  // to the previous view's scores.
+  heatmapFilter = null;
+  applyHeatmapFilter();
+  renderHeatmap(riskRegisterCache);
+}
+
+function toggleHeatmapFilter(likelihood, impact) {
+  const same = heatmapFilter && heatmapFilter.likelihood === likelihood && heatmapFilter.impact === impact;
+  heatmapFilter = same ? null : { likelihood, impact };
+  applyHeatmapFilter();
+  renderHeatmap(riskRegisterCache); // move the selected outline (or drop it)
+  if (!same) $("#register-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// Show/hide register rows against the active filter; the banner always states
+// both numbers so a filtered view is never mistaken for the whole register (§5).
+function applyHeatmapFilter() {
+  const banner = $("#heatmap-filter");
+  const rows = $$("#risk-table tbody tr");
+  if (!heatmapFilter) {
+    banner.hidden = true;
+    for (const tr of rows) tr.hidden = false;
+    return;
+  }
+  const viewLabel = heatmapView === "residual" ? "residual" : "inherent";
+  let shown = 0;
+  for (const tr of rows) {
+    const l = heatmapView === "residual" ? tr.dataset.residualL : tr.dataset.inherentL;
+    const i = heatmapView === "residual" ? tr.dataset.residualI : tr.dataset.inherentI;
+    const match = l !== "" && Number(l) === heatmapFilter.likelihood && Number(i) === heatmapFilter.impact;
+    tr.hidden = !match;
+    if (match) shown += 1;
+  }
+  $("#heatmap-filter-text").textContent =
+    `Showing ${shown} of ${rows.length} registered risks — ${viewLabel} L${heatmapFilter.likelihood} × I${heatmapFilter.impact}`;
+  banner.hidden = false;
+}
+
+$("#hm-view-inherent").addEventListener("click", () => setHeatmapView("inherent"));
+$("#hm-view-residual").addEventListener("click", () => setHeatmapView("residual"));
+$("#heatmap-filter-clear").addEventListener("click", () => {
+  heatmapFilter = null;
+  applyHeatmapFilter();
+  renderHeatmap(riskRegisterCache); // drop the selected outline
+});
 
 // One-line register overview above the table; undecided treatments are part
 // of the summary, never silently dropped.
 async function loadRiskSummary() {
   try {
     const s = await api("/api/risk-summary");
+    // Single source of truth for band boundaries (risk-heatmap.md §4): cache the
+    // server's matrix so cell colours, legend ranges and the register hint agree.
+    // On failure or a missing key, the built-in defaults stand — same values as
+    // before this feature, never something invented.
+    if (s.matrix && s.matrix.thresholds) {
+      updateBandDisplays(s.matrix.thresholds);
+    }
     const bands = s.by_inherent_band;
     const decided = Object.entries(s.by_treatment)
       .filter(([, count]) => count > 0)

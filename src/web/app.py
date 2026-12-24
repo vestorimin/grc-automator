@@ -1358,6 +1358,13 @@ def risk_summary() -> dict:
             for entry in entries
             if entry.treatment == "mitigate" and entry.id not in actioned_risk_ids
         )
+        # Band thresholds from the same matrix that bands every risk payload, so
+        # client-side heatmap colours/legends never diverge from server verdicts
+        # (spec: docs/specs/risk-heatmap.md §4). Read-time projection, nothing stored.
+        matrix = _state["matrix"]
+        summary["matrix"] = {
+            "thresholds": {"low": matrix.low, "medium": matrix.medium, "high": matrix.high}
+        }
         return summary
 
 
