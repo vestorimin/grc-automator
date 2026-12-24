@@ -171,7 +171,7 @@ documents why a Tailscale *sidecar* would be the wrong shape (it needs
 
 ### D10 — Tests as the quality gate
 
-The suite (332 tests) covers engines, API endpoints and CLI wiring with fake
+The suite (443 tests) covers engines, API endpoints and CLI wiring with fake
 transports and in-memory/temp databases — no network, no LLM required. GitHub
 Actions runs it on every push to `main` and on PRs; CI green is a release
 prerequisite. There is no separate linter — the suite is the gate.

@@ -38,6 +38,8 @@ Senior GRC professionals juggle multiple frameworks (ISO 27001, NIST CSF, BNM RM
 | `ai_assistant` | Local LLM integration for policy drafting, control explanations, Q&A |
 | `web` | Dashboard + JSON API: assessments, gap/maturity visualizations, risk register, TPSA, AI chat |
 | `probes` | Scheduled infrastructure evidence probes — TLS expiry, security headers, reachability, declared-port exposure, backup freshness — with timestamped results and trend lines |
+| `evidence_pack` | Audit-prep ZIP snapshot of the whole workspace (assessments, register, actions, TPSA, probes, audit log) — manifest counts computed from the data itself, honesty notes included |
+| `audit_log` | Append-only change history for every dashboard state change — server UTC timestamps, real diffs only, no actor attribution; Change log tab + `GET /api/audit` |
 | `servicenow` | Demo Table API sync: push risks/actions to ServiceNow, pull remote changes back; conflicts logged, never auto-resolved; built-in mock keeps the demo fully offline |
 | `demo-seed` | One-command demo workspace: fictional ISO + RMiT + PDPA assessments, risk register with treatment decisions, scored TPSA vendor — labelled fictional, never duplicates an existing run |
 
@@ -80,6 +82,11 @@ python -m src.cli soa 1 --summary
 # Score a vendor's third-party security assessment responses
 python -m src.cli tpsa --vendor "Acme Cloud Sdn Bhd" --answers data/example_tpsa_answers.yaml
 
+# Build an evidence pack ZIP snapshot of the workspace for audit prep
+# (--summary previews the manifest counts and writes nothing)
+python -m src.cli export --summary
+python -m src.cli export
+
 # Declare an evidence probe target and run the suite once (exit code 1 if anything needs attention)
 python -m src.cli probe add-target local-data --kind path --path data --max-age-hours 720
 python -m src.cli probe run
@@ -87,7 +94,7 @@ python -m src.cli probe run
 # Start the AI assistant (requires Basalt running on localhost:18081)
 python -m src.cli ask "What are the key differences between NIST CSF and ISO 27001?"
 
-# Start the web dashboard, then open http://localhost:8090
+# Start the web dashboard (Change log tab shows the audit trail), then open http://localhost:8090
 python -m src.cli serve
 ```
 
@@ -581,6 +588,7 @@ no file edits needed when moving between machines:
 | `GRC_DB_PATH` | SQLite database location | `data/grc.db` |
 | `GRC_BASALT_HOST` / `GRC_BASALT_PORT` | Local LLM endpoint | `127.0.0.1:18081` |
 | `GRC_WEB_HOST` / `GRC_WEB_PORT` | Dashboard bind address | `0.0.0.0:8090` |
+| `GRC_TLS_CERT` / `GRC_TLS_KEY` | Serve the dashboard over HTTPS (paths to cert/key files; both must be set and readable, otherwise it logs a warning and stays on plain HTTP) | unset — plain HTTP |
 | `GRC_SN_BASE_URL`, `GRC_SN_USERNAME`, `GRC_SN_PASSWORD`, `GRC_SN_TOKEN_URL`, `GRC_SN_CLIENT_ID`, `GRC_SN_CLIENT_SECRET` | ServiceNow sync endpoint + credentials (see ServiceNow Sync above) | integration disabled by default |
 
 ## Deployment on TrueNAS (Docker Compose)

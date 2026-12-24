@@ -6,7 +6,8 @@
 set -e
 
 mkdir -p /app/data/reports
-for f in default_tpsa_questions.yaml example_control_states.yaml example_tpsa_answers.yaml; do
+for f in default_tpsa_questions.yaml example_control_states.yaml \
+         example_rmit_states.yaml example_pdpa_states.yaml example_tpsa_answers.yaml; do
     if [ ! -f "/app/data/$f" ]; then
         cp "/app/templates/$f" "/app/data/$f"
     fi

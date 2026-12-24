@@ -20,8 +20,12 @@ COPY config ./config
 # Template data files are kept aside in /app/templates: a bind mount over
 # /app/data hides the image's own contents, so the entrypoint seeds them into
 # the mounted volume on first start (existing files are never overwritten).
+# demo-seed reads the rmit/pdpa example files too, so they must be seeded as
+# well — otherwise `demo-seed` inside the container fails on a missing input.
 COPY data/default_tpsa_questions.yaml \
      data/example_control_states.yaml \
+     data/example_rmit_states.yaml \
+     data/example_pdpa_states.yaml \
      data/example_tpsa_answers.yaml \
      ./templates/
 
