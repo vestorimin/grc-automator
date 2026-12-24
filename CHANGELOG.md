@@ -3,6 +3,32 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.18.0] — 2026-12-24
+
+### Added
+- **Evidence pack export** (roadmap feature 3/6): `grc export` builds a single
+  ZIP snapshot of the entire GRC workspace for audit preparation and handover.
+  - Full-snapshot scope in v0.18.0: every assessment with its declarations and
+    rendered gap analysis, the risk register, corrective actions, TPSA vendors
+    with their answers, probe targets/runs/results, and the complete audit log —
+    no filters; the manifest records per-section counts.
+  - `manifest.json` + root `README.md` carry the working-snapshot disclaimer,
+    timestamp conventions, honesty notes, and an explicit `not_included` list
+    (ServiceNow sync data has its own event log; framework catalog texts ship
+    with the tool). Counts are computed from the section data itself, so they
+    cannot drift from the files beside them.
+  - Honesty invariants: undecided risk treatment stays `null` (never guessed),
+    vendors with incomplete answer sets carry `score_result: null` plus a
+    factual arithmetic note — scoring is never partial or invented; probe
+    values are stored observations parsed from JSON with verbatim fallback;
+    no actors, owners, or dates are fabricated anywhere.
+  - Pure engine (`src/engines/evidence_pack.py`, stdlib `zipfile` only) + CLI
+    verb reusing the standalone risk/action export document shapes so pack
+    vocabulary matches; `--summary` prints manifest counts and writes nothing;
+    default output `evidence_pack_<YYYYMMDD>.zip` in cwd (UTC date stamp).
+  - Spec: `docs/specs/evidence-pack.md`. 11 new tests (5 engine-purity, 6 CLI
+    integration on isolated databases); suite now 433.
+
 ## [0.17.0] — 2026-12-24
 
 ### Added
