@@ -221,8 +221,8 @@ can see every visualization working in two clicks.
 | --- | --- |
 | ![Dashboard](docs/screenshots/dashboard.png) | ![Assessments](docs/screenshots/assessments.png) |
 
-KPIs, coverage donut, per-group gap bars and the maturity radar (current vs
-target) on the dashboard; named assessment workspaces below it.
+KPIs, status-mix donut, coverage-by-domain bars and the maturity radar
+(current vs target) on the dashboard; named assessment workspaces below it.
 
 | Frameworks | Risk register |
 | --- | --- |
@@ -253,12 +253,20 @@ never auto-created; Skip dismisses it (v0.10.0):
 
 ![Treatment-to-action prompt](docs/screenshots/treatment-link.png)
 
+ServiceNow sync (v0.13) pushes risks and corrective actions to your instance
+and pulls changes back; conflicts are logged for a human, never auto-resolved,
+dry-run writes nothing, and an unconfigured instance shows an honest disabled
+state instead of fake data:
+
+![ServiceNow sync](docs/screenshots/servicenow.png)
+
 | TPSA workflow | AI assistant |
 | --- | --- |
 | ![TPSA](docs/screenshots/tpsa.png) | ![AI assistant](docs/screenshots/chat.png) |
 
 Vendor third-party assessments with the 15-question questionnaire and weighted
-scoring; the chat tab shows a clear offline chip when Basalt is unreachable.
+scoring; the AI assistant asks your local model with optional catalog grounding,
+and shows a clear offline chip when Basalt is unreachable.
 
 Assessment detail views are deep-linkable (`/#assessment/<id>`), e.g.:
 
