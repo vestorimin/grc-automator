@@ -14,6 +14,7 @@ Design notes:
 import json
 import re
 import socket
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -96,11 +97,23 @@ async def security_headers(request, call_next):
 
 
 # Lazily initialised shared state: engine, session factory, catalogs, matrix.
+# Endpoints run in a thread pool, so concurrent first requests can race the
+# lazy init. The lock plus the "matrix" completion sentinel (the LAST key
+# written) make a partial state impossible to observe or reuse — a plain
+# "if not _state" check let a second request skip init after "engine" was set
+# and then KeyError on "catalogs" (seen on fresh databases, v0.15.0 smoke).
+# A failed init leaves no sentinel, so the next request retries instead of
+# poisoning the process permanently.
 _state: dict[str, Any] = {}
+_init_lock = threading.Lock()
 
 
 def _ensure_initialized() -> None:
-    if not _state:
+    if "matrix" in _state:  # completion sentinel — last key written below
+        return
+    with _init_lock:
+        if "matrix" in _state:
+            return
         engine = init_db(make_engine())
         _state["engine"] = engine
         _state["SessionFactory"] = sessionmaker(bind=engine)
