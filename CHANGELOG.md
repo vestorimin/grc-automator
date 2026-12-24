@@ -3,6 +3,48 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.18.1] — 2026-12-25
+
+### Fixed
+- **Polish pass across engines, API, frontend and docs** (four parallel
+  audits: frontend, CLI+engines, docs/tests/infra, web API).
+- CLI `risk` direction labels are honest for same-band score moves — bands
+  are monotonic in score, so a drop within one band (16→15, both High) now
+  reads "improved", not "worsened"; half-set residual pairs are rejected
+  with an explicit error instead of silently guessed.
+- TPSA scoring fails loud when answer weights don't match the framework;
+  concern threshold lifted to a shared constant used by both renderers.
+- Compliance report labels are strict: only an explicit `scope_status ==
+  "complete"` earns the unqualified "Compliance" label — hand-built entries
+  without a scope block stay "Mapped-Scope Compliance".
+- Web API: risk status/criticality vocabularies validated on every
+  human-facing write path (sync passes remote statuses through literally by
+  design); referenced-resource-missing returns 404 consistently; request
+  models mirror column widths (`Field(max_length)` → standard 422); `/api/map`
+  `top_k` clamped to 1–50; lazy DB-init failure returns 503 and retries next
+  request. Half-set residual rows (sync-shaped) degrade per row with raw
+  halves kept and an explicit `data_warning` — never zero-filled.
+- Frontend: all 8 mutation sites guarded against double-submit (`withBusy`);
+  nav exposes proper ARIA tab semantics (`role="tablist"`/`role="tab"` +
+  synced `aria-selected`), toast is a polite live region, canvases carry
+  honest `aria-label`s; charts say so when data fails to load instead of
+  silently showing fewer bars; dead `.spinner` CSS removed.
+- Shared `slug()` across cli/app/evidence_pack/tpsa (removes a divergent
+  Unicode-preserving variant); report filenames stamped UTC to match API
+  timestamps; dead `critical: 25` config key removed (top band is
+  open-ended).
+- Docker demo-seed no longer fails on missing inputs — example RMIT/PDPA
+  states files are copied and seeded inside the container.
+- Docs: README documents `export` + audit trail and `GRC_TLS_CERT`/`GRC_TLS_KEY`;
+  CHANGELOG link definitions added for v0.13.0–v0.18.0; ARCHITECTURE test
+  count refreshed (332 → 443).
+
+### Tests
+- Suite grown to **443 passed**: same-band direction pinned both ways,
+  half-pair CLI rejection, vocabulary rejection + persist normalisation,
+  vendor criticality, 404 paths, half-set degrade, `top_k` clamp, oversized
+  inputs, init-db 503, CSV export body round-trip.
+
 ## [0.18.0] — 2026-12-24
 
 ### Added
@@ -428,6 +470,7 @@ semantic versioning; each release is tagged and published on GitHub.
   scorer, TPSA third-party assessment workflow, local-LLM AI assistant,
   CLI toolkit.
 
+[0.18.1]: https://github.com/vestorimin/grc-automator/releases/tag/v0.18.1
 [0.18.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.18.0
 [0.17.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.17.0
 [0.16.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.16.0
