@@ -13,12 +13,13 @@ from rich.table import Table
 from . import __version__
 from .ai.client import BasaltClient
 from .ai.grc_assistant import GrcAssistant
-from .engines import gap_analyzer, mapper
+from .engines import evidence_pack, gap_analyzer, mapper
 from .engines import probes
 from .engines import action_report, corrective_actions, risk_export, risk_register, risk_report, risk_scorer, soa, soa_report
 from .engines import tpsa as tpsa_engine
 from .models.db import (
     Assessment,
+    AuditLog,
     ControlState,
     CorrectiveAction,
     ProbeResult,
@@ -1269,6 +1270,273 @@ def action_export_command(assessment_id: int | None, fmt: str | None, out_path: 
         path.write_text(data, encoding="utf-8", newline="")
     else:
         path.write_bytes(data)
+    console.print(f"[green]Wrote[/green] {path}")
+
+
+# ---------------------------------------------------------------------------
+# export — evidence pack ZIP (spec: docs/specs/evidence-pack.md)
+#
+# Full snapshot of the whole workspace in one portable ZIP: declarations + gap
+# analyses, risk register, corrective actions, TPSA vendors, probe observations
+# and the audit log. Pure assembly lives in engines/evidence_pack.py; this verb
+# only queries the DB, projects rows into plain dicts and calls the existing
+# pure engines so vocabulary matches every other export. No new dependencies
+# (stdlib zipfile). ServiceNow sync data is deliberately excluded (spec §7).
+# ---------------------------------------------------------------------------
+
+
+def _iso(dt) -> str | None:
+    """Naive-UTC datetime → ISO-8601 seconds string; None stays None."""
+    return dt.isoformat(timespec="seconds") if dt is not None else None
+
+
+def _parse_json_field(text: str):
+    """Parse a stored JSON text field; keep the raw string verbatim on failure.
+
+    Probe values/summaries/target configs are stored as JSON text. A parse
+    failure must never lose data (spec §4.4) — the raw string is kept as-is.
+    """
+    try:
+        return json.loads(text)
+    except (ValueError, TypeError):
+        return text
+
+
+@cli.command("export")
+@click.option(
+    "--out", "out_path", default=None, type=click.Path(dir_okay=False),
+    help="Output .zip path (default: evidence_pack_<YYYYMMDD>.zip in cwd, UTC date).",
+)
+@click.option("--summary", is_flag=True, help="Print only the manifest counts table (write nothing).")
+def export_command(out_path: str | None, summary: bool) -> None:
+    """Build an evidence pack ZIP — a full snapshot of the GRC workspace."""
+    engine = init_db()  # idempotent create_all — also runs pending column migrations
+    session = get_session(engine)
+    try:
+        # Assessments + declarations + per-assessment gap analysis.
+        assessments_section = []
+        for assessment in session.query(Assessment).order_by(Assessment.id).all():
+            states = {
+                row.control_id: {"status": row.status, "evidence": row.evidence}
+                for row in session.query(ControlState)
+                .filter(ControlState.assessment_id == assessment.id)
+                .order_by(ControlState.control_id)
+                .all()
+            }
+            try:
+                catalog = load_framework(assessment.framework)
+                gap_markdown = gap_analyzer.render_markdown(
+                    gap_analyzer.analyze(catalog, states)
+                )
+            except (KeyError, ValueError) as exc:
+                raise click.ClickException(f"assessment {assessment.id}: {exc}") from exc
+            declarations = [
+                {
+                    "control_id": row.control_id,
+                    "status": row.status,
+                    "evidence": row.evidence,
+                    "rationale": row.rationale,
+                    "updated_at": _iso(row.updated_at),
+                }
+                for row in session.query(ControlState)
+                .filter(ControlState.assessment_id == assessment.id)
+                .order_by(ControlState.control_id)
+                .all()
+            ]
+            assessments_section.append(
+                {
+                    "id": assessment.id,
+                    "name": assessment.name,
+                    "framework": assessment.framework,
+                    "notes": assessment.notes,
+                    "created_at": _iso(assessment.created_at),
+                    "updated_at": _iso(assessment.updated_at),
+                    "declarations": declarations,
+                    "gap_markdown": gap_markdown,
+                }
+            )
+
+        # Risk register — same projection as `risk-export` (whole register).
+        matrix = risk_scorer.RiskMatrix()
+        risk_rows = []
+        for entry in session.query(RiskEntry).order_by(RiskEntry.created_at.desc()).all():
+            inherent = matrix.assess(entry.inherent_likelihood, entry.inherent_impact)
+            residual = None
+            if entry.residual_likelihood is not None and entry.residual_impact is not None:
+                residual = matrix.assess(entry.residual_likelihood, entry.residual_impact)
+            risk_rows.append(
+                {
+                    "id": entry.id,
+                    "title": entry.title,
+                    "description": entry.description,
+                    "owner": entry.owner,
+                    "status": entry.status or "open",
+                    "inherent_likelihood": entry.inherent_likelihood,
+                    "inherent_impact": entry.inherent_impact,
+                    "residual_likelihood": entry.residual_likelihood,
+                    "residual_impact": entry.residual_impact,
+                    "inherent": inherent,
+                    "residual": residual,
+                    "assessment_id": entry.assessment_id,
+                    "control_id": entry.control_id,
+                    "treatment": entry.treatment,  # None = undecided (spec §6.2)
+                    "treatment_rationale": entry.treatment_rationale,
+                    "created_at": _iso(entry.created_at),
+                }
+            )
+
+        # Corrective actions — same projection as `action-export`, incl. overdue flag.
+        today = datetime.now(timezone.utc).date()
+        action_rows = []
+        for action, risk in session.query(CorrectiveAction, RiskEntry).join(
+            RiskEntry, CorrectiveAction.risk_id == RiskEntry.id
+        ).order_by(CorrectiveAction.id).all():
+            action_rows.append(
+                {
+                    "id": action.id,
+                    "risk_id": action.risk_id,
+                    "risk_title": risk.title,
+                    "title": action.title,
+                    "description": action.description,
+                    "owner": action.owner,
+                    "due_date": action.due_date.isoformat() if action.due_date else None,
+                    "status": action.status,
+                    "overdue": corrective_actions.is_overdue(action.due_date, action.status, today),
+                    "source_assessment_id": risk.assessment_id,
+                    "source_control_id": risk.control_id,
+                    "created_at": _iso(action.created_at),
+                }
+            )
+
+        # TPSA vendors — raw answers verbatim; score only for complete answer sets.
+        questionnaire = tpsa_engine.load_questionnaire()
+        question_ids = {q["id"] for q in questionnaire["questions"]}
+        vendors_section = []
+        for vendor in session.query(Vendor).order_by(Vendor.id).all():
+            responses = {
+                r.question_id: {"score": r.score, "notes": r.notes} for r in vendor.responses
+            }
+            answers = [
+                {"question_id": r.question_id, "score": r.score, "notes": r.notes}
+                for r in sorted(vendor.responses, key=lambda r: r.id)
+            ]
+            score_result = None
+            score_note = None
+            missing = question_ids - set(responses)
+            unknown = set(responses) - question_ids
+            if missing or unknown:
+                # Incomplete/unknown answers: never partial-score, never invent
+                # a rating — state the factual arithmetic instead (spec §4.3).
+                score_note = (
+                    f"{len(responses)} of {len(question_ids)} questions answered — "
+                    "scoring requires a complete answer set"
+                )
+            else:
+                try:
+                    score_result = tpsa_engine.score(responses, questionnaire)
+                except ValueError as exc:
+                    # Complete set but stored values fail validation (e.g. a
+                    # hand-edited out-of-range score): surface it, don't invent.
+                    score_note = f"stored answers failed scoring validation: {exc}"
+            vendors_section.append(
+                {
+                    "id": vendor.id,
+                    "name": vendor.name,
+                    "service": vendor.service,
+                    "criticality": vendor.criticality,
+                    "created_at": _iso(vendor.created_at),
+                    "answers": answers,
+                    "score_result": score_result,
+                    "score_note": score_note,
+                }
+            )
+
+        # Probe targets/runs/results — observations only (spec §6.3).
+        targets_section = [
+            {
+                "id": t.id,
+                "name": t.name,
+                "kind": t.kind,
+                "config": _parse_json_field(t.config),
+                "enabled": t.enabled,
+                "created_at": _iso(t.created_at),
+                "updated_at": _iso(t.updated_at),
+            }
+            for t in session.query(ProbeTarget).order_by(ProbeTarget.id).all()
+        ]
+        runs_section = []
+        for run in session.query(ProbeRun).order_by(ProbeRun.id).all():
+            runs_section.append(
+                {
+                    "id": run.id,
+                    "started_at": _iso(run.started_at),
+                    "finished_at": _iso(run.finished_at),
+                    "triggered_by": run.triggered_by,
+                    "summary": _parse_json_field(run.summary),
+                    "results": [
+                        {
+                            "probe_key": r.probe_key,
+                            "target_id": r.target_id,
+                            "status": r.status,
+                            "detail": r.detail,
+                            "observed_at": _iso(r.observed_at),
+                            "value": _parse_json_field(r.value),
+                        }
+                        for r in sorted(run.results, key=lambda r: r.id)
+                    ],
+                }
+            )
+
+        # Audit log — all entries, id ascending (chronological; spec §4.5).
+        audit_section = [
+            {
+                "id": e.id,
+                "created_at": _iso(e.created_at),
+                "action": e.action,
+                "entity_type": e.entity_type,
+                "entity_id": e.entity_id,
+                "detail": e.detail,
+            }
+            for e in session.query(AuditLog).order_by(AuditLog.id).all()
+        ]
+    finally:
+        session.close()
+
+    generated_at = (
+        datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    )
+    sections = {
+        "generated_at": generated_at,
+        "assessments": assessments_section,
+        "risks_document": risk_export.register_document(risk_rows),
+        "actions_document": corrective_actions.action_document(action_rows),
+        "vendors": vendors_section,
+        "probe_targets": targets_section,
+        "probe_runs": runs_section,
+        "audit_entries": audit_section,
+    }
+    files = evidence_pack.build_files(sections, __version__)
+
+    if summary:
+        # Read the counts back from the assembled manifest so --summary shows
+        # exactly what a written pack would claim (spec §2).
+        counts = json.loads(files["manifest.json"])["counts"]
+        table = Table(title="Evidence pack — manifest counts (nothing written)")
+        for column in ("Section", "Count"):
+            table.add_column(column)
+        for key, count in counts.items():
+            table.add_row(key, str(count))
+        console.print(table)
+        return
+
+    if out_path is None:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
+        out_path = f"evidence_pack_{stamp}.zip"
+    path = Path(out_path)
+    try:
+        evidence_pack.write_pack(files, path)
+    except OSError as exc:
+        raise click.ClickException(f"cannot write {path}: {exc}") from exc
     console.print(f"[green]Wrote[/green] {path}")
 
 
