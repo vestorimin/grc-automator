@@ -36,6 +36,24 @@ web:
   host: 0.0.0.0        # listen on all interfaces; set GRC_WEB_HOST to restrict
   port: 8090           # override at runtime with GRC_WEB_PORT
 
+servicenow:
+  # Demo ServiceNow Table API integration (docs/specs/servicenow-sync.md).
+  # Runs offline against the built-in mock simulator; pointing at a real
+  # instance is opt-in and labeled (cloud SaaS vs LAN posture). No secrets
+  # here — credentials come from GRC_SN_* env vars only.
+  enabled: false          # explicit opt-in; sync refuses to run when false
+  base_url: ""            # mock: http://127.0.0.1:8095 | real: https://<instance>.service-now.com
+  auth_mode: basic        # basic | oauth2
+  username: ""            # basic auth user (mock accepts any value)
+  password: ""            # prefer GRC_SN_PASSWORD env var; never commit
+  token_url: ""           # oauth2 client-credentials token endpoint
+  client_id: ""
+  client_secret: ""       # prefer GRC_SN_CLIENT_SECRET env var; never commit
+  timeout_seconds: 10
+  tables:
+    risk: sn_risk_risk    # IRM risk table (real instance needs the IRM plugin)
+    action: task          # universal table, exists on every instance
+
 probes:
   # Evidence probe thresholds (docs/specs/evidence-probes.md). Targets live in
   # the database, not here — this section only tunes observation logic.

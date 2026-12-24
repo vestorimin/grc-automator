@@ -21,6 +21,14 @@ _ENV_OVERRIDES = {
     "GRC_BASALT_PORT": ("basalt_api", "port"),
     "GRC_WEB_HOST": ("web", "host"),
     "GRC_WEB_PORT": ("web", "port"),
+    # ServiceNow demo integration (docs/specs/servicenow-sync.md §4). Secrets
+    # come from env vars only; the committed YAML carries empty defaults.
+    "GRC_SN_BASE_URL": ("servicenow", "base_url"),
+    "GRC_SN_USERNAME": ("servicenow", "username"),
+    "GRC_SN_PASSWORD": ("servicenow", "password"),
+    "GRC_SN_TOKEN_URL": ("servicenow", "token_url"),
+    "GRC_SN_CLIENT_ID": ("servicenow", "client_id"),
+    "GRC_SN_CLIENT_SECRET": ("servicenow", "client_secret"),
 }
 
 
