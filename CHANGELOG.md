@@ -3,6 +3,49 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.19.0] — 2026-12-25
+
+### Added
+- **Compliance calendar** (roadmap feature #4, spec `docs/specs/compliance-calendar.md`):
+  track human-recorded recurring obligations — policy reviews, privileged-access
+  reviews, vendor reassessments — with next-due dates computed at read time from a
+  recorded anchor date + cadence. Nothing is stored as "next due", nothing is ever
+  shown as overdue without evidence, and no statutory-deadline catalog ships with
+  the tool.
+- `obligations` table (fresh via `create_all`, no migration): title/description/
+  framework/cadence/anchor_date/owner/notes; `anchor_date` NOT NULL (a recorded act,
+  never guessed); no status column — an obligation is recurring by definition and
+  occurrence-level tracking belongs to corrective actions.
+- `src/engines/calendar.py`: pure functions — five-cadence vocabulary (monthly/
+  quarterly/semiannual/annual/biennial) with full-vocabulary rejection messages,
+  strict ISO anchor parsing, day-clamping month arithmetic (leap-year safe, stdlib
+  only), `next_due` stepping forward until >= today, and `calendar_document` with
+  all five cadence counts present even when zero.
+- CLI: `grc calendar [--json] [--window DAYS=90]` — the window filters table rows
+  but `summary.total` counts every obligation; empty state says "No obligations
+  recorded" (never "nothing due") plus the no-statutory-deadlines note; exit 0 in
+  both states, BadParameter for a non-positive window.
+- API: `GET /api/calendar` + `POST`/`PATCH`/`DELETE /api/calendar/obligations` —
+  full-replacement PATCH semantics (same as risks/actions), engine validation runs
+  before the existence check (bad payload on unknown id = 400, not 404), request
+  models mirror column widths (`Field(max_length)` → standard 422). Audit-log
+  entity-type vocabulary gains `obligation`; PATCH records only actual changes.
+- Dashboard: Calendar tab in the Work group — summary strip (total, due-within-30,
+  per-cadence counts), table sorted by computed next-due with <=30-day rows tinted
+  via `.due-soon`, neutral "in Nd" chips (no urgency implied beyond the tint),
+  create/edit form that includes description so full-replacement editing never
+  silently clears it, delete per row; calendar data re-fetched on every tab
+  activation, never cached. An explicit note explains why no overdue column exists.
+- `demo-seed` grows three fictional obligations with fixed past anchors (deterministic
+  next-due computation), a title-existence guard that aborts before any write, and one
+  deliberately unset owner so the optional field stays visibly optional.
+
+### Tests
+- Suite grown to **477 passed**: engine vocabulary/clamping/leap-year/document shape,
+  CLI table/json/window/empty-state, API create→patch→delete round-trip with audit
+  entries, validation-before-existence ordering, no-op PATCH writes no audit,
+  oversized-field 422s, demo-seed obligations + guard.
+
 ## [0.18.1] — 2026-12-25
 
 ### Fixed
@@ -470,6 +513,7 @@ semantic versioning; each release is tagged and published on GitHub.
   scorer, TPSA third-party assessment workflow, local-LLM AI assistant,
   CLI toolkit.
 
+[0.19.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.19.0
 [0.18.1]: https://github.com/vestorimin/grc-automator/releases/tag/v0.18.1
 [0.18.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.18.0
 [0.17.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.17.0
