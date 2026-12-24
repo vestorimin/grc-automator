@@ -147,6 +147,16 @@ GRC_DB_PATH=/path/to/company_a.db python -m src.cli serve        # http://localh
 GRC_WEB_PORT=8092 GRC_DB_PATH=/path/to/blank.db python -m src.cli serve   # http://localhost:8092
 ```
 
+The two states side by side — same app, same catalogs; the left instance has a
+seeded workspace, the right is a fresh database where nothing is declared yet:
+
+| Populated workspace | Clean slate (fresh database) |
+| --- | --- |
+| ![Populated dashboard](docs/screenshots/dashboard.png) | ![Clean-slate dashboard](docs/screenshots/dashboard-blank.png) |
+
+The clean-slate shot comes from a genuinely empty instance — every panel says so
+plainly instead of showing invented numbers; unassessed stays unassessed.
+
 ## Architecture
 
 Layering, design decisions and their rationale: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
@@ -249,7 +259,8 @@ can see every visualization working in two clicks.
 
 Captured at 1440×900 against a live instance with demo data. Refresh with
 `python scripts/capture_screenshots.py` (drives headless Edge over CDP; use
-`--base` to point at another instance).
+`--base` to point at another instance, `--blank` for the clean-slate shots —
+which refuse to run unless the instance is genuinely empty).
 
 | Dashboard | Assessments |
 | --- | --- |
@@ -615,6 +626,10 @@ level — use that instead, and the GRC container stays privilege-free.
    - Anywhere: install the TrueNAS **Tailscale** app, join your tailnet, then
      `http://<nas-tailscale-ip>:8090`. No port forwarding, nothing exposed to
      the internet — the dashboard is only reachable from your devices.
+
+> **Path note:** the `/mnt/tank/...` paths above assume a pool named `tank` —
+> TrueNAS pools are named at creation, so substitute your own pool/dataset
+> mount point wherever they appear.
 
 ### Optional: serve over HTTPS
 

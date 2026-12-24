@@ -10,9 +10,15 @@ flow so the suggestion banner is genuine, then deletes it again; nothing
 else is written to the server. Derived views stay preview-only and are never
 scored by the tool.
 
+--blank captures the clean-slate shot set (dashboard and assessments empty
+states) and refuses to run against an instance that has any assessments —
+the blank visuals must come from a genuinely empty workspace, never a
+populated one with rows hidden.
+
 Usage:
     python scripts/capture_screenshots.py
     python scripts/capture_screenshots.py --base https://host:8090 --out shots/
+    python scripts/capture_screenshots.py --blank --base http://localhost:8092
 """
 import argparse
 import base64
@@ -240,25 +246,50 @@ def pick_candidate_assessment(base):
     return fallback
 
 
+def blank_shots():
+    """Clean-slate shot set for a zero-assessment instance.
+
+    Each shot waits for its honest empty state to be visible before capture,
+    so the image always shows the real day-one UI — never a half-loaded view.
+    """
+    return [
+        ("dashboard-blank.png", "#dashboard",
+         "!document.querySelector('#donut-empty').hidden && "
+         "!document.querySelector('#bars-empty').hidden",
+         [], None, 1.5, 0.3),
+        ("assessments-blank.png", "#assessments",
+         "document.querySelector('#assessment-table td[colspan=\"5\"]')",
+         [], None, 1.0, 0.3),
+    ]
+
+
 def main():
     ap = argparse.ArgumentParser(description="Refresh README screenshots from a live instance.")
     ap.add_argument("--base", default=DEFAULT_BASE, help="instance URL (default: demo NAS)")
     ap.add_argument("--edge", default=DEFAULT_EDGE, help="Edge executable path")
     ap.add_argument("--port", type=int, default=9333, help="CDP debugging port")
     ap.add_argument("--out", default=str(REPO / "docs" / "screenshots"), help="output directory")
+    ap.add_argument("--blank", action="store_true",
+                    help="capture the clean-slate shots; requires a zero-assessment instance")
     args = ap.parse_args()
 
-    iso_id = pick_iso_assessment(args.base)
-    if iso_id is None:
-        raise SystemExit("no ISO/IEC 27001 assessment on the instance")
-    cand_id = pick_candidate_assessment(args.base)
-    if cand_id is None:
-        raise SystemExit("no assessment yields risk candidates")
-    print(f"ISO 27001 assessment: {iso_id}; candidates from: {cand_id}")
-
-    os.makedirs(args.out, exist_ok=True)
-    proc, profile, cdp = launch(args.edge, args.port)
-    try:
+    if args.blank:
+        existing = api(args.base, "/api/assessments")
+        if existing:
+            raise SystemExit(
+                f"--blank expects a genuinely empty workspace, but {args.base} has "
+                f"{len(existing)} assessments — point --base at a fresh database"
+            )
+        shots = blank_shots()
+        print(f"blank mode: {len(shots)} shots against an empty instance at {args.base}")
+    else:
+        iso_id = pick_iso_assessment(args.base)
+        if iso_id is None:
+            raise SystemExit("no ISO/IEC 27001 assessment on the instance")
+        cand_id = pick_candidate_assessment(args.base)
+        if cand_id is None:
+            raise SystemExit("no assessment yields risk candidates")
+        print(f"ISO 27001 assessment: {iso_id}; candidates from: {cand_id}")
         # name, hash-url, ready-before, steps, ready-after, settle-before, settle-after
         shots = [
             ("dashboard.png", "#dashboard", None, [], None, 2.5, 0.3),
@@ -295,6 +326,9 @@ def main():
               "!document.querySelector('#mitigate-suggest').hidden", 1.0, 4.5),
         ]
 
+    os.makedirs(args.out, exist_ok=True)
+    proc, profile, cdp = launch(args.edge, args.port)
+    try:
         for name, hash_url, ready_before, steps, ready_after, settle_before, settle_after in shots:
             navigate(cdp, args.base, hash_url)
             time.sleep(settle_before)
@@ -308,7 +342,8 @@ def main():
             size = capture(cdp, os.path.join(args.out, name))
             print(f"captured {name} ({size} bytes)")
     finally:
-        cleanup_temp_risk(args.base)
+        if not args.blank:  # only populated mode submits the ephemeral risk
+            cleanup_temp_risk(args.base)
         shutdown(proc, profile)
 
 
