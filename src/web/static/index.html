@@ -18,70 +18,70 @@
       <!-- Navigation groups give the twelve views a mental model: Overview / Work /
            Integration / Intelligence / Reference. Buttons keep .tab + data-tab so
            app.js and the UI-wiring tests are untouched by the layout change. -->
-      <nav class="tabs" id="tabs" aria-label="Dashboard sections">
-        <div class="tab-group">
+      <nav class="tabs" id="tabs" aria-label="Dashboard sections" role="tablist">
+        <div class="tab-group" role="none">
           <span class="tab-group-label">Overview</span>
-          <button data-tab="compliance" class="tab active" title="Compliance by standard">
+          <button data-tab="compliance" class="tab active" title="Compliance by standard" role="tab" aria-selected="true">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8v3c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
             <span class="tab-label">Compliance</span>
           </button>
-          <button data-tab="dashboard" class="tab" title="Portfolio dashboard">
+          <button data-tab="dashboard" class="tab" title="Portfolio dashboard" role="tab" aria-selected="false">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
             <span class="tab-label">Dashboard</span>
           </button>
         </div>
 
-        <div class="tab-group">
+        <div class="tab-group" role="none">
           <span class="tab-group-label">Work</span>
-          <button data-tab="assessments" class="tab" title="Create and manage assessments">
+          <button data-tab="assessments" class="tab" title="Create and manage assessments" role="tab" aria-selected="false">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
             <span class="tab-label">Assessments</span>
           </button>
-          <button data-tab="risk" class="tab" title="Risk register and corrective actions">
+          <button data-tab="risk" class="tab" title="Risk register and corrective actions" role="tab" aria-selected="false">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
             <span class="tab-label">Risk Register</span>
           </button>
-          <button data-tab="tpsa" class="tab" title="Third-party security assessments">
+          <button data-tab="tpsa" class="tab" title="Third-party security assessments" role="tab" aria-selected="false">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 8"/></svg>
             <span class="tab-label">TPSA</span>
           </button>
-          <button data-tab="evidence" class="tab" title="Evidence probes and attachments">
+          <button data-tab="evidence" class="tab" title="Evidence probes and attachments" role="tab" aria-selected="false">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
             <span class="tab-label">Evidence</span>
           </button>
         </div>
 
-        <div class="tab-group">
+        <div class="tab-group" role="none">
           <span class="tab-group-label">Integration</span>
-          <button data-tab="servicenow" class="tab" title="ServiceNow Table API sync (demo)">
+          <button data-tab="servicenow" class="tab" title="ServiceNow Table API sync (demo)" role="tab" aria-selected="false">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
             <span class="tab-label">ServiceNow Sync</span>
           </button>
         </div>
 
-        <div class="tab-group">
+        <div class="tab-group" role="none">
           <span class="tab-group-label">Intelligence</span>
-          <button data-tab="unified" class="tab" title="Unified control database across frameworks">
+          <button data-tab="unified" class="tab" title="Unified control database across frameworks" role="tab" aria-selected="false">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
             <span class="tab-label">Unified View</span>
           </button>
-          <button data-tab="connections" class="tab" title="Cross-framework connection map">
+          <button data-tab="connections" class="tab" title="Cross-framework connection map" role="tab" aria-selected="false">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
             <span class="tab-label">Connection Map</span>
           </button>
-          <button data-tab="chat" class="tab" title="AI assistant grounded in catalog excerpts">
+          <button data-tab="chat" class="tab" title="AI assistant grounded in catalog excerpts" role="tab" aria-selected="false">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
             <span class="tab-label">AI Assistant</span>
           </button>
         </div>
 
-        <div class="tab-group">
+        <div class="tab-group" role="none">
           <span class="tab-group-label">Reference</span>
-          <button data-tab="frameworks" class="tab" title="Framework catalogs and control browser">
+          <button data-tab="frameworks" class="tab" title="Framework catalogs and control browser" role="tab" aria-selected="false">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
             <span class="tab-label">Frameworks</span>
           </button>
-          <button data-tab="audit" class="tab" title="Append-only change history of GRC state changes">
+          <button data-tab="audit" class="tab" title="Append-only change history of GRC state changes" role="tab" aria-selected="false">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
             <span class="tab-label">Audit Trail</span>
           </button>
@@ -154,7 +154,7 @@
         <div class="chart-grid">
           <div class="chart-box">
             <h3 id="comp-radar-title">Current vs target by domain</h3>
-            <canvas id="chart-comp-radar"></canvas>
+            <canvas id="chart-comp-radar" role="img" aria-label="Radar chart of current versus target maturity by domain for the selected assessment."></canvas>
             <p class="empty-note" id="comp-radar-empty" hidden>Pick an assessment above and declare control states to draw its maturity radar.</p>
           </div>
           <div class="chart-box">
@@ -188,12 +188,12 @@
         <div class="chart-grid">
           <div class="chart-box">
             <h3>Status mix</h3>
-            <canvas id="chart-status-donut"></canvas>
+            <canvas id="chart-status-donut" role="img" aria-label="Doughnut chart showing declared control states grouped by status."></canvas>
             <p class="empty-note" id="donut-empty" hidden>No declared control states yet &mdash; declare statuses on an assessment to see the status mix.</p>
           </div>
           <div class="chart-box">
             <h3>Coverage by domain</h3>
-            <canvas id="chart-group-bars"></canvas>
+            <canvas id="chart-group-bars" role="img" aria-label="Bar chart of coverage percentage by framework domain for the selected assessment."></canvas>
             <p class="empty-note" id="bars-empty" hidden>Select an assessment with declared control states to see coverage by domain.</p>
           </div>
         </div>
@@ -207,7 +207,7 @@
         <div class="chart-grid">
           <div class="chart-box">
             <h3 id="radar-title">Maturity by domain (current vs target)</h3>
-            <canvas id="chart-maturity-radar"></canvas>
+            <canvas id="chart-maturity-radar" role="img" aria-label="Radar chart of current versus target maturity by domain."></canvas>
             <p class="empty-note" id="radar-empty" hidden>Select an assessment with declared control states to see maturity by domain.</p>
           </div>
           <div class="chart-box">
@@ -232,7 +232,7 @@
           <h2>Coverage per standard</h2>
           <span class="hint">one bar per assessment &middot; weighted coverage of declared controls</span>
         </div>
-        <canvas id="chart-per-standard"></canvas>
+        <canvas id="chart-per-standard" role="img" aria-label="Bar chart comparing coverage percentage across assessments."></canvas>
         <p class="empty-note" id="perstd-empty" hidden>No assessments yet &mdash; create one to compare coverage across standards.</p>
       </div>
 
@@ -241,7 +241,7 @@
           <h2>Cross-framework maturity</h2>
           <span class="hint" id="unified-note"></span>
         </div>
-        <canvas id="chart-unified-radar"></canvas>
+        <canvas id="chart-unified-radar" role="img" aria-label="Radar chart of unified cross-framework maturity by theme, aggregated across all assessments."></canvas>
         <p class="empty-note" id="unified-empty" hidden>No declared states across frameworks yet &mdash; declare control states on your assessments to compare maturity.</p>
       </div>
     </section>
@@ -750,7 +750,7 @@
           <label>Probe <select id="ev-trend-probe"></select></label>
         </div>
         <div class="chart-box">
-          <canvas id="ev-trend-chart"></canvas>
+          <canvas id="ev-trend-chart" role="img" aria-label="Line chart of numeric observations over time for the selected target and probe."></canvas>
         </div>
         <p class="hint">Numeric observation over time, oldest first; capped at the 500 most recent points.
           Point colors follow result status.</p>
@@ -846,7 +846,7 @@
 
   <div id="conn-tooltip" class="conn-tooltip" hidden></div>
 
-  <div id="toast" hidden></div>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="vendor/chart.umd.js"></script>
   <script src="app.js"></script>

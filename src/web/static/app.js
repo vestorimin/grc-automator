@@ -77,6 +77,26 @@ function badge(text, cls) {
 
 function statusBadge(status) { return badge(statusLabel(status), status); }
 
+// Double-submit guard for mutation handlers: disables the clicked button while
+// `fn` runs, so a fast double-click can't fire two requests (duplicate rows on
+// create endpoints). Calls are ignored while the button is already disabled.
+async function withBusy(btn, fn) {
+  if (!btn) return fn();
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    return await fn();
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// For submit events: the explicit submitter when known (button click), else
+// the form's first type="submit" button (Enter-key submits).
+function submitButton(event) {
+  return event.submitter || event.currentTarget.querySelector('button[type="submit"]');
+}
+
 // Grow a textarea to fit its content (used for evidence notes in tables).
 function autoGrow(el) {
   el.style.height = "auto";
@@ -141,7 +161,12 @@ let initialLoad = true;    // first dashboard render auto-selects latest assessm
 function activateTab(name) {
   const btn = $(`.tab[data-tab="${name}"]`);
   if (!btn) return;
-  $$(".tab").forEach((t) => t.classList.toggle("active", t === btn));
+  $$(".tab").forEach((t) => {
+    const on = t === btn;
+    t.classList.toggle("active", on);
+    // Keep aria-selected in step with the visual active state (ARIA tabs pattern).
+    t.setAttribute("aria-selected", on ? "true" : "false");
+  });
   $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${name}`));
   // Page-context title mirrors the active nav label (sidebar layout, v0.11).
   const label = btn.querySelector(".tab-label");
@@ -877,6 +902,10 @@ async function renderPerStandardBars() {
     const gaps = await Promise.all(
       state.assessments.map((a) => api(`/api/assessments/${a.id}/gap`).catch(() => null))
     );
+    // Failed gap fetches are dropped from the chart — say so instead of
+    // silently showing fewer bars than assessments exist.
+    const failed = gaps.filter((g) => g === null).length;
+    if (failed) toast(`${failed} assessment(s) failed to load for this chart`, "error");
     const rows = state.assessments
       .map((a, i) => ({ a, gap: gaps[i] }))
       .filter((r) => r.gap);
@@ -888,6 +917,8 @@ async function renderPerStandardBars() {
         datasets: [{
           label: "Coverage %",
           data: rows.map((r) => r.gap.summary.coverage_pct),
+          // Display banding for readability only — 70/40 are not thresholds any
+          // standard defines; the coverage percentage itself is the honest figure.
           backgroundColor: rows.map((r) => {
             const pct = r.gap.summary.coverage_pct;
             return pct >= 70 ? "#2fbf71" : pct >= 40 ? "#f0a72e" : "#e5484d";
@@ -927,6 +958,8 @@ async function renderUnifiedMaturity() {
         datasets: [{
           label: "Unified maturity (all assessments)",
           data: themes.map((t) => t.score * 5),
+          // Purple deliberately separates this heuristic cross-framework view from
+          // the per-standard charts, which use status/band palette colors.
           borderColor: "#a78bfa",
           backgroundColor: "rgba(167,139,250,0.22)",
           pointBackgroundColor: "#a78bfa",
@@ -1028,25 +1061,27 @@ function applyStatusFilter(tableSel, selectId, countId, noun) {
 
 fillStatusSelect($("#add-state-status"));
 
-$("#assessment-form").addEventListener("submit", async (event) => {
+$("#assessment-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  try {
-    const created = await api("/api/assessments", {
-      method: "POST",
-      body: {
-        name: $("#assess-name").value,
-        framework: $("#assess-framework").value,
-        notes: $("#assess-notes").value || null,
-      },
-    });
-    $("#assess-name").value = "";
-    $("#assess-notes").value = "";
-    toast(`Created assessment "${created.name}"`);
-    await loadAssessments();
-    await openAssessment(created.id);
-  } catch (err) {
-    toast(err.message, "error");
-  }
+  withBusy(submitButton(event), async () => {
+    try {
+      const created = await api("/api/assessments", {
+        method: "POST",
+        body: {
+          name: $("#assess-name").value,
+          framework: $("#assess-framework").value,
+          notes: $("#assess-notes").value || null,
+        },
+      });
+      $("#assess-name").value = "";
+      $("#assess-notes").value = "";
+      toast(`Created assessment "${created.name}"`);
+      await loadAssessments();
+      await openAssessment(created.id);
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
 });
 
 function renderAssessmentTable() {
@@ -1067,7 +1102,7 @@ function renderAssessmentTable() {
     tr.appendChild(cell(a.name));
     tr.appendChild(cell(a.framework_name));
     tr.appendChild(cell(a.declared));
-    tr.appendChild(cell(a.updated_at));
+    tr.appendChild(cell(evFormatTime(a.updated_at)));
     tbody.appendChild(tr);
   }
 }
@@ -1632,36 +1667,39 @@ async function saveStates(assessmentId) {
   btn.type = "button";
   btn.className = "btn primary";
   btn.textContent = "Save all edits";
-  btn.addEventListener("click", () => {
-    if (state.currentAssessmentId) saveStates(state.currentAssessmentId);
+  btn.addEventListener("click", (event) => {
+    // Bulk PUT is an upsert, but the guard still avoids a redundant double-save.
+    if (state.currentAssessmentId) withBusy(event.currentTarget, () => saveStates(state.currentAssessmentId));
   });
   form.appendChild(btn);
 })();
 
-$("#add-state-form").addEventListener("submit", async (event) => {
+$("#add-state-form").addEventListener("submit", (event) => {
   event.preventDefault();
   if (!state.currentAssessmentId) return;
   const controlId = $("#add-state-control").value;
   if (!controlId) { toast("Choose a control first", "error"); return; }
-  try {
-    await api(`/api/assessments/${state.currentAssessmentId}/states`, {
-      method: "PUT",
-      body: [{
-        control_id: controlId,
-        status: $("#add-state-status").value,
-        evidence: $("#add-state-evidence").value || null,
-        rationale: $("#add-state-rationale").value.trim() || null,
-      }],
-    });
-    $("#add-state-control").value = "";
-    $("#add-state-evidence").value = "";
-    $("#add-state-rationale").value = "";
-    toast(`Declared ${controlId}`);
-    await openAssessment(state.currentAssessmentId);
-    await loadAssessments();
-  } catch (err) {
-    toast(err.message, "error");
-  }
+  withBusy(submitButton(event), async () => {
+    try {
+      await api(`/api/assessments/${state.currentAssessmentId}/states`, {
+        method: "PUT",
+        body: [{
+          control_id: controlId,
+          status: $("#add-state-status").value,
+          evidence: $("#add-state-evidence").value || null,
+          rationale: $("#add-state-rationale").value.trim() || null,
+        }],
+      });
+      $("#add-state-control").value = "";
+      $("#add-state-evidence").value = "";
+      $("#add-state-rationale").value = "";
+      toast(`Declared ${controlId}`);
+      await openAssessment(state.currentAssessmentId);
+      await loadAssessments();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
 });
 
 $("#btn-load-example").addEventListener("click", async () => {
@@ -1851,7 +1889,7 @@ fillScaleSelect($("#risk-iim"));
 fillScaleSelect($("#risk-rl"), true);
 fillScaleSelect($("#risk-rim"), true);
 
-$("#risk-form").addEventListener("submit", async (event) => {
+$("#risk-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const body = {
     title: $("#risk-title").value,
@@ -1867,22 +1905,24 @@ $("#risk-form").addEventListener("submit", async (event) => {
     treatment: $("#risk-treatment").value || null,
     treatment_rationale: $("#risk-treatment-rationale").value || null,
   };
-  try {
-    const created = await api("/api/risks", { method: "POST", body });
-    $("#risk-form").reset();
-    riskControlLink = null;
-    renderControlChip();
-    toast("Risk added");
-    await loadRisks();
-    // Suggestion only (spec: docs/specs/treatment-link.md §4): a mitigate
-    // decision offers to prefill the action form. Nothing persists until the
-    // user submits that form explicitly.
-    if (body.treatment === "mitigate") {
-      showMitigateSuggestion(created);
+  withBusy(submitButton(event), async () => {
+    try {
+      const created = await api("/api/risks", { method: "POST", body });
+      $("#risk-form").reset();
+      riskControlLink = null;
+      renderControlChip();
+      toast("Risk added");
+      await loadRisks();
+      // Suggestion only (spec: docs/specs/treatment-link.md §4): a mitigate
+      // decision offers to prefill the action form. Nothing persists until the
+      // user submits that form explicitly.
+      if (body.treatment === "mitigate") {
+        showMitigateSuggestion(created);
+      }
+    } catch (err) {
+      toast(err.message, "error");
     }
-  } catch (err) {
-    toast(err.message, "error");
-  }
+  });
 });
 
 // Control linkage for the risk form: set only via "Add to register" from a
@@ -2058,6 +2098,14 @@ async function loadRisks() {
       }
     } else {
       residualTd.textContent = "—";
+      // Half-set residuals (sync-shaped rows) carry a data_warning from the API;
+      // surface it instead of showing a bare dash that looks like plain unscored.
+      if (r.data_warning) {
+        const note = document.createElement("div");
+        note.className = "hint";
+        note.textContent = r.data_warning;
+        residualTd.appendChild(note);
+      }
     }
     tr.appendChild(residualTd);
 
@@ -2370,7 +2418,7 @@ function setActionFormMode(action) {
   }
 }
 
-$("#action-form").addEventListener("submit", async (event) => {
+$("#action-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const body = {
     title: $("#action-title").value,
@@ -2379,27 +2427,29 @@ $("#action-form").addEventListener("submit", async (event) => {
     due_date: $("#action-due").value || null,
     status: $("#action-status").value,
   };
-  try {
-    if (editingActionId != null) {
-      // Full replacement (§7.4): every field travels in the body, so editing
-      // never silently clears a field the form happens to leave blank.
-      await api(`/api/actions/${editingActionId}`, { method: "PATCH", body });
-      toast("Action updated");
-    } else {
-      const riskId = $("#action-risk").value;
-      if (!riskId) {
-        toast("Pick a risk first", "error");
-        return;
+  withBusy(submitButton(event), async () => {
+    try {
+      if (editingActionId != null) {
+        // Full replacement (§7.4): every field travels in the body, so editing
+        // never silently clears a field the form happens to leave blank.
+        await api(`/api/actions/${editingActionId}`, { method: "PATCH", body });
+        toast("Action updated");
+      } else {
+        const riskId = $("#action-risk").value;
+        if (!riskId) {
+          toast("Pick a risk first", "error");
+          return;
+        }
+        await api(`/api/risks/${riskId}/actions`, { method: "POST", body });
+        toast("Action added");
+        loadRiskSummary(); // mitigate_untracked can drop — refresh the hint (fire-and-forget)
       }
-      await api(`/api/risks/${riskId}/actions`, { method: "POST", body });
-      toast("Action added");
-      loadRiskSummary(); // mitigate_untracked can drop — refresh the hint (fire-and-forget)
+      setActionFormMode(null);
+      await loadActions();
+    } catch (err) {
+      toast(err.message, "error");
     }
-    setActionFormMode(null);
-    await loadActions();
-  } catch (err) {
-    toast(err.message, "error");
-  }
+  });
 });
 
 $("#action-cancel-edit").addEventListener("click", () => setActionFormMode(null));
@@ -2502,24 +2552,26 @@ $("#action-export-assessment").addEventListener("change", refreshActionExportLin
 
 const CLASS_LABELS = { technical: "Technical", organizational: "Organizational", compliance: "Compliance" };
 
-$("#vendor-form").addEventListener("submit", async (event) => {
+$("#vendor-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  try {
-    const vendor = await api("/api/tpsa/vendors", {
-      method: "POST",
-      body: {
-        name: $("#vendor-name").value,
-        service: $("#vendor-service").value || null,
-        criticality: $("#vendor-criticality").value,
-      },
-    });
-    $("#vendor-form").reset();
-    toast(`Added vendor "${vendor.name}"`);
-    await loadVendors();
-    await openVendor(vendor.id);
-  } catch (err) {
-    toast(err.message, "error");
-  }
+  withBusy(submitButton(event), async () => {
+    try {
+      const vendor = await api("/api/tpsa/vendors", {
+        method: "POST",
+        body: {
+          name: $("#vendor-name").value,
+          service: $("#vendor-service").value || null,
+          criticality: $("#vendor-criticality").value,
+        },
+      });
+      $("#vendor-form").reset();
+      toast(`Added vendor "${vendor.name}"`);
+      await loadVendors();
+      await openVendor(vendor.id);
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
 });
 
 async function loadVendors() {
@@ -3825,7 +3877,7 @@ function renderEvTargets() {
     const runBtn = document.createElement("button");
     runBtn.className = "btn small";
     runBtn.textContent = "Run";
-    runBtn.addEventListener("click", () => runEvProbes(t.name));
+    runBtn.addEventListener("click", () => runEvProbes(t.name, runBtn));
     actionsTd.appendChild(runBtn);
     const delBtn = document.createElement("button");
     delBtn.className = "btn small danger";
@@ -3847,32 +3899,32 @@ function renderEvTargets() {
   }
 }
 
-async function runEvProbes(targetName) {
-  const btn = $("#ev-run-all");
-  btn.disabled = true;
-  try {
-    const body = targetName ? { target: targetName } : {};
-    const run = await api("/api/probes/run", { method: "POST", body });
-    state.evLatestResults = run.results;
-    // Merge per-target worst status from this run (newer data wins per target).
-    const worst = {};
-    for (const r of run.results) {
-      if (!worst[r.target_id] || EV_STATUS_RANK[r.status] > EV_STATUS_RANK[worst[r.target_id]]) {
-        worst[r.target_id] = r.status;
+async function runEvProbes(targetName, btn) {
+  // Disable the button that was actually clicked (falls back to Run all when
+  // called programmatically), so a fast double-click can't fire two runs.
+  await withBusy(btn || $("#ev-run-all"), async () => {
+    try {
+      const body = targetName ? { target: targetName } : {};
+      const run = await api("/api/probes/run", { method: "POST", body });
+      state.evLatestResults = run.results;
+      // Merge per-target worst status from this run (newer data wins per target).
+      const worst = {};
+      for (const r of run.results) {
+        if (!worst[r.target_id] || EV_STATUS_RANK[r.status] > EV_STATUS_RANK[worst[r.target_id]]) {
+          worst[r.target_id] = r.status;
+        }
       }
+      state.evLastRunByTarget = { ...state.evLastRunByTarget, ...worst };
+      const s = run.summary || {};
+      toast(`Run #${run.run_id}: ${s.pass || 0} pass · ${s.warn || 0} warn · ${s.fail || 0} fail · ${s.error || 0} error`);
+      renderEvTargets();
+      renderEvResults(run.results);
+      await loadEvRuns();
+      if ($("#ev-trend-probe").value) loadEvTrend(); // refresh chart for current selection
+    } catch (err) {
+      toast(err.message, "error");
     }
-    state.evLastRunByTarget = { ...state.evLastRunByTarget, ...worst };
-    const s = run.summary || {};
-    toast(`Run #${run.run_id}: ${s.pass || 0} pass · ${s.warn || 0} warn · ${s.fail || 0} fail · ${s.error || 0} error`);
-    renderEvTargets();
-    renderEvResults(run.results);
-    await loadEvRuns();
-    if ($("#ev-trend-probe").value) loadEvTrend(); // refresh chart for current selection
-  } catch (err) {
-    toast(err.message, "error");
-  } finally {
-    btn.disabled = false;
-  }
+  });
 }
 
 function evFormatTime(iso) {
@@ -3937,17 +3989,21 @@ async function submitEvAttach(event) {
     toast("Pick an assessment and enter a control ID", "error");
     return;
   }
-  try {
-    const res = await api(`/api/probes/results/${evPendingAttach.id}/attach`, {
-      method: "POST",
-      body: { assessment_id: assessmentId, control_id: controlId },
-    });
-    toast(`Evidence attached to ${res.control_id} — status remains "${res.status}"`);
-    $("#ev-attach-panel").hidden = true;
-    evPendingAttach = null;
-  } catch (err) {
-    toast(err.message, "error");
-  }
+  // The evPendingAttach guard alone doesn't stop a double-click mid-flight;
+  // disable the button for the duration of the request.
+  await withBusy(submitButton(event), async () => {
+    try {
+      const res = await api(`/api/probes/results/${evPendingAttach.id}/attach`, {
+        method: "POST",
+        body: { assessment_id: assessmentId, control_id: controlId },
+      });
+      toast(`Evidence attached to ${res.control_id} — status remains "${res.status}"`);
+      $("#ev-attach-panel").hidden = true;
+      evPendingAttach = null;
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
 }
 
 function renderEvTrendSelectors() {
@@ -4097,7 +4153,7 @@ function evParsePorts(raw) {
 $("#ev-target-kind").addEventListener("change", evSyncKindFields);
 evSyncKindFields();
 
-$("#ev-target-form").addEventListener("submit", async (event) => {
+$("#ev-target-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const kind = $("#ev-target-kind").value;
   const name = $("#ev-target-name").value.trim();
@@ -4119,18 +4175,20 @@ $("#ev-target-form").addEventListener("submit", async (event) => {
     const glob = $("#ev-cfg-glob").value.trim();
     if (glob) config.glob = glob;
   }
-  try {
-    await api("/api/probes/targets", { method: "POST", body: { name, kind, config, enabled: true } });
-    toast(`Target "${name}" declared`);
-    $("#ev-target-form").reset();
-    evSyncKindFields();
-    await loadEvidence();
-  } catch (err) {
-    toast(err.message, "error");
-  }
+  withBusy(submitButton(event), async () => {
+    try {
+      await api("/api/probes/targets", { method: "POST", body: { name, kind, config, enabled: true } });
+      toast(`Target "${name}" declared`);
+      $("#ev-target-form").reset();
+      evSyncKindFields();
+      await loadEvidence();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
 });
 
-$("#ev-run-all").addEventListener("click", () => runEvProbes(null));
+$("#ev-run-all").addEventListener("click", (event) => runEvProbes(null, event.currentTarget));
 $("#ev-attach-cancel").addEventListener("click", () => {
   $("#ev-attach-panel").hidden = true;
   evPendingAttach = null;
@@ -4315,7 +4373,8 @@ function renderAuditEntries(entries) {
     tr.appendChild(cell(evFormatTime(e.created_at)));
     tr.appendChild(cell(AUDIT_ENTITY_LABELS[e.entity_type] || e.entity_type));
     const actionTd = document.createElement("td");
-    actionTd.appendChild(badge(e.action, e.action));
+    // Capitalized display text; the CSS class stays lowercase (.badge.created etc).
+    actionTd.appendChild(badge(e.action.charAt(0).toUpperCase() + e.action.slice(1), e.action));
     tr.appendChild(actionTd);
     tr.appendChild(cell(e.detail));
     tbody.appendChild(tr);
