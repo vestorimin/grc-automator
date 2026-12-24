@@ -259,6 +259,27 @@ class ServiceNowSyncEvent(Base):
     run: Mapped["ServiceNowSyncRun"] = relationship(back_populates="events")
 
 
+class AuditLog(Base):
+    """Append-only change history for GRC state changes made via the web API.
+
+    One row per actual change, committed in the same session/transaction as the
+    change it describes (spec docs/specs/audit-trail.md). Action vocabulary:
+    created, updated, deleted, attached. Entity-type vocabulary: assessment,
+    control_state, risk, corrective_action, vendor, vendor_response,
+    probe_target. No actor attribution — the app has no auth; entries record
+    what changed and when (server UTC), never a fabricated user/IP.
+    """
+
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, index=True)
+    action: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    entity_type: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    entity_id: Mapped[int | None] = mapped_column(Integer)
+    detail: Mapped[str] = mapped_column(Text, nullable=False)
+
+
 def make_engine(db_path: str | Path | None = None):
     """Create a SQLite engine; relative paths resolve against the project root."""
     settings = load_settings()

@@ -50,6 +50,7 @@ from ..integrations.servicenow.client import ServiceNowNotConfigured, require_cl
 from ..integrations.servicenow.sync import run_sync
 from ..models.db import (
     Assessment,
+    AuditLog,
     ControlState,
     CorrectiveAction,
     ProbeResult,
@@ -124,6 +125,44 @@ def _ensure_initialized() -> None:
 
 def _session():
     return _state["SessionFactory"]()
+
+
+# ---------------------------------------------------------------------------
+# Audit trail (spec: docs/specs/audit-trail.md)
+#
+# Append-only change history for GRC state changes made through the web API.
+# Every mutating endpoint queues its entry in the SAME session before commit,
+# so the entry and the change persist together or not at all; guard failures
+# (400/404/409/422) raise before any mutation and write nothing. No actor
+# attribution anywhere — the app has no auth, so entries record what changed
+# and when (server UTC), never a fabricated user/IP. Bulk endpoints log only
+# rows that actually changed (server-side diff), so re-saving an unchanged
+# form produces zero noise.
+# ---------------------------------------------------------------------------
+
+def _audit(session, action: str, entity_type: str, detail: str, entity_id: int | None = None) -> None:
+    """Queue one audit entry in the caller's session (commits with the change)."""
+    session.add(AuditLog(action=action, entity_type=entity_type, entity_id=entity_id, detail=detail))
+
+
+def _fmt_change(field: str, old: Any, new: Any) -> str | None:
+    """One 'field: old → new' fragment for a changed field; None when unchanged.
+
+    Values render factually: strings quoted (empty string as 'empty'), null as
+    'unset', dates/numbers as-is. Used by full-replacement PATCH diffs so the
+    log never claims a change that did not happen.
+    """
+    if old == new:
+        return None
+
+    def show(value: Any) -> str:
+        if value is None:
+            return "unset"
+        if isinstance(value, str):
+            return f"'{value}'" if value else "empty"
+        return str(value)
+
+    return f"{field}: {show(old)} → {show(new)}"
 
 
 # ---------------------------------------------------------------------------
@@ -716,6 +755,9 @@ def create_assessment(payload: AssessmentIn) -> dict:
         )
         session.add(assessment)
         try:
+            session.flush()  # assigns id; unique-name violation surfaces here
+            _audit(session, "created", "assessment",
+                   f"created assessment '{assessment.name}' ({assessment.framework})", assessment.id)
             session.commit()
         except IntegrityError:
             session.rollback()
@@ -736,13 +778,26 @@ def update_assessment(assessment_id: int, payload: AssessmentPatch) -> dict:
     _ensure_initialized()
     with _session() as session:
         assessment = _assessment_or_404(session, assessment_id)
+        # Diff first: a no-op PATCH (or one that changes nothing) logs nothing —
+        # an audit entry claiming activity that did not happen would misrepresent
+        # the log (spec §6 rule 6). The updated_at bookkeeping alone is not a change.
+        changes: list[str] = []
         if payload.name is not None:
-            if not payload.name.strip():
+            new_name = payload.name.strip()
+            if not new_name:
                 raise HTTPException(status_code=400, detail="Assessment name cannot be empty")
-            assessment.name = payload.name.strip()
+            frag = _fmt_change("name", assessment.name, new_name)
+            if frag:
+                changes.append(frag)
+            assessment.name = new_name
         if payload.notes is not None:
+            frag = _fmt_change("notes", assessment.notes, payload.notes)
+            if frag:
+                changes.append(frag)
             assessment.notes = payload.notes
         assessment.updated_at = utcnow_naive()
+        if changes:
+            _audit(session, "updated", "assessment", "; ".join(changes), assessment.id)
         try:
             session.commit()
         except IntegrityError:
@@ -768,7 +823,11 @@ def delete_assessment(assessment_id: int) -> None:
                 status_code=409,
                 detail=f"{linked} risk(s) are linked to this assessment — unlink or delete them first",
             )
+        # Capture identity before the row is gone; entity_id keeps the deleted
+        # row's id as a historical reference (spec §3.4).
+        name, framework = assessment.name, assessment.framework
         session.delete(assessment)  # cascades to control states
+        _audit(session, "deleted", "assessment", f"deleted assessment '{name}' ({framework})", assessment_id)
         session.commit()
 
 
@@ -794,6 +853,9 @@ def upsert_states(assessment_id: int, items: list[StateItem]) -> dict:
                 detail=f"Invalid statuses (allowed: {', '.join(sorted(gap_analyzer.VALID_STATUSES))}): {', '.join(invalid)}",
             )
 
+        # Diff-based logging (spec §3.2): the frontend saves ALL rows in one
+        # request, so only items that actually changed get an entry — an
+        # unchanged "Save all edits" click logs nothing.
         for item in items:
             existing = session.execute(
                 select(ControlState).where(
@@ -802,20 +864,32 @@ def upsert_states(assessment_id: int, items: list[StateItem]) -> dict:
                 )
             ).scalar_one_or_none()
             if existing is None:
-                session.add(
-                    ControlState(
-                        assessment_id=assessment.id,
-                        control_id=item.control_id,
-                        status=item.status,
-                        evidence=item.evidence,
-                        rationale=item.rationale,
-                    )
+                row = ControlState(
+                    assessment_id=assessment.id,
+                    control_id=item.control_id,
+                    status=item.status,
+                    evidence=item.evidence,
+                    rationale=item.rationale,
                 )
+                session.add(row)
+                session.flush()  # assigns id for the audit entry
+                _audit(session, "created", "control_state",
+                       f"declared {item.control_id} as {item.status}", row.id)
             else:
-                existing.status = item.status
-                existing.evidence = item.evidence
-                existing.rationale = item.rationale
-                existing.updated_at = utcnow_naive()
+                changes = []
+                if item.status != existing.status:
+                    changes.append(f"status {existing.status} → {item.status}")
+                if item.evidence != existing.evidence:
+                    changes.append("evidence updated")
+                if item.rationale != existing.rationale:
+                    changes.append("rationale updated")
+                if changes:
+                    existing.status = item.status
+                    existing.evidence = item.evidence
+                    existing.rationale = item.rationale
+                    existing.updated_at = utcnow_naive()
+                    _audit(session, "updated", "control_state",
+                           f"{item.control_id}: {'; '.join(changes)}", existing.id)
         assessment.updated_at = utcnow_naive()
         session.commit()
         return {"updated": len(items), "states": _states_dict(session, assessment.id)}
@@ -835,7 +909,10 @@ def delete_state(assessment_id: int, control_id: str) -> None:
         ).scalar_one_or_none()
         if row is None:
             raise HTTPException(status_code=404, detail=f"No state declared for {control_id}")
+        status = row.status  # capture before the row is gone (spec §3.4)
         session.delete(row)
+        _audit(session, "deleted", "control_state",
+               f"removed declaration of {control_id} (was {status})", row.id)
         assessment.updated_at = utcnow_naive()
         session.commit()
 
@@ -1213,6 +1290,8 @@ def create_risk(payload: RiskIn) -> dict:
     )
     with _session() as session:
         session.add(entry)
+        session.flush()  # assigns id for the audit entry
+        _audit(session, "created", "risk", f"created risk '{entry.title}'", entry.id)
         session.commit()
         session.refresh(entry)
         return _risk_payload(entry)
@@ -1228,19 +1307,28 @@ def update_risk(risk_id: int, payload: RiskIn) -> dict:
         entry = session.get(RiskEntry, risk_id)
         if entry is None:
             raise HTTPException(status_code=404, detail=f"Risk {risk_id} not found")
-        entry.title = payload.title.strip()
-        entry.description = payload.description
-        entry.inherent_likelihood = payload.inherent_likelihood
-        entry.inherent_impact = payload.inherent_impact
-        entry.residual_likelihood = payload.residual_likelihood
-        entry.residual_impact = payload.residual_impact
-        entry.owner = payload.owner
-        entry.status = payload.status or "open"
         # Full-replacement semantics (unchanged from v0.6.x): omitted new fields reset to null.
-        entry.assessment_id = payload.assessment_id
-        entry.control_id = payload.control_id
-        entry.treatment = _normalised_treatment(payload.treatment)
-        entry.treatment_rationale = payload.treatment_rationale
+        # Diff before applying so the audit log only records fields that actually changed.
+        new_values = {
+            "title": payload.title.strip(),
+            "description": payload.description,
+            "inherent_likelihood": payload.inherent_likelihood,
+            "inherent_impact": payload.inherent_impact,
+            "residual_likelihood": payload.residual_likelihood,
+            "residual_impact": payload.residual_impact,
+            "owner": payload.owner,
+            "status": payload.status or "open",
+            "assessment_id": payload.assessment_id,
+            "control_id": payload.control_id,
+            "treatment": _normalised_treatment(payload.treatment),
+            "treatment_rationale": payload.treatment_rationale,
+        }
+        changes = [frag for field, new in new_values.items()
+                   if (frag := _fmt_change(field, getattr(entry, field), new)) is not None]
+        for field, new in new_values.items():
+            setattr(entry, field, new)
+        if changes:
+            _audit(session, "updated", "risk", "; ".join(changes), entry.id)
         session.commit()
         session.refresh(entry)
         return _risk_payload(entry)
@@ -1266,7 +1354,9 @@ def delete_risk(risk_id: int) -> None:
                 status_code=409,
                 detail=f"{attached} corrective action(s) are attached to this risk — delete them first",
             )
+        title = entry.title
         session.delete(entry)
+        _audit(session, "deleted", "risk", f"deleted risk '{title}'", risk_id)
         session.commit()
 
 
@@ -1310,6 +1400,9 @@ def create_risk_action(risk_id: int, payload: ActionIn) -> dict:
             status=corrective_actions.validate_action_status(payload.status),
         )
         session.add(action)
+        session.flush()  # assigns id for the audit entry
+        _audit(session, "created", "corrective_action",
+               f"created action '{action.title}' for risk {risk.id}", action.id)
         session.commit()
         session.refresh(action)
         return _action_payload(action, risk)
@@ -1508,11 +1601,21 @@ def update_action(action_id: int, payload: ActionIn) -> dict:
         if action is None:
             raise HTTPException(status_code=404, detail=f"Corrective action {action_id} not found")
         risk = session.get(RiskEntry, action.risk_id)
-        action.title = payload.title.strip()
-        action.description = payload.description
-        action.owner = payload.owner
-        action.due_date = corrective_actions.parse_due_date(payload.due_date)
-        action.status = corrective_actions.validate_action_status(payload.status)
+        # Full replacement (v0.6.x convention); diff first so unchanged fields
+        # never appear in the audit log (spec §3.2).
+        new_values = {
+            "title": payload.title.strip(),
+            "description": payload.description,
+            "owner": payload.owner,
+            "due_date": corrective_actions.parse_due_date(payload.due_date),
+            "status": corrective_actions.validate_action_status(payload.status),
+        }
+        changes = [frag for field, new in new_values.items()
+                   if (frag := _fmt_change(field, getattr(action, field), new)) is not None]
+        for field, new in new_values.items():
+            setattr(action, field, new)
+        if changes:
+            _audit(session, "updated", "corrective_action", "; ".join(changes), action.id)
         session.commit()
         session.refresh(action)
         return _action_payload(action, risk)
@@ -1525,7 +1628,10 @@ def delete_action(action_id: int) -> None:
         action = session.get(CorrectiveAction, action_id)
         if action is None:
             raise HTTPException(status_code=404, detail=f"Corrective action {action_id} not found")
+        title, risk_id = action.title, action.risk_id
         session.delete(action)
+        _audit(session, "deleted", "corrective_action",
+               f"deleted action '{title}' (attached to risk {risk_id})", action_id)
         session.commit()
 
 
@@ -1614,6 +1720,10 @@ def create_vendor(payload: VendorIn) -> dict:
         )
         session.add(vendor)
         try:
+            session.flush()  # assigns id; unique-name violation surfaces here
+            _audit(session, "created", "vendor",
+                   f"created vendor '{vendor.name}' ({vendor.service or 'no service listed'}, "
+                   f"criticality {vendor.criticality})", vendor.id)
             session.commit()
         except IntegrityError:
             session.rollback()
@@ -1649,7 +1759,11 @@ def delete_vendor(vendor_id: int) -> None:
         vendor = session.get(Vendor, vendor_id)
         if vendor is None:
             raise HTTPException(status_code=404, detail=f"Vendor {vendor_id} not found")
+        name = vendor.name
+        n_responses = len(vendor.responses)  # count before the cascade removes them
         session.delete(vendor)  # cascades to responses
+        _audit(session, "deleted", "vendor",
+               f"deleted vendor '{name}' and its {n_responses} questionnaire response(s)", vendor_id)
         session.commit()
 
 
@@ -1672,16 +1786,27 @@ def upsert_responses(vendor_id: int, items: list[TpsaAnswerIn]) -> dict:
         if vendor is None:
             raise HTTPException(status_code=404, detail=f"Vendor {vendor_id} not found")
         existing = {r.question_id: r for r in vendor.responses}
+        # Diff-based logging (spec §3.2): only answers that actually changed get
+        # an entry, so re-saving an unchanged questionnaire logs nothing.
         for item in items:
             row = existing.get(item.question_id)
             if row is None:
-                session.add(
-                    TpsaResponse(vendor_id=vendor.id, question_id=item.question_id,
-                                 score=item.score, notes=item.notes)
-                )
+                new_row = TpsaResponse(vendor_id=vendor.id, question_id=item.question_id,
+                                       score=item.score, notes=item.notes)
+                session.add(new_row)
+                session.flush()  # assigns id for the audit entry
+                _audit(session, "created", "vendor_response",
+                       f"answered question {item.question_id}: score {item.score}", new_row.id)
             else:
-                row.score = item.score
-                row.notes = item.notes
+                changes = []
+                if item.score != row.score:
+                    changes.append(f"question {item.question_id}: score {row.score} → {item.score}")
+                if item.notes != row.notes:
+                    changes.append("notes updated")
+                if changes:
+                    row.score = item.score
+                    row.notes = item.notes
+                    _audit(session, "updated", "vendor_response", "; ".join(changes), row.id)
         session.commit()
         return {"answered": len(vendor.responses), "total": len(question_ids)}
 
@@ -1842,6 +1967,9 @@ def add_probe_target(payload: ProbeTargetIn) -> dict:
         )
         session.add(target)
         try:
+            session.flush()  # assigns id; unique-name violation surfaces here
+            _audit(session, "created", "probe_target",
+                   f"declared probe target '{target.name}' ({target.kind})", target.id)
             session.commit()
         except IntegrityError:
             session.rollback()
@@ -1869,11 +1997,29 @@ def update_probe_target(target_id: int, payload: ProbeTargetPatch) -> dict:
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+        # Diff before applying (spec §3.2): config compared semantically (dicts),
+        # so reformatting noise never becomes a logged "change".
+        changes = []
+        frag = _fmt_change("name", target.name, name)
+        if frag:
+            changes.append(frag)
+        frag = _fmt_change("kind", target.kind, kind)
+        if frag:
+            changes.append(frag)
+        if cleaned != json.loads(target.config):
+            changes.append("config updated")
+        if payload.enabled is not None:
+            frag = _fmt_change("enabled", target.enabled, payload.enabled)
+            if frag:
+                changes.append(frag)
+
         target.name = name
         target.kind = kind
         target.config = json.dumps(cleaned)
         if payload.enabled is not None:
             target.enabled = payload.enabled
+        if changes:
+            _audit(session, "updated", "probe_target", "; ".join(changes), target.id)
         try:
             session.commit()
         except IntegrityError:
@@ -1891,7 +2037,10 @@ def delete_probe_target(target_id: int) -> dict:
         target = session.get(ProbeTarget, target_id)
         if target is None:
             raise HTTPException(status_code=404, detail=f"Probe target {target_id} not found")
+        name, kind = target.name, target.kind
         session.delete(target)
+        _audit(session, "deleted", "probe_target",
+               f"removed probe target '{name}' ({kind}); past results kept as history", target_id)
         session.commit()
         return {"deleted": target_id}
 
@@ -2005,6 +2154,20 @@ def attach_probe_result(result_id: int, payload: AttachEvidenceIn) -> dict:
         if result is None:
             raise HTTPException(status_code=404, detail=f"Probe result {result_id} not found")
         assessment = _assessment_or_404(session, payload.assessment_id)
+        state_row = session.execute(
+            select(ControlState).where(
+                ControlState.assessment_id == assessment.id,
+                ControlState.control_id == control_id,
+            )
+        ).scalar_one_or_none()
+        # Audit row queued BEFORE the engine call: attach_evidence commits
+        # internally on this session, so entry and evidence append share one
+        # transaction (spec §3.4). If no declared state exists the engine 400s
+        # and the pending entry is discarded with the uncommitted session.
+        _audit(session, "attached", "control_state",
+               f"attached evidence from probe result {result.id} ({result.probe_key}) "
+               f"to control {control_id}",
+               state_row.id if state_row else None)
         try:
             state = probes.attach_evidence(session, result_id, payload.assessment_id, control_id)
         except ValueError as exc:
@@ -2176,6 +2339,40 @@ def servicenow_events(limit: int = 20) -> dict:
             for event, started_at in rows
         ]
     return {"limit": limit, "events": events}
+
+
+# ---------------------------------------------------------------------------
+# Audit trail (spec docs/specs/audit-trail.md §4)
+#
+# Append-only: this GET is the ONLY route that reads audit_log; entries are
+# written exclusively inside the instrumented mutating endpoints above. There
+# is no update/delete route for entries — PUT/PATCH/DELETE /api/audit 405s.
+# ---------------------------------------------------------------------------
+
+@app.get("/api/audit")
+def audit_entries(limit: int = 20) -> dict:
+    """Recent audit entries (newest first), clamped to 1..100."""
+    _ensure_initialized()
+    limit = max(1, min(limit, 100))
+    with _session() as session:
+        rows = (
+            session.query(AuditLog)
+            .order_by(AuditLog.id.desc())
+            .limit(limit)
+            .all()
+        )
+        entries = [
+            {
+                "id": row.id,
+                "created_at": row.created_at.isoformat(timespec="seconds"),
+                "action": row.action,
+                "entity_type": row.entity_type,
+                "entity_id": row.entity_id,
+                "detail": row.detail,
+            }
+            for row in rows
+        ]
+    return {"limit": limit, "entries": entries}
 
 
 # Static frontend last, so /api/* routes take precedence.

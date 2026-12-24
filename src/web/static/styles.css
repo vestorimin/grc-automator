@@ -370,6 +370,14 @@ canvas { max-height: 340px; }
 .badge.high { background: rgba(240, 120, 46, 0.18); color: #f0782e; }
 .badge.critical { background: rgba(229, 72, 77, 0.2); color: var(--red); }
 .badge.none { background: rgba(107, 118, 144, 0.18); color: var(--gray); }
+
+/* Audit-trail action badges (spec docs/specs/audit-trail.md §5): the four
+   verbs of the append-only log — created green, updated blue, deleted red,
+   attached amber (an append to existing evidence, not a new record). */
+.badge.created { background: rgba(47, 191, 113, 0.15); color: var(--green); }
+.badge.updated { background: rgba(79, 142, 247, 0.15); color: var(--blue); }
+.badge.deleted { background: rgba(229, 72, 77, 0.15); color: var(--red); }
+.badge.attached { background: rgba(240, 167, 46, 0.15); color: var(--amber); }
 .badge.basis {
   background: transparent;
   border: 1px solid var(--border);

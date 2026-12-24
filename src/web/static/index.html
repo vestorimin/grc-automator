@@ -15,7 +15,7 @@
         <span id="version-chip" class="chip"></span>
       </div>
 
-      <!-- Navigation groups give the eleven views a mental model: Overview / Work /
+      <!-- Navigation groups give the twelve views a mental model: Overview / Work /
            Integration / Intelligence / Reference. Buttons keep .tab + data-tab so
            app.js and the UI-wiring tests are untouched by the layout change. -->
       <nav class="tabs" id="tabs" aria-label="Dashboard sections">
@@ -80,6 +80,10 @@
           <button data-tab="frameworks" class="tab" title="Framework catalogs and control browser">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
             <span class="tab-label">Frameworks</span>
+          </button>
+          <button data-tab="audit" class="tab" title="Append-only change history of GRC state changes">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span class="tab-label">Audit Trail</span>
           </button>
         </div>
       </nav>
@@ -805,6 +809,30 @@
         </div>
         <table class="table compact" id="sn-events-table">
           <thead><tr><th>Run (UTC)</th><th>Entity</th><th>Record</th><th>Action</th><th>Detail</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ========================= AUDIT TRAIL ========================== -->
+    <section id="tab-audit" class="tab-panel">
+      <div class="panel audit-disclaimer">
+        <p class="hint"><strong>Scope.</strong> Every change to assessments, control declarations, risks, corrective
+          actions, TPSA vendors and answers, and probe targets made through this dashboard is appended here &mdash;
+          one entry per row that actually changed, committed with the change itself. Bulk saves log only real diffs,
+          so re-saving an unchanged form adds nothing. Not covered: probe runs and ServiceNow sync events (they keep
+          their own logs) and CLI writes. Timestamps are server UTC; there is no user attribution because this app
+          has no accounts &mdash; the log records <em>what</em> changed and <em>when</em>, never a fabricated actor.
+          Entries are append-only: nothing here can be edited or deleted.</p>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Change log</h2>
+          <span class="hint" id="audit-hint"></span>
+        </div>
+        <table class="table compact" id="audit-table">
+          <thead><tr><th>Time (UTC)</th><th>Entity</th><th>Action</th><th>Detail</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>

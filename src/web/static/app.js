@@ -165,6 +165,9 @@ function ensureTabData(name) {
   if (name === "connections") return loadConnections();
   if (name === "evidence") return loadEvidence();
   if (name === "servicenow") return loadServicenow();
+  // Audit is re-fetched on every activation, never cached: the log grows as
+  // changes are made, so a stale view would misrepresent what just happened.
+  if (name === "audit") return loadAudit();
 }
 
 // Deep links: opening /#risk lands directly on that tab; /#assessment/3 opens
@@ -4288,6 +4291,45 @@ async function runServicenowSync() {
 }
 
 $("#sn-run").addEventListener("click", runServicenowSync);
+
+// ---------------------------------------------------------------------------
+// Audit trail (spec docs/specs/audit-trail.md §5)
+// ---------------------------------------------------------------------------
+
+// Entity-type vocabulary -> display labels. Unknown types render raw so a new
+// backend entity never silently disappears from the log.
+const AUDIT_ENTITY_LABELS = {
+  assessment: "Assessment", control_state: "Control state", risk: "Risk",
+  corrective_action: "Corrective action", vendor: "Vendor",
+  vendor_response: "Vendor answer", probe_target: "Probe target",
+};
+
+function renderAuditEntries(entries) {
+  const tbody = $("#audit-table tbody");
+  tbody.innerHTML = "";
+  $("#audit-hint").textContent = entries.length
+    ? `${entries.length} most recent entr${entries.length === 1 ? "y" : "ies"}`
+    : "nothing logged yet";
+  for (const e of entries) {
+    const tr = document.createElement("tr");
+    tr.appendChild(cell(evFormatTime(e.created_at)));
+    tr.appendChild(cell(AUDIT_ENTITY_LABELS[e.entity_type] || e.entity_type));
+    const actionTd = document.createElement("td");
+    actionTd.appendChild(badge(e.action, e.action));
+    tr.appendChild(actionTd);
+    tr.appendChild(cell(e.detail));
+    tbody.appendChild(tr);
+  }
+}
+
+async function loadAudit() {
+  try {
+    const data = await api("/api/audit?limit=50");
+    renderAuditEntries(data.entries || []);
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Boot
