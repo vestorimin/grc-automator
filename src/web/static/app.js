@@ -193,6 +193,9 @@ function ensureTabData(name) {
   // Audit is re-fetched on every activation, never cached: the log grows as
   // changes are made, so a stale view would misrepresent what just happened.
   if (name === "audit") return loadAudit();
+  // Calendar is likewise re-fetched every time: obligations are user-recorded and
+  // their next-due figures depend on today's date, so a cached view goes stale.
+  if (name === "calendar") return loadCalendar();
 }
 
 // Deep links: opening /#risk lands directly on that tab; /#assessment/3 opens
@@ -2545,6 +2548,177 @@ function refreshActionExportLinks() {
 }
 
 $("#action-export-assessment").addEventListener("change", refreshActionExportLinks);
+
+// ---------------------------------------------------------------------------
+// Calendar tab (spec: docs/specs/compliance-calendar.md §7)
+// ---------------------------------------------------------------------------
+
+let editingObligationId = null;
+
+const CADENCE_LABELS = {
+  monthly: "Monthly",
+  quarterly: "Quarterly",
+  semiannual: "Semiannual",
+  annual: "Annual",
+  biennial: "Biennial",
+};
+
+function setObligationFormMode(obligation) {
+  editingObligationId = obligation ? obligation.id : null;
+  if (obligation) {
+    // Prefill for full-replacement PATCH (§5): every field travels in the body,
+    // so editing never silently clears a field the form happens to leave blank.
+    $("#cal-title").value = obligation.title;
+    $("#cal-desc").value = obligation.description || "";
+    $("#cal-framework").value = obligation.framework || "";
+    $("#cal-cadence").value = obligation.cadence;
+    $("#cal-anchor").value = obligation.anchor_date;
+    $("#cal-owner").value = obligation.owner || "";
+    $("#cal-notes").value = obligation.notes || "";
+    $("#calendar-submit").textContent = "Save changes";
+    $("#calendar-cancel-edit").hidden = false;
+    $("#calendar-form-hint").hidden = false;
+  } else {
+    $("#calendar-form").reset();
+    $("#calendar-submit").textContent = "Add obligation";
+    $("#calendar-cancel-edit").hidden = true;
+    $("#calendar-form-hint").hidden = true;
+  }
+}
+
+$("#calendar-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const body = {
+    title: $("#cal-title").value,
+    description: $("#cal-desc").value || null,
+    framework: $("#cal-framework").value || null,
+    cadence: $("#cal-cadence").value,
+    anchor_date: $("#cal-anchor").value,
+    owner: $("#cal-owner").value || null,
+    notes: $("#cal-notes").value || null,
+  };
+  withBusy(submitButton(event), async () => {
+    try {
+      if (editingObligationId != null) {
+        await api(`/api/calendar/obligations/${editingObligationId}`, { method: "PATCH", body });
+        toast("Obligation updated");
+      } else {
+        await api("/api/calendar/obligations", { method: "POST", body });
+        toast("Obligation added");
+      }
+      setObligationFormMode(null);
+      await loadCalendar();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+});
+
+$("#calendar-cancel-edit").addEventListener("click", () => setObligationFormMode(null));
+
+function renderCalendarKpis(summary) {
+  const row = $("#calendar-kpis");
+  row.innerHTML = "";
+  const items = [
+    { label: "Obligations recorded", value: summary.total, cls: "" },
+    { label: "Due within 30 days", value: summary.next_30_days, cls: summary.next_30_days > 0 ? "amber" : "" },
+  ];
+  // Cadence breakdown — all five always shown, zero counts included (engine §3.4).
+  for (const [cadence, count] of Object.entries(summary.by_cadence)) {
+    items.push({ label: `${CADENCE_LABELS[cadence] || cadence}`, value: count, cls: "" });
+  }
+  for (const item of items) {
+    const div = document.createElement("div");
+    div.className = `kpi ${item.cls}`;
+    div.innerHTML = `<div class="value"></div><div class="label"></div>`;
+    $(".value", div).textContent = String(item.value);
+    $(".label", div).textContent = item.label;
+    row.appendChild(div);
+  }
+}
+
+async function loadCalendar() {
+  let doc;
+  try {
+    doc = await api("/api/calendar");
+  } catch (err) {
+    toast(err.message, "error");
+    return;
+  }
+  renderCalendarKpis(doc.summary);
+  const tbody = $("#calendar-table tbody");
+  tbody.innerHTML = "";
+  if (!doc.rows.length) {
+    // §6.5: empty means "nothing recorded" — never "no obligations" or "all clear".
+    const tr = document.createElement("tr");
+    const td = cell("No obligations recorded — add one below.");
+    td.colSpan = 6;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    return;
+  }
+  // Rows arrive sorted by next_due (engine §3.4); render in that order.
+  for (const o of doc.rows) {
+    const tr = document.createElement("tr");
+    if (o.in_window) tr.classList.add("due-soon");
+
+    const dueTd = document.createElement("td");
+    dueTd.appendChild(document.createTextNode(`${o.next_due} `));
+    // Neutral chip for the day count; the amber row tint (due-soon) is the only
+    // attention cue — no badge category implies urgency beyond that.
+    dueTd.appendChild(badge(`in ${o.days_until_due}d`, "none"));
+    tr.appendChild(dueTd);
+
+    const titleTd = document.createElement("td");
+    titleTd.textContent = o.title;
+    if (o.description) {
+      const note = document.createElement("div");
+      note.className = "hint";
+      note.textContent = o.description;
+      titleTd.appendChild(note);
+    }
+    tr.appendChild(titleTd);
+
+    const cadenceTd = document.createElement("td");
+    cadenceTd.appendChild(badge(CADENCE_LABELS[o.cadence] || o.cadence, "cadence"));
+    tr.appendChild(cadenceTd);
+
+    // Framework is free text the operator records; blank means "not tied to a
+    // framework" — rendered as an em dash, never guessed.
+    tr.appendChild(cell(o.framework || "—"));
+    tr.appendChild(cell(o.owner || "—"));
+
+    const buttonsTd = document.createElement("td");
+    const btnRow = document.createElement("div");
+    btnRow.className = "btn-row";
+    const editBtn = document.createElement("button");
+    editBtn.className = "btn small";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", () => {
+      setObligationFormMode(o);
+      $("#calendar-form").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    const delBtn = document.createElement("button");
+    delBtn.className = "btn small danger";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", async () => {
+      if (!confirm(`Delete obligation "${o.title}"?`)) return;
+      try {
+        await api(`/api/calendar/obligations/${o.id}`, { method: "DELETE" });
+        toast("Obligation deleted");
+        if (editingObligationId === o.id) setObligationFormMode(null);
+        await loadCalendar();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+    btnRow.appendChild(editBtn);
+    btnRow.appendChild(delBtn);
+    buttonsTd.appendChild(btnRow);
+    tr.appendChild(buttonsTd);
+    tbody.appendChild(tr);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // TPSA tab

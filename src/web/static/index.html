@@ -41,6 +41,10 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
             <span class="tab-label">Risk Register</span>
           </button>
+          <button data-tab="calendar" class="tab" title="Recurring obligations with computed next-due dates" role="tab" aria-selected="false">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <span class="tab-label">Calendar</span>
+          </button>
           <button data-tab="tpsa" class="tab" title="Third-party security assessments" role="tab" aria-selected="false">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 8"/></svg>
             <span class="tab-label">TPSA</span>
@@ -540,6 +544,52 @@
           <span class="hm-key"><span class="hm-swatch" data-band="critical"></span><span id="hm-range-critical">Critical 20&ndash;25</span></span>
         </div>
         <p class="hint">Rows: likelihood (5 = almost certain &rarr; 1 = rare). Columns: impact (1 = minor &rarr; 5 = severe). Cell colour is the band of the plotted score (likelihood &times; impact); cell numbers count registered risks in the current view. Click a counted cell to filter the register above.</p>
+      </div>
+    </section>
+
+    <!-- ============================= CALENDAR ============================ -->
+    <section id="tab-calendar" class="tab-panel">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Compliance calendar</h2>
+          <span class="hint">recurring obligations you record &mdash; next-due dates are computed from anchor + cadence at read time, never stored</span>
+        </div>
+        <!-- Summary strip: total, due within 30 days, per-cadence counts. Filled by
+             loadCalendar(); the "overdue" concept is deliberately not rendered —
+             recomputation makes it structurally zero (spec §3.3), stated in the note. -->
+        <div class="kpi-row small" id="calendar-kpis"></div>
+        <p class="hint">Obligations recompute forward from their recorded anchor date, so nothing is ever overdue &mdash; only upcoming. The tool never infers statutory deadlines; if a legal deadline applies to an obligation, record it yourself.</p>
+        <table class="table" id="calendar-table">
+          <thead><tr><th>Next due</th><th>Obligation</th><th>Cadence</th><th>Framework</th><th>Owner</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="panel">
+        <h2 id="calendar-form-title">Record an obligation</h2>
+        <p class="hint">Title, cadence and anchor date are required; everything else is optional. The anchor date records a real past act (e.g. the last review you performed) &mdash; the tool steps it forward by the cadence to compute the next due date.</p>
+        <form id="calendar-form" class="form-grid">
+          <input type="text" id="cal-title" placeholder="Obligation title (e.g. annual policy review)" required maxlength="300">
+          <input type="text" id="cal-desc" placeholder="Description (optional)">
+          <input type="text" id="cal-framework" placeholder="Framework (optional, e.g. iso27001)" maxlength="50">
+          <label>Cadence
+            <select id="cal-cadence">
+              <option value="monthly">Monthly</option>
+              <option value="quarterly">Quarterly</option>
+              <option value="semiannual">Semiannual</option>
+              <option value="annual" selected>Annual</option>
+              <option value="biennial">Biennial</option>
+            </select></label>
+          <label>Anchor date (last occurrence)
+            <input type="date" id="cal-anchor" required></label>
+          <input type="text" id="cal-owner" placeholder="Owner (optional)" maxlength="200">
+          <input type="text" id="cal-notes" placeholder="Notes (optional)">
+          <p class="hint" id="calendar-form-hint" hidden>Editing an existing obligation &mdash; saving replaces every field (full replacement).</p>
+          <div class="btn-row">
+            <button type="submit" class="btn primary" id="calendar-submit">Add obligation</button>
+            <button type="button" class="btn" id="calendar-cancel-edit" hidden>Cancel edit</button>
+          </div>
+        </form>
       </div>
     </section>
 

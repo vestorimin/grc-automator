@@ -11,6 +11,7 @@ linkage; a failed seed never leaves partial data behind.
 """
 
 import json
+from datetime import date
 from pathlib import Path
 
 from click.testing import CliRunner
@@ -18,7 +19,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from src.cli import cli
-from src.models.db import Assessment, ControlState, RiskEntry, TpsaResponse, Vendor
+from src.models.db import (Assessment, ControlState, Obligation, RiskEntry,
+                           TpsaResponse, Vendor, get_session, init_db)
 from src.utils.framework_loader import load_framework
 
 
@@ -132,6 +134,65 @@ def test_demo_seed_human_output(tmp_path, monkeypatch):
     assert "mitigate x2" in result.output and "transfer x1" in result.output
     assert "undecided x1" in result.output  # undecided surfaced, never hidden
     assert "Acme Cloud Sdn Bhd" in result.output
+
+
+# ---------------------------------------------------------------------------
+# v0.19.0: compliance-calendar obligations (spec docs/specs/compliance-calendar.md §8)
+# ---------------------------------------------------------------------------
+
+def test_demo_seed_obligations(tmp_path, monkeypatch):
+    """Three fictional obligations seed with engine-validated cadence/anchor."""
+    db_path = tmp_path / "demo.db"
+    seeded = _invoke(monkeypatch, db_path, ["demo-seed", "--json"])
+    assert seeded.exit_code == 0, seeded.output or seeded.exception
+    assert json.loads(seeded.output)["obligations"] == 3
+
+    obligations = {o.title: o for o in _rows(Obligation, db_path)}
+    assert set(obligations) == {"Information security policy review",
+                                "Privileged access review",
+                                "TPSA reassessment of critical vendors"}
+    by_title = obligations
+    assert by_title["Information security policy review"].cadence == "annual"
+    assert by_title["Information security policy review"].framework == "iso27001"
+    assert by_title["Privileged access review"].cadence == "quarterly"
+    # Internal practice: no framework label invented (stays NULL, not guessed).
+    assert by_title["Privileged access review"].framework is None
+    assert by_title["TPSA reassessment of critical vendors"].cadence == "semiannual"
+    # One owner deliberately unset - the optional field stays visibly optional.
+    assert by_title["TPSA reassessment of critical vendors"].owner is None
+    # Anchors are fixed past acts, so next-due computation is deterministic.
+    for obligation in obligations.values():
+        assert obligation.anchor_date is not None  # NOT NULL by design
+
+    human = _invoke(monkeypatch, tmp_path / "human.db", ["demo-seed"])  # fresh DB, human output
+    assert human.exit_code == 0, human.output or human.exception
+    assert "Compliance calendar: 3 obligations" in human.output
+
+
+def test_demo_seed_obligation_guard_fires_on_titles(tmp_path, monkeypatch):
+    """The obligation guard is title-based and aborts before any write.
+
+    A fresh DB holds one pre-existing obligation carrying a demo title: the
+    assessment/vendor guards pass (nothing else seeded), so the obligation-title
+    guard is what fires — proving it works independently of the other guards.
+    """
+    db_path = tmp_path / "demo.db"
+    monkeypatch.setenv("GRC_DB_PATH", str(db_path))
+    engine = init_db()
+    session = get_session(engine)
+    try:
+        session.add(Obligation(title="Privileged access review", cadence="quarterly",
+                               anchor_date=date(2025, 10, 15)))
+        session.commit()
+    finally:
+        session.close()
+
+    result = _invoke(monkeypatch, db_path, ["demo-seed"])
+    assert result.exit_code == 1
+    assert "Privileged access review" in result.output and "already exists" in result.output
+
+    # The refused run wrote nothing: still exactly the one pre-existing obligation.
+    assert len(_rows(Obligation, db_path)) == 1
 
 
 # ---------------------------------------------------------------------------

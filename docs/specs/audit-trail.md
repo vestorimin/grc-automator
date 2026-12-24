@@ -37,12 +37,12 @@ Fresh table → `create_all` handles it on every startup; **no `_migrate()` ALTE
 `attached` is reserved for evidence attachment (an append to a declared control's evidence —
 not a status change, so it gets its own honest verb).
 
-**Entity-type vocabulary (exactly seven):** `assessment`, `control_state`, `risk`,
-`corrective_action`, `vendor`, `vendor_response`, `probe_target`.
+**Entity-type vocabulary (exactly eight):** `assessment`, `control_state`, `risk`,
+`corrective_action`, `vendor`, `vendor_response`, `probe_target`, `obligation`.
 
 ## 3. Instrumentation
 
-### 3.1 Endpoints logged (16)
+### 3.1 Endpoints logged (20)
 
 | Endpoint | Action | entity_type | Detail rule |
 |---|---|---|---|
@@ -63,6 +63,9 @@ not a status change, so it gets its own honest verb).
 | `POST /api/probes/targets` | created | probe_target | `declared probe target '{name}' ({kind})` |
 | `PUT /api/probes/targets/{id}` | updated | probe_target | diff of changed fields (name, kind, config, enabled) |
 | `DELETE /api/probes/targets/{id}` | deleted | probe_target | `removed probe target '{name}' ({kind}); past results kept as history` |
+| `POST /api/calendar/obligations` | created | obligation | `recorded obligation '{title}' ({cadence} from {anchor})` |
+| `PATCH /api/calendar/obligations/{id}` | updated | obligation | diff of changed fields (title, description, framework, cadence, anchor_date, owner, notes) |
+| `DELETE /api/calendar/obligations/{id}` | deleted | obligation | `deleted obligation '{title}'` — captured before delete |
 
 Plus one special endpoint:
 

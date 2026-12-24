@@ -259,6 +259,31 @@ class ServiceNowSyncEvent(Base):
     run: Mapped["ServiceNowSyncRun"] = relationship(back_populates="events")
 
 
+class Obligation(Base):
+    """A human-recorded recurring compliance obligation (v0.19.0).
+
+    Spec docs/specs/compliance-calendar.md §2. The calendar never fabricates
+    dates: `anchor_date` is a recorded act (NOT NULL — an obligation without an
+    anchor cannot compute anything), and the next due date is derived at read
+    time from anchor + cadence, never stored. No status column: an obligation
+    is recurring by definition and does not "complete"; occurrence-level
+    tracking belongs to corrective actions.
+    """
+
+    __tablename__ = "obligations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    framework: Mapped[str | None] = mapped_column(String(50))  # free text; not catalog-validated
+    cadence: Mapped[str] = mapped_column(String(20), nullable=False)  # monthly|quarterly|semiannual|annual|biennial
+    anchor_date: Mapped[date] = mapped_column(Date, nullable=False)  # recorded reference date; strict ISO
+    owner: Mapped[str | None] = mapped_column(String(200))
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, onupdate=utcnow_naive)
+
+
 class AuditLog(Base):
     """Append-only change history for GRC state changes made via the web API.
 

@@ -14,13 +14,14 @@ from .ai.client import BasaltClient
 from .ai.grc_assistant import GrcAssistant
 from .engines import evidence_pack, gap_analyzer, mapper
 from .engines import probes
-from .engines import action_report, corrective_actions, risk_export, risk_register, risk_report, risk_scorer, soa, soa_report
+from .engines import action_report, calendar as calendar_engine, corrective_actions, risk_export, risk_register, risk_report, risk_scorer, soa, soa_report
 from .engines import tpsa as tpsa_engine
 from .models.db import (
     Assessment,
     AuditLog,
     ControlState,
     CorrectiveAction,
+    Obligation,
     ProbeResult,
     ProbeRun,
     ProbeTarget,
@@ -341,6 +342,85 @@ def actions_command(risk_id: int | None, assessment_id: int | None, as_json: boo
     console.print(table)
 
 
+@cli.command("calendar")
+@click.option("--json", "as_json", is_flag=True, help="Print the calendar document as JSON.")
+@click.option(
+    "--window",
+    type=int,
+    default=90,
+    show_default=True,
+    help="Days ahead to include in the table (rows beyond are still counted in the summary).",
+)
+def calendar_command(as_json: bool, window: int) -> None:
+    """List recorded recurring obligations with computed next-due dates.
+
+    Obligations are human-recorded acts (title + anchor date + cadence); the
+    tool computes next-due at read time and never infers statutory deadlines
+    or an obligation catalog (spec: docs/specs/compliance-calendar.md §6).
+    Because computation always steps forward from the anchor, nothing is ever
+    overdue - only upcoming.
+    """
+    if window < 1:
+        raise click.BadParameter("window must be a positive number of days", param_hint="--window")
+    engine = init_db()  # idempotent create_all — also runs pending column migrations
+    session = get_session(engine)
+    try:
+        obligations = session.query(Obligation).order_by(Obligation.id.asc()).all()
+        payloads = [
+            {
+                "id": o.id,
+                "title": o.title,
+                "description": o.description,
+                "framework": o.framework,
+                "cadence": o.cadence,
+                "anchor_date": o.anchor_date.isoformat(),
+                "owner": o.owner,
+                "notes": o.notes,
+            }
+            for o in obligations
+        ]
+    finally:
+        session.close()
+
+    today = datetime.now(timezone.utc).date()
+    document = calendar_engine.calendar_document(payloads, today)
+
+    if as_json:
+        click.echo(json.dumps(document, indent=2))
+        return
+
+    rows = [r for r in document["rows"] if r["days_until_due"] <= window]
+    summary = document["summary"]
+    console.print(
+        f"Obligations: {summary['total']} recorded · due within 30 days: "
+        f"{summary['next_30_days']} · overdue: 0 (obligations recompute forward; never stale)"
+    )
+    if not payloads:
+        console.print("No obligations recorded. The tool never infers statutory deadlines.")
+        return
+    table = Table(title=f"Upcoming obligations (within {window} days)")
+    table.add_column("Due")
+    table.add_column("Days")
+    table.add_column("Title", overflow="fold")
+    table.add_column("Cadence")
+    table.add_column("Framework")
+    table.add_column("Owner")
+    for row in rows:
+        table.add_row(
+            row["next_due"],
+            str(row["days_until_due"]),
+            row["title"],
+            row["cadence"],
+            row["framework"] or "—",
+            row["owner"] or "—",
+        )
+    console.print(table)
+    if len(rows) < summary["total"]:
+        console.print(
+            f"{summary['total'] - len(rows)} obligation(s) fall beyond the {window}-day window."
+        )
+
+
 @cli.command("risk-candidates")
 @click.argument("assessment_id", type=int, metavar="ASSESSMENT_ID")
 @click.option("--json", "as_json", is_flag=True, help="Print the candidate payload as JSON.")
@@ -401,10 +481,11 @@ def risk_candidates_command(assessment_id: int, as_json: bool) -> None:
 #
 # Seeds the shipped example files into the database so the dashboard tells the
 # full story immediately: gap analysis -> provisional candidates -> risk
-# register with treatment decisions -> SoA -> scored TPSA vendor. Everything
-# is validated BEFORE anything is written (control IDs checked against their
-# catalogs, questionnaire answers fully scored), so a failed seed never leaves
-# partial data. The command refuses to run when demo names already exist.
+# register with treatment decisions -> SoA -> scored TPSA vendor, plus three
+# fictional compliance-calendar obligations. Everything is validated BEFORE
+# anything is written (control IDs checked against their catalogs, questionnaire
+# answers fully scored, obligation cadences/anchors parsed), so a failed seed
+# never leaves partial data. The command refuses to run when demo names exist.
 # ---------------------------------------------------------------------------
 
 DEMO_NOTE = "Seeded demo data (fictional) via 'grc-automator demo-seed' - for evaluation only."
@@ -499,6 +580,45 @@ def _demo_risk_rows() -> list[dict]:
     ]
 
 
+def _demo_obligation_rows() -> list[dict]:
+    """Fictional recurring obligations for the compliance calendar (spec §8).
+
+    Anchors are fixed past dates so next-due computation is deterministic and
+    every row lands on an upcoming due; owners reuse the demo register's
+    fictional role names, with one left unset to show the optional field.
+    Frameworks are free-text labels, not catalog-validated references.
+    """
+    return [
+        {
+            "title": "Information security policy review",
+            "description": "Annual review and re-approval of the information security policy.",
+            "framework": "iso27001",
+            "cadence": "annual",
+            "anchor_date": "2025-04-20",
+            "owner": "Security Team",
+            "notes": None,
+        },
+        {
+            "title": "Privileged access review",
+            "description": "Quarterly review of privileged account entitlements on critical systems.",
+            "framework": None,  # internal practice; no framework label invented
+            "cadence": "quarterly",
+            "anchor_date": "2025-10-15",
+            "owner": "Head of IT Operations",
+            "notes": None,
+        },
+        {
+            "title": "TPSA reassessment of critical vendors",
+            "description": "Semiannual TPSA reassessment for critical third-party providers.",
+            "framework": "bnm-rmit",
+            "cadence": "semiannual",
+            "anchor_date": "2025-08-01",
+            "owner": None,  # deliberately unset - the optional field stays visible
+            "notes": None,
+        },
+    ]
+
+
 @cli.command("demo-seed")
 @click.option("--json", "as_json", is_flag=True, help="Print the seeded payload as JSON.")
 @click.option(
@@ -513,8 +633,9 @@ def demo_seed_command(as_json: bool, org_name: str) -> None:
     Creates an ISO/IEC 27001 assessment, a BNM RMiT assessment and a PDPA
     (Act 709) assessment with declared control states, a risk register
     demonstrating the treatment vocabulary (including one undecided entry),
-    and a scored TPSA vendor. All content is fictional demo data - labelled
-    as such in the database and in this output.
+    three compliance-calendar obligations, and a scored TPSA vendor. All
+    content is fictional demo data - labelled as such in the database and in
+    this output.
 
     ``--org-name`` sets the organisation the assessments belong to (default
     "Demo Bank Berhad"); the same fictional workspace can therefore be shown
@@ -555,6 +676,14 @@ def demo_seed_command(as_json: bool, org_name: str) -> None:
         if row["control_id"] is not None and iso_catalog.get(row["control_id"]) is None:
             raise click.ClickException(f"demo risk references unknown control '{row['control_id']}'")
 
+    demo_obligations = _demo_obligation_rows()
+    for row in demo_obligations:
+        try:
+            calendar_engine.validate_cadence(row["cadence"])
+            calendar_engine.parse_anchor_date(row["anchor_date"])
+        except ValueError as exc:
+            raise click.ClickException(f"demo obligation '{row['title']}': {exc}") from exc
+
     engine = init_db()  # idempotent create_all — also runs pending column migrations
     session = get_session(engine)
     try:
@@ -569,6 +698,12 @@ def demo_seed_command(as_json: bool, org_name: str) -> None:
                 f"vendor '{DEMO_VENDOR_NAME}' already exists - demo data looks seeded; "
                 "remove it first or point at a fresh database (GRC_DB_PATH)"
             )
+        for row in demo_obligations:
+            if session.query(Obligation).filter(Obligation.title == row["title"]).first() is not None:
+                raise click.ClickException(
+                    f"obligation '{row['title']}' already exists - demo data looks seeded; "
+                    "remove it first or point at a fresh database (GRC_DB_PATH)"
+                )
 
         iso = Assessment(name=iso_name, framework=iso_key, notes=DEMO_NOTE)
         rmit = Assessment(name=rmit_name, framework=rmit_key, notes=DEMO_NOTE)
@@ -613,6 +748,16 @@ def demo_seed_command(as_json: bool, org_name: str) -> None:
             )
             for question_id, answer in sorted(answers.items())
         ])
+        for row in demo_obligations:
+            session.add(Obligation(
+                title=row["title"],
+                description=row["description"],
+                framework=row["framework"],
+                cadence=calendar_engine.validate_cadence(row["cadence"]),
+                anchor_date=calendar_engine.parse_anchor_date(row["anchor_date"]),
+                owner=row["owner"],
+                notes=row["notes"],
+            ))
         session.commit()
         ids = {"iso": iso.id, "rmit": rmit.id, "pdpa": pdpa.id, "vendor": vendor.id}
     finally:
@@ -630,6 +775,7 @@ def demo_seed_command(as_json: bool, org_name: str) -> None:
         "rmit_declarations": len(rmit_states),
         "pdpa_declarations": len(pdpa_states),
         "risk_entries": len(risk_rows),
+        "obligations": len(demo_obligations),
         "vendor_responses": len(answers),
         "tpsa_overall_score": tpsa_result["overall_score"],
         "tpsa_rating": rating_label,
@@ -651,6 +797,10 @@ def demo_seed_command(as_json: bool, org_name: str) -> None:
     console.print(f"  BNM RMiT assessment #{ids['rmit']}: {rmit_name} ({len(rmit_states)} declarations)")
     console.print(f"  PDPA (Act 709) assessment #{ids['pdpa']}: {pdpa_name} ({len(pdpa_states)} declarations)")
     console.print(f"  Risk register: {len(risk_rows)} entries (3 linked, 1 standalone) - treatments: {treatment_text}")
+    console.print(
+        f"  Compliance calendar: {len(demo_obligations)} obligations - "
+        "see 'grc calendar' or the Calendar tab"
+    )
     console.print(
         f"  TPSA vendor #{ids['vendor']}: {DEMO_VENDOR_NAME} ({len(answers)} responses) - "
         f"overall {tpsa_result['overall_score']}/5 -> {rating_label}, "

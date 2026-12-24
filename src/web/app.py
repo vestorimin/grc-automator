@@ -36,6 +36,7 @@ from ..engines import maturity as maturity_engine
 from ..engines import probes
 from ..engines import (
     action_report,
+    calendar as calendar_engine,
     corrective_actions,
     risk_export,
     risk_register,
@@ -53,6 +54,7 @@ from ..models.db import (
     AuditLog,
     ControlState,
     CorrectiveAction,
+    Obligation,
     ProbeResult,
     ProbeRun,
     ProbeTarget,
@@ -283,6 +285,26 @@ class SyncIn(BaseModel):
     direction: str = "both"
     on_conflict: str | None = None
     dry_run: bool = False
+
+
+class ObligationIn(BaseModel):
+    """Compliance-obligation input (v0.19.0, spec docs/specs/compliance-calendar.md §5).
+
+    Reused for PATCH with full-replacement semantics (same as RiskIn): title,
+    cadence and anchor_date are required on every write — they are the essence
+    of an obligation and their columns are NOT NULL, so there is nothing honest
+    to reset them to. Omitted optional fields (description/framework/owner/notes)
+    reset to null. cadence/anchor_date are validated by the engine before
+    persist; bad values yield 400 with the vocabulary in the message.
+    """
+
+    title: str = Field(max_length=300)
+    description: str | None = None
+    framework: str | None = Field(default=None, max_length=50)  # free text; not catalog-validated
+    cadence: str = ""  # monthly|quarterly|semiannual|annual|biennial (required)
+    anchor_date: str = ""  # ISO YYYY-MM-DD, required — a recorded act, never NULL
+    owner: str | None = Field(default=None, max_length=200)
+    notes: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -1882,6 +1904,123 @@ def vendor_report_markdown(vendor_id: int) -> Response:
         tpsa_engine.render_markdown(vendor.name, result, questionnaire),
         f"tpsa_{_slug(vendor.name)}.md",
     )
+
+
+# ---------------------------------------------------------------------------
+# Compliance calendar (spec: docs/specs/compliance-calendar.md §5)
+#
+# Obligations are human-recorded recurring duties; next-due dates are computed
+# at read time by the engine, never stored. There is no shipped obligation
+# catalog and no statutory-deadline data — an empty calendar means "nothing
+# recorded", never "nothing due". Because computation always steps forward
+# from the anchor, nothing is ever overdue; the document says so explicitly.
+# ---------------------------------------------------------------------------
+
+def _obligation_payload(obligation: Obligation) -> dict:
+    """Stored row → engine input dict (no derived fields; those are read-time)."""
+    return {
+        "id": obligation.id,
+        "title": obligation.title,
+        "description": obligation.description,
+        "framework": obligation.framework,
+        "cadence": obligation.cadence,
+        "anchor_date": obligation.anchor_date.isoformat(),
+        "owner": obligation.owner,
+        "notes": obligation.notes,
+    }
+
+
+def _validate_obligation_input(payload: ObligationIn) -> tuple[str, Any]:
+    """Engine-validate cadence + anchor before any DB work (400 on bad values).
+
+    Runs before the existence check on PATCH (§API-audit precedent): a bad
+    payload is rejected even for an unknown id, consistent with risks/actions.
+    """
+    if not payload.title.strip():
+        raise HTTPException(status_code=400, detail="Obligation title is required")
+    try:
+        cadence = calendar_engine.validate_cadence(payload.cadence)
+        anchor = calendar_engine.parse_anchor_date(payload.anchor_date)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return cadence, anchor
+
+
+@app.get("/api/calendar")
+def get_calendar() -> dict:
+    """Full calendar document: summary + rows sorted by computed next-due."""
+    _ensure_initialized()
+    with _session() as session:
+        obligations = session.query(Obligation).order_by(Obligation.id.asc()).all()
+        payloads = [_obligation_payload(o) for o in obligations]
+    return calendar_engine.calendar_document(payloads)
+
+
+@app.post("/api/calendar/obligations", status_code=201)
+def create_obligation(payload: ObligationIn) -> dict:
+    _ensure_initialized()
+    cadence, anchor = _validate_obligation_input(payload)
+    with _session() as session:
+        obligation = Obligation(
+            title=payload.title.strip(),
+            description=payload.description,
+            framework=payload.framework,
+            cadence=cadence,
+            anchor_date=anchor,
+            owner=payload.owner,
+            notes=payload.notes,
+        )
+        session.add(obligation)
+        session.flush()  # assigns id for the audit entry
+        _audit(session, "created", "obligation",
+               f"recorded obligation '{obligation.title}' ({cadence} from {anchor.isoformat()})",
+               obligation.id)
+        session.commit()
+        session.refresh(obligation)
+        return _obligation_payload(obligation)
+
+
+@app.patch("/api/calendar/obligations/{obligation_id}")
+def update_obligation(obligation_id: int, payload: ObligationIn) -> dict:
+    """Full-replacement semantics (same as risks/actions): title/cadence/anchor
+    are required on every write; omitted optional fields reset to null."""
+    _ensure_initialized()
+    cadence, anchor = _validate_obligation_input(payload)
+    with _session() as session:
+        obligation = session.get(Obligation, obligation_id)
+        if obligation is None:
+            raise HTTPException(status_code=404, detail=f"Obligation {obligation_id} not found")
+        new_values = {
+            "title": payload.title.strip(),
+            "description": payload.description,
+            "framework": payload.framework,
+            "cadence": cadence,
+            "anchor_date": anchor,
+            "owner": payload.owner,
+            "notes": payload.notes,
+        }
+        changes = [frag for field, new in new_values.items()
+                   if (frag := _fmt_change(field, getattr(obligation, field), new)) is not None]
+        for field, new in new_values.items():
+            setattr(obligation, field, new)
+        if changes:
+            _audit(session, "updated", "obligation", "; ".join(changes), obligation.id)
+        session.commit()
+        session.refresh(obligation)
+        return _obligation_payload(obligation)
+
+
+@app.delete("/api/calendar/obligations/{obligation_id}", status_code=204)
+def delete_obligation(obligation_id: int) -> None:
+    _ensure_initialized()
+    with _session() as session:
+        obligation = session.get(Obligation, obligation_id)
+        if obligation is None:
+            raise HTTPException(status_code=404, detail=f"Obligation {obligation_id} not found")
+        title = obligation.title
+        session.delete(obligation)
+        _audit(session, "deleted", "obligation", f"deleted obligation '{title}'", obligation_id)
+        session.commit()
 
 
 # ---------------------------------------------------------------------------
