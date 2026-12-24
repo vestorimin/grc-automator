@@ -3,6 +3,26 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.16.0] — 2026-12-24
+
+### Added
+- **Risk heatmap upgrade** (roadmap feature 1/6): residual/inherent view toggle,
+  cell drill-down into the register, and server-derived band thresholds.
+  - The heatmap toggles between inherent and residual scoring. Residual mode
+    plots only risks with both residual scores set; an honest note states how
+    many risks have no residual score yet and are not plotted in that view.
+  - Clicking a counted cell filters the register to exactly that likelihood ×
+    impact pair, with a banner stating shown-vs-total precisely; clicking again
+    or Clear restores all rows. The filter is transient UI state — cleared on
+    view switch and register reload, never persisted.
+  - `/api/risk-summary` now exposes `matrix.thresholds`; the frontend derives
+    cell colours, legend ranges and the register band hint from it, so every
+    displayed band matches server-side classification (built-in 6/12/19
+    fallback when the key is absent).
+  - Spec: `docs/specs/risk-heatmap.md`. New test asserts the exposed thresholds
+    and per-risk band consistency; suite now 403 tests. Interactive behaviour
+    verified end-to-end in a real browser (35/35 checks over CDP).
+
 ## [0.15.1] — 2026-12-24
 
 ### Added
