@@ -3,6 +3,43 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.15.0] — 2026-12-24
+
+### Added
+- **Two demo scenarios side by side**: `grc-automator demo-seed --org-name`
+  seeds the fictional workspace under any organisation name (default stays
+  "Demo Bank Berhad", so the NAS re-run guard is unchanged); assessment names
+  derive from the org ("Company A - ISMS Assessment" and siblings) and the JSON
+  payload gains `org_name`. Empty or whitespace-only names are rejected before
+  any write; the vendor guard stays org-independent — seeding a second org into
+  an already-seeded DB still aborts.
+- **`scripts/demo_scenarios.py` launcher** (stdlib only): serves two isolated
+  instances from fresh throwaway DBs under `%TEMP%\grc-automator-demo` —
+  populated "Company A" on :8090 and a true clean slate on :8092. Flags:
+  `--reset`, `--org`, `--port-a`, `--port-b`, `--no-browser`; already-serving
+  ports are reused, and Ctrl+C stops only the launcher's own servers. No
+  dashboard scenario toggle — one real workspace state per instance; the two
+  URLs are the toggle.
+- Spec: `docs/specs/demo-scenarios.md` (approved, implemented); README gains a
+  "Two scenarios side by side" section under Try It With Demo Data.
+
+### Fixed
+- **Cold-start race in lazy web init**: concurrent first requests could observe
+  a half-built state (`engine` set, `catalogs` not yet) and serve HTTP 500
+  KeyError on `/api/health` — caught by the v0.15.0 smoke test against a fresh
+  database (exactly the clean-slate path). Double-checked locking with a
+  completion sentinel ("matrix", written last) makes a partial state impossible
+  to observe or reuse; a failed init leaves no sentinel, so the next request
+  retries instead of poisoning the process permanently.
+
+### Honesty rules enforced
+- Demo data stays fictional and labelled; the clean slate is genuinely empty —
+  no seeding, no placeholder rows, nothing fabricated to fill screens.
+- No in-dashboard demo/scenario switcher: each instance shows exactly one real
+  workspace state.
+- Test gate grew to 402 passing (org-name seeding trio + two lazy-init
+  regression tests).
+
 ## [0.14.0] — 2026-12-24
 
 ### Added
