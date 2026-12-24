@@ -120,6 +120,33 @@ before any write, and a second run refuses instead of duplicating data. To start
 clean afterwards, point `GRC_DB_PATH` at a fresh database — the demo never
 touches your real workspace unless you ask for it.
 
+### Two scenarios side by side
+
+For evaluation you can run a **populated** workspace and a **clean slate** at
+the same time — same app, same catalogs, one org with everything declared vs.
+one with nothing:
+
+```bash
+python scripts/demo_scenarios.py   # opens :8090 (Company A) and :8092 (blank); Ctrl+C stops both
+```
+
+The launcher keeps both databases under the system temp folder, seeds Company A
+only if its database is missing, reuses servers that are already running, and
+stops only the ones it started. `--reset` starts fresh, `--org "Your Org"`
+renames the populated scenario, `--port-a/--port-b` move the ports.
+
+The same two states by hand — note `--org-name` seeds the workspace under any
+organisation (default stays "Demo Bank Berhad"):
+
+```bash
+# populated, under any org name
+GRC_DB_PATH=/path/to/company_a.db python -m src.cli demo-seed --org-name "Company A"
+GRC_DB_PATH=/path/to/company_a.db python -m src.cli serve        # http://localhost:8090
+
+# clean slate — a fresh database is all it takes; nothing is seeded
+GRC_WEB_PORT=8092 GRC_DB_PATH=/path/to/blank.db python -m src.cli serve   # http://localhost:8092
+```
+
 ## Architecture
 
 Layering, design decisions and their rationale: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).

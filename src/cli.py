@@ -387,10 +387,17 @@ def risk_candidates_command(assessment_id: int, as_json: bool) -> None:
 # ---------------------------------------------------------------------------
 
 DEMO_NOTE = "Seeded demo data (fictional) via 'grc-automator demo-seed' - for evaluation only."
-DEMO_ISO_NAME = "Demo Bank Berhad - ISMS Assessment"
-DEMO_RMIT_NAME = "Demo Bank Berhad - RMiT Assessment"
-DEMO_PDPA_NAME = "Demo Bank Berhad - PDPA Assessment"
+DEMO_ORG_DEFAULT = "Demo Bank Berhad"
 DEMO_VENDOR_NAME = "Acme Cloud Sdn Bhd"
+
+
+def _demo_assessment_names(org: str) -> tuple[str, str, str]:
+    """Assessment names for a demo org; the fictional label lives in DEMO_NOTE."""
+    return (
+        f"{org} - ISMS Assessment",
+        f"{org} - RMiT Assessment",
+        f"{org} - PDPA Assessment",
+    )
 
 
 def _demo_fail_unknown(states: dict[str, dict], catalog, source: str) -> None:
@@ -473,7 +480,13 @@ def _demo_risk_rows() -> list[dict]:
 
 @cli.command("demo-seed")
 @click.option("--json", "as_json", is_flag=True, help="Print the seeded payload as JSON.")
-def demo_seed_command(as_json: bool) -> None:
+@click.option(
+    "--org-name",
+    default=DEMO_ORG_DEFAULT,
+    show_default=True,
+    help="Organisation name for the three demo assessments.",
+)
+def demo_seed_command(as_json: bool, org_name: str) -> None:
     """Seed a realistic demo workspace from the shipped example files.
 
     Creates an ISO/IEC 27001 assessment, a BNM RMiT assessment and a PDPA
@@ -482,9 +495,19 @@ def demo_seed_command(as_json: bool) -> None:
     and a scored TPSA vendor. All content is fictional demo data - labelled
     as such in the database and in this output.
 
+    ``--org-name`` sets the organisation the assessments belong to (default
+    "Demo Bank Berhad"); the same fictional workspace can therefore be shown
+    under any org name, e.g. "Company A".
+
     Fails if the demo names already exist; nothing is written unless every
-    input validates first.
+    input validates first. The vendor guard is org-independent: seeding a
+    second org into an already-seeded database still aborts.
     """
+    org = org_name.strip()
+    if not org:
+        raise click.ClickException("--org-name must not be empty")
+    iso_name, rmit_name, pdpa_name = _demo_assessment_names(org)
+
     iso_key = resolve_framework_key("iso27001")
     rmit_key = resolve_framework_key("rmit")
     pdpa_key = resolve_framework_key("pdpa")
@@ -514,7 +537,7 @@ def demo_seed_command(as_json: bool) -> None:
     engine = init_db()  # idempotent create_all — also runs pending column migrations
     session = get_session(engine)
     try:
-        for name in (DEMO_ISO_NAME, DEMO_RMIT_NAME, DEMO_PDPA_NAME):
+        for name in (iso_name, rmit_name, pdpa_name):
             if session.query(Assessment).filter(Assessment.name == name).first() is not None:
                 raise click.ClickException(
                     f"assessment '{name}' already exists - demo data looks seeded; "
@@ -526,9 +549,9 @@ def demo_seed_command(as_json: bool) -> None:
                 "remove it first or point at a fresh database (GRC_DB_PATH)"
             )
 
-        iso = Assessment(name=DEMO_ISO_NAME, framework=iso_key, notes=DEMO_NOTE)
-        rmit = Assessment(name=DEMO_RMIT_NAME, framework=rmit_key, notes=DEMO_NOTE)
-        pdpa = Assessment(name=DEMO_PDPA_NAME, framework=pdpa_key, notes=DEMO_NOTE)
+        iso = Assessment(name=iso_name, framework=iso_key, notes=DEMO_NOTE)
+        rmit = Assessment(name=rmit_name, framework=rmit_key, notes=DEMO_NOTE)
+        pdpa = Assessment(name=pdpa_name, framework=pdpa_key, notes=DEMO_NOTE)
         session.add_all([iso, rmit, pdpa])
         session.flush()  # assign ids before linking states and risks
 
@@ -577,6 +600,7 @@ def demo_seed_command(as_json: bool) -> None:
     rating_label = (tpsa_result["rating"] or {}).get("label", "unrated")
     payload = {
         "note": DEMO_NOTE,
+        "org_name": org,
         "iso_assessment_id": ids["iso"],
         "rmit_assessment_id": ids["rmit"],
         "pdpa_assessment_id": ids["pdpa"],
@@ -601,10 +625,10 @@ def demo_seed_command(as_json: bool) -> None:
         treatments[key] = treatments.get(key, 0) + 1
     treatment_text = ", ".join(f"{name} x{count}" for name, count in sorted(treatments.items()))
 
-    console.print(f"[green]Demo workspace seeded.[/green] {DEMO_NOTE}")
-    console.print(f"  ISO/IEC 27001 assessment #{ids['iso']}: {DEMO_ISO_NAME} ({len(iso_states)} declarations)")
-    console.print(f"  BNM RMiT assessment #{ids['rmit']}: {DEMO_RMIT_NAME} ({len(rmit_states)} declarations)")
-    console.print(f"  PDPA (Act 709) assessment #{ids['pdpa']}: {DEMO_PDPA_NAME} ({len(pdpa_states)} declarations)")
+    console.print(f"[green]Demo workspace seeded for '{org}'.[/green] {DEMO_NOTE}")
+    console.print(f"  ISO/IEC 27001 assessment #{ids['iso']}: {iso_name} ({len(iso_states)} declarations)")
+    console.print(f"  BNM RMiT assessment #{ids['rmit']}: {rmit_name} ({len(rmit_states)} declarations)")
+    console.print(f"  PDPA (Act 709) assessment #{ids['pdpa']}: {pdpa_name} ({len(pdpa_states)} declarations)")
     console.print(f"  Risk register: {len(risk_rows)} entries (3 linked, 1 standalone) - treatments: {treatment_text}")
     console.print(
         f"  TPSA vendor #{ids['vendor']}: {DEMO_VENDOR_NAME} ({len(answers)} responses) - "

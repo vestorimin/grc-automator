@@ -181,3 +181,57 @@ def test_demo_seed_bad_tpsa_answers_fails_before_writes(tmp_path, monkeypatch):
     assert result.exit_code == 1
     assert "broken answers file" in result.output
     assert not Path(db_path).exists()  # nothing written, database never initialised
+
+
+# ---------------------------------------------------------------------------
+# v0.15.0: --org-name (demo scenarios - docs/specs/demo-scenarios.md)
+# ---------------------------------------------------------------------------
+
+def test_demo_seed_custom_org_name(tmp_path, monkeypatch):
+    """The same fictional workspace seeds under any org name; labels intact."""
+    db_path = tmp_path / "company_a.db"
+    result = _invoke(monkeypatch, db_path, ["demo-seed", "--org-name", "Company A", "--json"])
+    assert result.exit_code == 0, result.output or result.exception
+
+    payload = json.loads(result.output)
+    assert payload["org_name"] == "Company A"
+    assert "fictional" in payload["note"]  # labelling survives the rename
+
+    assessments = {a.name: a for a in _rows(Assessment, db_path)}
+    assert set(assessments) == {"Company A - ISMS Assessment",
+                                "Company A - RMiT Assessment",
+                                "Company A - PDPA Assessment"}
+    # Same declaration counts as the default org - only the names change.
+    states = _rows(ControlState, db_path)
+    assert len(states) == 7 + 4 + 6
+    for assessment in assessments.values():
+        assert "fictional" in assessment.notes
+    assert len(_rows(RiskEntry, db_path)) == 4
+    assert len(_rows(TpsaResponse, db_path)) == 15
+
+
+def test_demo_seed_empty_org_name_rejected_before_writes(tmp_path, monkeypatch):
+    """Whitespace-only org names fail before anything is written."""
+    db_path = tmp_path / "demo.db"
+    result = _invoke(monkeypatch, db_path, ["demo-seed", "--org-name", "   "])
+    assert result.exit_code == 1
+    assert "--org-name must not be empty" in result.output
+    assert not Path(db_path).exists()  # validation precedes init_db
+
+
+def test_demo_seed_second_org_aborts_on_vendor_guard(tmp_path, monkeypatch):
+    """The vendor guard is org-independent: two demo workspaces never share a DB."""
+    db_path = tmp_path / "demo.db"
+    first = _invoke(monkeypatch, db_path, ["demo-seed"])  # default org
+    assert first.exit_code == 0, first.output or first.exception
+
+    second = _invoke(monkeypatch, db_path, ["demo-seed", "--org-name", "Company A"])
+    assert second.exit_code == 1
+    assert "Acme Cloud Sdn Bhd" in second.output and "already exists" in second.output
+
+    # The refused run wrote nothing: the database still holds only the first seed.
+    names = {a.name for a in _rows(Assessment, db_path)}
+    assert names == {"Demo Bank Berhad - ISMS Assessment",
+                     "Demo Bank Berhad - RMiT Assessment",
+                     "Demo Bank Berhad - PDPA Assessment"}
+    assert len(_rows(Vendor, db_path)) == 1
