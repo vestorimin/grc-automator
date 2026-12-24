@@ -11,9 +11,9 @@
 
 Design rationale and layering decisions: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-![Dashboard walkthrough](docs/screenshots/demo.gif)
+![Recorded pass through the workbench](docs/screenshots/demo.gif)
 
-*A guided pass through the workbench: compliance KPIs → framework catalog → risk register with treatment decisions → Statement of Applicability.*
+*Recorded against a live instance: dashboard KPIs and charts loading → assessments → framework catalog → risk register with undecided treatments surfaced → ISO 27001 Statement of Applicability → TPSA vendors → AI assistant → ServiceNow sync (unconfigured).*
 
 ## Why This Exists
 
