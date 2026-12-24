@@ -217,6 +217,10 @@ can see every visualization working in two clicks.
 
 ## Screenshots
 
+Captured at 1440×900 against a live instance with demo data. Refresh with
+`python scripts/capture_screenshots.py` (drives headless Edge over CDP; use
+`--base` to point at another instance).
+
 | Dashboard | Assessments |
 | --- | --- |
 | ![Dashboard](docs/screenshots/dashboard.png) | ![Assessments](docs/screenshots/assessments.png) |
