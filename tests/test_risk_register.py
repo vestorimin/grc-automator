@@ -221,6 +221,90 @@ def test_treatment_vocabulary_rejected(risk_api):
     assert "mitigate" in resp.json()["detail"]
 
 
+def test_status_vocabulary_rejected(risk_api):
+    resp = risk_api.post("/api/risks", json={
+        "title": "Bad status", "inherent_likelihood": 2, "inherent_impact": 2,
+        "status": "mitigating",
+    })
+    assert resp.status_code == 400
+    assert "treating" in resp.json()["detail"]
+
+    # PATCH validates too - validation runs before the existence check, so an
+    # unknown id with a bad status still gets 400 (not 404).
+    patch = risk_api.patch("/api/risks/9999", json={
+        "title": "Ghost patch", "inherent_likelihood": 2, "inherent_impact": 2,
+        "status": "bogus",
+    })
+    assert patch.status_code == 400
+
+
+def test_status_normalised_at_persist(risk_api):
+    created = risk_api.post("/api/risks", json={
+        "title": "Status normalisation", "inherent_likelihood": 2, "inherent_impact": 2,
+        "status": "  Treating ",
+    })
+    assert created.status_code == 201
+    assert created.json()["status"] == "treating"
+
+    patched = risk_api.patch(f"/api/risks/{created.json()['id']}", json={
+        "title": "Status normalisation", "inherent_likelihood": 2, "inherent_impact": 2,
+        "status": "Accepted",
+    })
+    assert patched.status_code == 200
+    assert patched.json()["status"] == "accepted"
+
+    # Omitted status falls back to the "open" default (full-replacement semantics).
+    defaulted = risk_api.patch(f"/api/risks/{created.json()['id']}", json={
+        "title": "Status normalisation", "inherent_likelihood": 2, "inherent_impact": 2,
+    })
+    assert defaulted.json()["status"] == "open"
+
+    risk_api.delete(f"/api/risks/{created.json()['id']}")
+
+
+def test_half_set_residual_degrades_per_row(risk_api):
+    # The write API rejects half-set residuals, so simulate the only path that
+    # can produce one: a ServiceNow pull landing in the DB directly. Trigger a
+    # cheap request first so lazy init has created the schema for the insert.
+    risk_api.get("/api/risk-summary")
+    engine = create_engine(f"sqlite:///{os.environ['GRC_DB_PATH']}")
+    session = sessionmaker(bind=engine)()
+    entry = RiskEntry(
+        title="Half-set residual (sync-shaped)",
+        inherent_likelihood=3, inherent_impact=3,
+        residual_likelihood=2, residual_impact=None,  # only one half recorded
+    )
+    session.add(entry)
+    session.commit()
+    eid = entry.id
+    session.close()
+
+    listed = risk_api.get("/api/risks")
+    assert listed.status_code == 200  # one bad row must not 400 the whole list
+    row = next(r for r in listed.json() if r["id"] == eid)
+    assert row["residual"] is None and row["comparison"] is None
+    assert row["data_warning"] and "likelihood/impact" in row["data_warning"]
+    assert row["residual_likelihood"] == 2 and row["residual_impact"] is None
+
+    # The export projects the recorded half instead of dropping it; the band
+    # stays null because one value cannot be banded.
+    doc = risk_api.get("/api/risk-export").json()
+    exp_row = next(r for r in doc["rows"] if r["id"] == eid)
+    assert exp_row["residual_likelihood"] == 2
+    assert exp_row["residual_impact"] is None
+    assert exp_row["residual_band"] is None
+
+    # A fully scored row carries no warning.
+    clean = risk_api.post("/api/risks", json={
+        "title": "Fully scored comparison", "inherent_likelihood": 3, "inherent_impact": 3,
+        "residual_likelihood": 2, "residual_impact": 2,
+    }).json()
+    assert clean["data_warning"] is None
+
+    risk_api.delete(f"/api/risks/{eid}")
+    risk_api.delete(f"/api/risks/{clean['id']}")
+
+
 def test_control_id_requires_assessment(risk_api):
     resp = risk_api.post("/api/risks", json={
         "title": "Orphan control link", "inherent_likelihood": 2, "inherent_impact": 2,
@@ -235,7 +319,21 @@ def test_unknown_assessment_rejected(risk_api):
         "title": "Ghost assessment", "inherent_likelihood": 2, "inherent_impact": 2,
         "assessment_id": 9999,
     })
-    assert resp.status_code == 400
+    # Referenced resource missing -> 404 (not 400): consistent with every other
+    # "not found" path in the API (probe-attach, risk/action/vendor lookups).
+    assert resp.status_code == 404
+    assert "not found" in resp.json()["detail"]
+
+    # Same rule on the update path: an existing risk pointing at a ghost assessment.
+    created = risk_api.post("/api/risks", json={
+        "title": "Link later", "inherent_likelihood": 2, "inherent_impact": 2,
+    })
+    assert created.status_code == 201
+    resp = risk_api.patch(f"/api/risks/{created.json()['id']}", json={
+        "title": "Link later", "inherent_likelihood": 2, "inherent_impact": 2,
+        "assessment_id": 9999,
+    })
+    assert resp.status_code == 404
     assert "not found" in resp.json()["detail"]
 
 

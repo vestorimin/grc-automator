@@ -361,6 +361,28 @@ def test_tpsa_workflow(api):
     assert api.delete(f"/api/tpsa/vendors/{vid}").status_code == 204
 
 
+def test_vendor_criticality_vocabulary(api):
+    bad = api.post("/api/tpsa/vendors", json={
+        "name": "Bad Criticality Vendor", "criticality": "urgent"
+    })
+    assert bad.status_code == 400
+    assert "low" in bad.json()["detail"]
+
+    # Case/whitespace is normalised; blank falls back to the "medium" default.
+    normalised = api.post("/api/tpsa/vendors", json={
+        "name": "Normalised Criticality Vendor", "criticality": " High "
+    }).json()
+    assert normalised["criticality"] == "high"
+
+    defaulted = api.post("/api/tpsa/vendors", json={
+        "name": "Defaulted Criticality Vendor", "criticality": ""
+    }).json()
+    assert defaulted["criticality"] == "medium"
+
+    api.delete(f"/api/tpsa/vendors/{normalised['id']}")
+    api.delete(f"/api/tpsa/vendors/{defaulted['id']}")
+
+
 # ---------------------------------------------------------------------------
 # Mapping + AI chat degradation
 # ---------------------------------------------------------------------------
@@ -374,6 +396,59 @@ def test_map_endpoint(api):
     assert api.get("/api/map", params={
         "framework": "iso27001", "control_id": "A.9.9.9"
     }).status_code == 404
+
+
+def test_map_top_k_clamped(api):
+    """Oversized/non-positive top_k is clamped to [1, 50], not trusted: a huge
+    value must never return the whole catalog, and zero/negative must not crash."""
+    huge = api.get("/api/map", params={
+        "framework": "iso27001", "control_id": "A.5.1", "top_k": 10_000
+    })
+    assert huge.status_code == 200
+    assert len(huge.json()["suggestions"]) <= 50
+
+    zero = api.get("/api/map", params={
+        "framework": "iso27001", "control_id": "A.5.1", "top_k": 0
+    })
+    assert zero.status_code == 200  # clamped to 1
+
+
+def test_oversized_inputs_rejected(api):
+    """Request models cap strings at their DB column widths (SQLite does not
+    enforce VARCHAR lengths); over-long input gets the standard 422."""
+    cases = [
+        ("/api/assessments", {"name": "x" * 201, "framework": "iso27001"}),
+        ("/api/risks", {"title": "t" * 301, "inherent_likelihood": 2, "inherent_impact": 2}),
+        ("/api/tpsa/vendors", {"name": "v" * 201}),
+        ("/api/chat", {"question": "q" * 4001}),
+    ]
+    for path, payload in cases:
+        assert api.post(path, json=payload).status_code == 422, path
+
+
+def test_init_db_failure_returns_503(api):
+    """An unwritable/corrupt database surfaces a clear 503, not a 500 stack
+    trace. Point GRC_DB_PATH at an existing directory — SQLite cannot open it
+    as a database file. App state is saved/restored so the rest of this module
+    keeps its initialised app."""
+    from src.web import app as web_app
+
+    saved_state = dict(web_app._state)
+    saved_db = os.environ.get("GRC_DB_PATH")
+    blocker = tempfile.mkdtemp(prefix="grc_db_block_")
+    try:
+        web_app._state.clear()  # force lazy init to re-run on the next request
+        os.environ["GRC_DB_PATH"] = blocker
+        response = TestClient(app).get("/api/health")
+        assert response.status_code == 503
+        assert "Database unavailable" in response.json()["detail"]
+    finally:
+        web_app._state.clear()
+        web_app._state.update(saved_state)
+        if saved_db is None:
+            os.environ.pop("GRC_DB_PATH", None)
+        else:
+            os.environ["GRC_DB_PATH"] = saved_db
 
 
 def test_chat_degrades_without_basalt(api):

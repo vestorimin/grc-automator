@@ -339,6 +339,11 @@ def test_file_endpoints_content_types_and_filenames(export_api, seeded):
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/csv")
     assert 'filename="risk_register.csv"' in r.headers["content-disposition"]
+    # The served body is the rendered document (not just the right content
+    # type): round-trip it and spot-check an honesty invariant end to end.
+    body_rows = {row["title"]: row for row in csv.DictReader(io.StringIO(r.text))}
+    assert len(body_rows) == 3
+    assert body_rows["Unassessed third-party dependency"]["treatment"] == "undecided"
 
     r = export_api.get("/api/risk-export.pdf")
     assert r.status_code == 200

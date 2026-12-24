@@ -12,8 +12,8 @@ Design notes:
 """
 
 import json
-import re
 import socket
+import sqlite3
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,9 +22,9 @@ from typing import Any
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
 from .. import __version__
@@ -68,6 +68,7 @@ from ..models.db import (
 )
 from ..utils.config import load_settings, resolve_path
 from ..utils.framework_loader import load_all, resolve_framework_key
+from ..utils.reporter import slug as _slug
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -115,7 +116,14 @@ def _ensure_initialized() -> None:
     with _init_lock:
         if "matrix" in _state:
             return
-        engine = init_db(make_engine())
+        try:
+            engine = init_db(make_engine())
+        except (sqlite3.DatabaseError, SQLAlchemyError) as exc:
+            # Unwritable/corrupt database (e.g. NAS volume full or read-only):
+            # surface 503 instead of a 500 stack trace. SQLAlchemy wraps raw
+            # sqlite errors, so both families are caught. The sentinel is not
+            # set, so the next request retries initialization once fixed.
+            raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
         _state["engine"] = engine
         _state["SessionFactory"] = sessionmaker(bind=engine)
         _state["catalogs"] = load_all()
@@ -169,32 +177,38 @@ def _fmt_change(field: str, old: Any, new: Any) -> str | None:
 # Request models
 # ---------------------------------------------------------------------------
 
+# max_length values mirror the String(n) column widths in models/db.py — SQLite
+# does not enforce VARCHAR lengths, so without these an oversized input would
+# persist beyond the declared schema intent. Text columns stay unbounded (they
+# have no width to violate). Over-long input yields FastAPI's standard 422.
+
+
 class AssessmentIn(BaseModel):
-    name: str
-    framework: str
+    name: str = Field(max_length=200)
+    framework: str = Field(max_length=50)
     notes: str | None = None
 
 
 class AssessmentPatch(BaseModel):
-    name: str | None = None
+    name: str | None = Field(default=None, max_length=200)
     notes: str | None = None
 
 
 class StateItem(BaseModel):
-    control_id: str
-    status: str
+    control_id: str = Field(max_length=50)
+    status: str = Field(max_length=30)
     evidence: str | None = None
     rationale: str | None = None  # SoA justification (cl. 6.1.3(d)); distinct from evidence
 
 
 class RiskIn(BaseModel):
-    title: str
+    title: str = Field(max_length=300)
     description: str | None = None
     inherent_likelihood: int
     inherent_impact: int
     residual_likelihood: int | None = None
     residual_impact: int | None = None
-    owner: str | None = None
+    owner: str | None = Field(default=None, max_length=200)
     status: str = "open"
     # v0.7.0: assessment/control linkage + treatment decision (cl. 6.1.3 vocabulary)
     assessment_id: int | None = None
@@ -212,41 +226,43 @@ class ActionIn(BaseModel):
     uses the clause 10.2 tracking vocabulary (open/in_progress/completed/cancelled).
     """
 
-    title: str
+    title: str = Field(max_length=300)
     description: str | None = None
-    owner: str | None = None
+    owner: str | None = Field(default=None, max_length=200)
     due_date: str | None = None  # ISO YYYY-MM-DD; null = no due date set
     status: str = "open"  # open | in_progress | completed | cancelled
 
 
 class VendorIn(BaseModel):
-    name: str
+    name: str = Field(max_length=200)
     service: str | None = None
     criticality: str = "medium"
 
 
 class TpsaAnswerIn(BaseModel):
-    question_id: str
+    question_id: str = Field(max_length=20)
     score: int
     notes: str | None = None
 
 
 class ChatIn(BaseModel):
-    question: str
+    # No DB backing, but the question is forwarded to the local model — cap it
+    # so a stray paste cannot balloon prompt context.
+    question: str = Field(max_length=4000)
     framework: str | None = None
     use_context: bool = True
 
 
 class ProbeTargetIn(BaseModel):
-    name: str
-    kind: str  # https | host_ports | path
+    name: str = Field(max_length=100)
+    kind: str = Field(max_length=20)  # https | host_ports | path
     config: dict[str, Any]
     enabled: bool = True
 
 
 class ProbeTargetPatch(BaseModel):
-    name: str | None = None
-    kind: str | None = None
+    name: str | None = Field(default=None, max_length=100)
+    kind: str | None = Field(default=None, max_length=20)
     config: dict[str, Any] | None = None
     enabled: bool | None = None
 
@@ -325,13 +341,19 @@ def _risk_payload(entry: RiskEntry) -> dict:
     inherent = matrix.assess(entry.inherent_likelihood, entry.inherent_impact)
     residual = None
     comparison = None
-    if entry.residual_likelihood is not None or entry.residual_impact is not None:
-        if entry.residual_likelihood is None or entry.residual_impact is None:
-            raise HTTPException(
-                status_code=400, detail="Residual risk needs both likelihood and impact"
-            )
+    data_warning = None
+    if entry.residual_likelihood is not None and entry.residual_impact is not None:
         residual = matrix.assess(entry.residual_likelihood, entry.residual_impact)
         comparison = risk_scorer.compare(inherent, residual)
+    elif entry.residual_likelihood is not None or entry.residual_impact is not None:
+        # A half-set residual can only reach the DB via ServiceNow pull (the
+        # mapping projects the two halves independently); the write API rejects
+        # it. Degrade per row instead of 400-ing the whole list: show exactly
+        # what is recorded, compute nothing, and surface the anomaly.
+        data_warning = (
+            "Residual risk records only one of likelihood/impact; no residual "
+            "score was computed. Record both halves to enable comparison."
+        )
     return {
         "id": entry.id,
         "title": entry.title,
@@ -345,6 +367,7 @@ def _risk_payload(entry: RiskEntry) -> dict:
         "inherent": inherent,
         "residual": residual,
         "comparison": comparison,
+        "data_warning": data_warning,  # None unless a half-set residual is stored
         "assessment_id": entry.assessment_id,
         "control_id": entry.control_id,
         "treatment": entry.treatment,
@@ -423,6 +446,13 @@ def _validate_risk_input(payload: RiskIn) -> None:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    # Status vocabulary (the register's four-status style); blank falls back to
+    # the "open" default, normalisation happens at persist time.
+    try:
+        risk_register.validate_risk_status(payload.status or "open")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     if payload.control_id is not None and payload.assessment_id is None:
         raise HTTPException(
             status_code=400, detail="control_id requires assessment_id (linkage needs assessment context)"
@@ -431,7 +461,9 @@ def _validate_risk_input(payload: RiskIn) -> None:
         with _session() as session:
             assessment = session.get(Assessment, payload.assessment_id)
             if assessment is None:
-                raise HTTPException(status_code=400, detail=f"Assessment {payload.assessment_id} not found")
+                # Referenced resource missing -> 404, matching every other
+                # "not found" path (probe-attach precedent, risk/action/vendor GETs).
+                raise HTTPException(status_code=404, detail=f"Assessment {payload.assessment_id} not found")
             if payload.control_id is not None:
                 catalog = _state["catalogs"].get(assessment.framework)
                 known = {c.id for c in catalog.controls} if catalog else set()
@@ -449,6 +481,11 @@ def _normalised_treatment(value: str | None) -> str | None:
     return risk_register.validate_treatment(value)
 
 
+def _normalised_risk_status(value: str | None) -> str:
+    """Strip/lower a risk status (blank -> "open"); vocabulary already validated."""
+    return risk_register.validate_risk_status(value or "open")
+
+
 def _basalt_reachable(host: str, port: int, timeout: float = 2.0) -> bool:
     """Fast TCP probe - avoids the OpenAI client's long retry/timeout on chat."""
     try:
@@ -456,10 +493,6 @@ def _basalt_reachable(host: str, port: int, timeout: float = 2.0) -> bool:
             return True
     except OSError:
         return False
-
-
-def _slug(name: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "report"
 
 
 def _markdown_response(text: str, filename: str) -> Response:
@@ -1282,7 +1315,7 @@ def create_risk(payload: RiskIn) -> dict:
         residual_likelihood=payload.residual_likelihood,
         residual_impact=payload.residual_impact,
         owner=payload.owner,
-        status=payload.status or "open",
+        status=_normalised_risk_status(payload.status),
         assessment_id=payload.assessment_id,
         control_id=payload.control_id,
         treatment=_normalised_treatment(payload.treatment),
@@ -1317,7 +1350,7 @@ def update_risk(risk_id: int, payload: RiskIn) -> dict:
             "residual_likelihood": payload.residual_likelihood,
             "residual_impact": payload.residual_impact,
             "owner": payload.owner,
-            "status": payload.status or "open",
+            "status": _normalised_risk_status(payload.status),
             "assessment_id": payload.assessment_id,
             "control_id": payload.control_id,
             "treatment": _normalised_treatment(payload.treatment),
@@ -1714,9 +1747,16 @@ def create_vendor(payload: VendorIn) -> dict:
     _ensure_initialized()
     if not payload.name.strip():
         raise HTTPException(status_code=400, detail="Vendor name is required")
+    # Criticality vocabulary (the dashboard's form offers exactly these three);
+    # blank falls back to the "medium" default. Vendors have no update endpoint,
+    # so creation is the only write path that needs this check.
+    try:
+        criticality = tpsa_engine.validate_criticality(payload.criticality or "medium")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     with _session() as session:
         vendor = Vendor(
-            name=payload.name.strip(), service=payload.service, criticality=payload.criticality or "medium"
+            name=payload.name.strip(), service=payload.service, criticality=criticality
         )
         session.add(vendor)
         try:
@@ -1851,6 +1891,9 @@ def vendor_report_markdown(vendor_id: int) -> Response:
 @app.get("/api/map")
 def map_control(framework: str, control_id: str, top_k: int = 5) -> dict:
     _ensure_initialized()
+    # Clamp instead of trusting the query param: a huge top_k would return the
+    # entire catalog; <=0 is meaningless for "top k".
+    top_k = max(1, min(top_k, 50))
     key, catalog = _catalog_or_400(framework)
     control = catalog.get(control_id)
     if control is None:
