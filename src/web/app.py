@@ -45,6 +45,8 @@ from ..engines import (
     summary_report,
     tpsa as tpsa_engine,
 )
+from ..integrations.servicenow.client import ServiceNowNotConfigured, require_client
+from ..integrations.servicenow.sync import run_sync
 from ..models.db import (
     Assessment,
     ControlState,
@@ -53,6 +55,9 @@ from ..models.db import (
     ProbeRun,
     ProbeTarget,
     RiskEntry,
+    ServiceNowMapping,
+    ServiceNowSyncEvent,
+    ServiceNowSyncRun,
     TpsaResponse,
     Vendor,
     init_db,
@@ -201,6 +206,15 @@ class ProbeRunIn(BaseModel):
 class AttachEvidenceIn(BaseModel):
     assessment_id: int
     control_id: str
+
+
+class SyncIn(BaseModel):
+    """ServiceNow sync request (spec §10). direction/on_conflict are validated
+    in the endpoint so bad values yield 400 rather than a silent fallback."""
+
+    direction: str = "both"
+    on_conflict: str | None = None
+    dry_run: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -1982,6 +1996,166 @@ def attach_probe_result(result_id: int, payload: AttachEvidenceIn) -> dict:
             "control_id": state.control_id,
             "status": state.status,  # unchanged - returned so the UI can prove it
         }
+
+
+# ---------------------------------------------------------------------------
+# ServiceNow sync (demo Table API integration - spec docs/specs/servicenow-sync.md §10)
+#
+# Same gates as the CLI: unconfigured -> 409 with setup guidance; conflicts are
+# logged, never auto-resolved. Credentials never leave the server — status
+# exposes config state only (base_url is not a secret). A hard failure returns
+# the run result with status="error" in the body (the run row and events are
+# persisted either way); the dashboard renders that prominently.
+# ---------------------------------------------------------------------------
+
+_SYNC_DIRECTIONS = ("push", "pull", "both")
+_SYNC_RESOLUTIONS = ("keep-local", "keep-remote")
+
+
+def _sn_section() -> dict:
+    return load_settings().get("servicenow") or {}
+
+
+def _sn_tables(section: dict) -> dict:
+    tables_cfg = section.get("tables") or {}
+    return {
+        "risk": tables_cfg.get("risk") or "sn_risk_risk",
+        "action": tables_cfg.get("action") or "task",
+    }
+
+
+@app.get("/api/servicenow/status")
+def servicenow_status() -> dict:
+    """Config state, mapping counts, last run and open-conflict count.
+
+    Never exposes credentials; `base_url` is shown as-is (not a secret). An
+    "open" conflict is one with no resolution event after it for the same
+    record — resolutions are logged immediately after the conflict they
+    resolve, so event id order is the timeline.
+    """
+    _ensure_initialized()
+    section = _sn_section()
+    enabled = bool(section.get("enabled"))
+    base_url = (section.get("base_url") or "").strip()
+
+    with _session() as session:
+        mappings = {
+            entity: session.query(ServiceNowMapping)
+            .filter(ServiceNowMapping.entity_type == entity)
+            .count()
+            for entity in ("risk", "action")
+        }
+
+        run_row = (
+            session.query(ServiceNowSyncRun)
+            .order_by(ServiceNowSyncRun.started_at.desc(), ServiceNowSyncRun.id.desc())
+            .first()
+        )
+        last_run = None
+        if run_row is not None:
+            last_run = {
+                "id": run_row.id,
+                "started_at": run_row.started_at.isoformat(timespec="seconds"),
+                "finished_at": (
+                    run_row.finished_at.isoformat(timespec="seconds")
+                    if run_row.finished_at is not None else None
+                ),
+                "direction": run_row.direction,
+                "status": run_row.status,
+                "summary": json.loads(run_row.summary),
+            }
+
+        resolved_after: dict[tuple[str, int | None], int] = {}
+        for entity_type, local_id, event_id in session.query(
+            ServiceNowSyncEvent.entity_type,
+            ServiceNowSyncEvent.local_id,
+            ServiceNowSyncEvent.id,
+        ).filter(ServiceNowSyncEvent.action.in_(("resolved_local", "resolved_remote"))).all():
+            key = (entity_type, local_id)
+            if key not in resolved_after or event_id > resolved_after[key]:
+                resolved_after[key] = event_id
+
+        open_conflicts = 0
+        for entity_type, local_id, event_id in session.query(
+            ServiceNowSyncEvent.entity_type,
+            ServiceNowSyncEvent.local_id,
+            ServiceNowSyncEvent.id,
+        ).filter(ServiceNowSyncEvent.action == "conflict").all():
+            if resolved_after.get((entity_type, local_id), -1) < event_id:
+                open_conflicts += 1
+
+    return {
+        "enabled": enabled,
+        "configured": enabled and bool(base_url),
+        "base_url": base_url,
+        "auth_mode": section.get("auth_mode") or "basic",
+        "mappings": mappings,
+        "last_run": last_run,
+        "open_conflicts": open_conflicts,
+    }
+
+
+@app.post("/api/servicenow/sync")
+def servicenow_sync(payload: SyncIn) -> dict:
+    """Run one sync pass synchronously (demo scale); returns summary + events.
+
+    409 with setup guidance when not configured/enabled; 400 on invalid
+    direction/on_conflict. Hard failures come back as status="error" in the
+    body — the run row and its events are persisted either way.
+    """
+    _ensure_initialized()
+    if payload.direction not in _SYNC_DIRECTIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"direction must be one of: {', '.join(_SYNC_DIRECTIONS)}",
+        )
+    if payload.on_conflict is not None and payload.on_conflict not in _SYNC_RESOLUTIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"on_conflict must be one of: {', '.join(_SYNC_RESOLUTIONS)}",
+        )
+
+    settings = load_settings()
+    try:
+        client = require_client(settings)
+    except ServiceNowNotConfigured as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    with _session() as session:
+        return run_sync(
+            client, session, _sn_tables(settings.get("servicenow") or {}),
+            direction=payload.direction, on_conflict=payload.on_conflict,
+            dry_run=payload.dry_run,
+        )
+
+
+@app.get("/api/servicenow/events")
+def servicenow_events(limit: int = 20) -> dict:
+    """Recent sync log entries (newest first), clamped to 1..100."""
+    _ensure_initialized()
+    limit = max(1, min(limit, 100))
+    with _session() as session:
+        rows = (
+            session.query(ServiceNowSyncEvent, ServiceNowSyncRun.started_at)
+            .join(ServiceNowSyncRun, ServiceNowSyncEvent.run_id == ServiceNowSyncRun.id)
+            .order_by(ServiceNowSyncEvent.id.desc())
+            .limit(limit)
+            .all()
+        )
+        events = [
+            {
+                "id": event.id,
+                "run_id": event.run_id,
+                "run_started_at": started_at.isoformat(timespec="seconds"),
+                "entity_type": event.entity_type,
+                "local_id": event.local_id,
+                "sys_id": event.sys_id,
+                "action": event.action,
+                "detail": event.detail,
+            }
+            for event, started_at in rows
+        ]
+    return {"limit": limit, "events": events}
 
 
 # Static frontend last, so /api/* routes take precedence.

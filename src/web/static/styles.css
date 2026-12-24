@@ -915,3 +915,13 @@ label.checkbox { color: var(--muted); font-size: 12.5px; display: flex; gap: 6px
 .matrix-pair.clickable:hover { filter: brightness(1.25); }
 .matrix-num { font-weight: 700; font-variant-numeric: tabular-nums; }
 .matrix-sub { color: var(--muted); font-size: 10px; }
+
+/* ---------- ServiceNow sync panel ---------- */
+
+.sn-summary { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 6px; }
+.sn-stat { color: var(--muted); font-size: 13px; }
+.sn-stat b { color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* Conflicted records stay visible until an operator resolves them explicitly —
+   amber tint matches .badge.warn so the log reads as one visual language. */
+tr.sn-conflict-row td { background: rgba(240, 167, 46, 0.08); }

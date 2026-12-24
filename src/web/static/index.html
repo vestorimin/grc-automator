@@ -15,9 +15,9 @@
         <span id="version-chip" class="chip"></span>
       </div>
 
-      <!-- Navigation groups give the ten views a mental model: Overview / Work /
-           Intelligence / Reference. Buttons keep .tab + data-tab so app.js and
-           the UI-wiring tests are untouched by the layout change. -->
+      <!-- Navigation groups give the eleven views a mental model: Overview / Work /
+           Integration / Intelligence / Reference. Buttons keep .tab + data-tab so
+           app.js and the UI-wiring tests are untouched by the layout change. -->
       <nav class="tabs" id="tabs" aria-label="Dashboard sections">
         <div class="tab-group">
           <span class="tab-group-label">Overview</span>
@@ -48,6 +48,14 @@
           <button data-tab="evidence" class="tab" title="Evidence probes and attachments">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
             <span class="tab-label">Evidence</span>
+          </button>
+        </div>
+
+        <div class="tab-group">
+          <span class="tab-group-label">Integration</span>
+          <button data-tab="servicenow" class="tab" title="ServiceNow Table API sync (demo)">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            <span class="tab-label">ServiceNow Sync</span>
           </button>
         </div>
 
@@ -735,6 +743,55 @@
           <button id="ev-history-toggle" class="btn small">Show</button>
         </div>
         <div id="ev-history" hidden></div>
+      </div>
+    </section>
+
+    <!-- ========================= SERVICENOW SYNC ========================== -->
+    <section id="tab-servicenow" class="tab-panel">
+      <div class="panel sn-disclaimer">
+        <p class="hint"><strong>Demo integration.</strong> Sync pushes risks and corrective actions to a ServiceNow
+          instance over the Table API and pulls remote changes back. Conflicts are logged, never auto-resolved &mdash;
+          resolving one is an explicit operator choice on the CLI (<code>--on-conflict keep-local|keep-remote</code>).
+          This build ships with a local mock for the demo; pointing at a real instance is opt-in via config only.</p>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Connection</h2>
+          <span id="sn-config-chip" class="chip">checking&hellip;</span>
+        </div>
+        <p class="hint" id="sn-base-url"></p>
+        <div class="sn-summary" id="sn-stats"></div>
+        <div class="form-row">
+          <label>Direction
+            <select id="sn-direction">
+              <option value="both">Both (push + pull)</option>
+              <option value="push">Push only</option>
+              <option value="pull">Pull only</option>
+            </select></label>
+          <label class="inline-label"><input type="checkbox" id="sn-dry-run"> Dry run &mdash; plan only, no writes</label>
+          <button id="sn-run" class="btn primary">Run sync</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Last run</h2>
+          <span id="sn-run-chip" class="chip">no runs yet</span>
+        </div>
+        <p class="hint" id="sn-last-run-meta"></p>
+        <div class="sn-summary" id="sn-last-run"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Sync log</h2>
+          <span class="hint" id="sn-events-hint"></span>
+        </div>
+        <table class="table compact" id="sn-events-table">
+          <thead><tr><th>Run (UTC)</th><th>Entity</th><th>Record</th><th>Action</th><th>Detail</th></tr></thead>
+          <tbody></tbody>
+        </table>
       </div>
     </section>
   </main>

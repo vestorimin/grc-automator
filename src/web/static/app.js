@@ -164,6 +164,7 @@ function ensureTabData(name) {
   if (name === "unified") return loadUnified();
   if (name === "connections") return loadConnections();
   if (name === "evidence") return loadEvidence();
+  if (name === "servicenow") return loadServicenow();
 }
 
 // Deep links: opening /#risk lands directly on that tab; /#assessment/3 opens
@@ -4007,6 +4008,151 @@ $("#ev-history-toggle").addEventListener("click", () => {
   wrap.hidden = !wrap.hidden;
   $("#ev-history-toggle").textContent = wrap.hidden ? "Show" : "Hide";
 });
+
+// ---------------------------------------------------------------------------
+// ServiceNow sync (demo Table API integration — spec docs/specs/servicenow-sync.md §10)
+// ---------------------------------------------------------------------------
+
+// Event action -> badge class. Mutations read green, conflicts amber, errors
+// red, skips neutral — the same visual language as the rest of the dashboard.
+const SN_ACTION_BADGES = {
+  created: "pass", updated: "pass", imported: "pass",
+  resolved_local: "verified", resolved_remote: "verified",
+  conflict: "warn", skipped: "none", error: "fail",
+};
+
+// Summary counter order, matching sync.py _empty_summary().
+const SN_SUMMARY_KEYS = ["created", "updated", "imported", "unchanged", "conflicts",
+                         "resolved_local", "resolved_remote", "skipped", "errors"];
+
+function snStat(label, value) {
+  const span = document.createElement("span");
+  span.className = "sn-stat";
+  const b = document.createElement("b");
+  b.textContent = String(value);
+  span.appendChild(b);
+  span.appendChild(document.createTextNode(` ${label}`));
+  return span;
+}
+
+function renderSnStatus(status) {
+  const chip = $("#sn-config-chip");
+  if (status.configured) {
+    chip.textContent = "configured";
+    chip.className = "chip ok";
+    $("#sn-base-url").textContent = `${status.base_url} · ${status.auth_mode} auth`;
+  } else if (status.enabled) {
+    chip.textContent = "enabled, no base URL";
+    chip.className = "chip warn";
+    $("#sn-base-url").textContent = "Set GRC_SN_BASE_URL (and credentials) to point at an instance.";
+  } else {
+    chip.textContent = "disabled";
+    chip.className = "chip";
+    $("#sn-base-url").textContent =
+      "Off by default. Enable servicenow in config and set GRC_SN_* credentials — the rest of the dashboard needs none of it.";
+  }
+
+  const stats = $("#sn-stats");
+  stats.innerHTML = "";
+  stats.appendChild(snStat("risk mappings", status.mappings.risk));
+  stats.appendChild(snStat("action mappings", status.mappings.action));
+  stats.appendChild(snStat("open conflicts", status.open_conflicts));
+
+  const runChip = $("#sn-run-chip");
+  const meta = $("#sn-last-run-meta");
+  const body = $("#sn-last-run");
+  body.innerHTML = "";
+  if (!status.last_run) {
+    runChip.textContent = "no runs yet";
+    runChip.className = "chip";
+    meta.textContent = "Run a sync above to populate this card. Dry runs leave no trace — nothing is written.";
+    return;
+  }
+  const run = status.last_run;
+  runChip.textContent = run.status === "ok" ? "ok" : "failed";
+  runChip.className = run.status === "ok" ? "chip ok" : "chip bad";
+  meta.textContent = `#${run.id} · ${run.direction} · ${evFormatTime(run.started_at)}`;
+  for (const key of SN_SUMMARY_KEYS) {
+    body.appendChild(snStat(key, run.summary[key] || 0));
+  }
+}
+
+async function loadServicenow() {
+  try {
+    renderSnStatus(await api("/api/servicenow/status"));
+    await loadSnEvents();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+async function loadSnEvents() {
+  try {
+    const data = await api("/api/servicenow/events?limit=20");
+    renderSnEvents(data.events);
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+function renderSnEvents(events) {
+  const tbody = $("#sn-events-table tbody");
+  tbody.innerHTML = "";
+  $("#sn-events-hint").textContent = events.length
+    ? `${events.length} most recent entr${events.length === 1 ? "y" : "ies"}`
+    : "nothing logged yet";
+  if (!events.length) {
+    const tr = document.createElement("tr");
+    const td = cell("No sync events yet — run a sync to populate the log.");
+    td.colSpan = 5;
+    tbody.appendChild(tr);
+    return;
+  }
+  for (const e of events) {
+    const tr = document.createElement("tr");
+    if (e.action === "conflict") tr.className = "sn-conflict-row";
+    tr.appendChild(cell(evFormatTime(e.run_started_at)));
+    tr.appendChild(cell(e.entity_type));
+    // Record identity: local row id when we know it, remote sys_id otherwise.
+    const record = e.local_id != null && e.sys_id
+      ? `#${e.local_id} → ${e.sys_id}`
+      : (e.local_id != null ? `#${e.local_id}` : (e.sys_id || "—"));
+    tr.appendChild(cell(record));
+    const actionTd = document.createElement("td");
+    actionTd.appendChild(badge(e.action, SN_ACTION_BADGES[e.action] || "none"));
+    tr.appendChild(actionTd);
+    tr.appendChild(cell(e.detail));
+    tbody.appendChild(tr);
+  }
+}
+
+async function runServicenowSync() {
+  const btn = $("#sn-run");
+  btn.disabled = true;
+  btn.textContent = "Running…";
+  try {
+    const result = await api("/api/servicenow/sync", {
+      method: "POST",
+      body: { direction: $("#sn-direction").value, dry_run: $("#sn-dry-run").checked },
+    });
+    const summary = result.summary || {};
+    if (result.status === "error") {
+      toast(`Sync failed: ${summary.error || "see the sync log"}`, "error");
+    } else {
+      const parts = SN_SUMMARY_KEYS.filter((k) => summary[k]).map((k) => `${k} ${summary[k]}`);
+      const mode = result.dry_run ? "dry run — nothing written" : result.direction;
+      toast(`Sync complete (${mode})${parts.length ? ` — ${parts.join(", ")}` : " — no changes"}`);
+    }
+    await loadServicenow();
+  } catch (err) {
+    toast(err.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Run sync";
+  }
+}
+
+$("#sn-run").addEventListener("click", runServicenowSync);
 
 // ---------------------------------------------------------------------------
 // Boot

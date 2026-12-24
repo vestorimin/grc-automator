@@ -1009,3 +1009,23 @@ def test_evidence_ui_wiring(api):
         assert fn in js
     css = api.get("/styles.css").text
     assert ".ev-run-row" in css
+
+
+def test_servicenow_ui_wiring(api):
+    """Guard against half-wired ServiceNow tab: markup + JS functions + CSS."""
+    page = api.get("/").text
+    for marker in ('data-tab="servicenow"', 'id="tab-servicenow"', 'sn-disclaimer',
+                   '--on-conflict keep-local|keep-remote',  # resolution is operator-only
+                   'id="sn-config-chip"', 'id="sn-base-url"', 'id="sn-stats"',
+                   'id="sn-direction"', 'id="sn-dry-run"', 'id="sn-run"',
+                   'id="sn-run-chip"', 'id="sn-last-run-meta"', 'id="sn-last-run"',
+                   'id="sn-events-hint"', 'id="sn-events-table"'):
+        assert marker in page
+    js = api.get("/app.js").text
+    for fn in ("loadServicenow", "renderSnStatus", "loadSnEvents",
+               "renderSnEvents", "runServicenowSync"):
+        assert fn in js
+    # Lazy tab load, same dispatch as unified/connections/evidence.
+    assert 'if (name === "servicenow") return loadServicenow();' in js
+    css = api.get("/styles.css").text
+    assert ".sn-conflict-row" in css
