@@ -30,6 +30,8 @@ from .models.db import (
     get_session,
     init_db,
 )
+from .integrations.servicenow.client import ServiceNowNotConfigured, require_client
+from .integrations.servicenow.sync import run_sync
 from .utils.config import load_settings, resolve_path
 from .utils.framework_loader import load_all, load_framework, resolve_framework_key
 
@@ -1234,6 +1236,102 @@ def action_export_command(assessment_id: int | None, fmt: str | None, out_path: 
     else:
         path.write_bytes(data)
     console.print(f"[green]Wrote[/green] {path}")
+
+
+# ---------------------------------------------------------------------------
+# sync-servicenow — ServiceNow Table API sync (spec: docs/specs/servicenow-sync.md)
+#
+# Demo integration: runs against the built-in mock or a real instance per config.
+# Conflicts are logged, never auto-resolved; resolution only via explicit
+# --on-conflict. Exit 0 even with conflicts (they are handled, not failures);
+# exit 1 on hard failure (not configured / unreachable) with setup guidance.
+# ---------------------------------------------------------------------------
+
+_SYNC_EVENT_STYLES = {
+    "created": "green",
+    "updated": "cyan",
+    "imported": "magenta",
+    "skipped": "dim",
+    "conflict": "bold red",
+    "resolved_local": "yellow",
+    "resolved_remote": "yellow",
+    "error": "bold red",
+}
+
+
+@cli.command("sync-servicenow")
+@click.option(
+    "--direction", default="both", type=click.Choice(["push", "pull", "both"]), show_default=True,
+    help="Sync direction: push local->remote, pull remote->local, or both (push then pull).",
+)
+@click.option(
+    "--on-conflict", default=None, type=click.Choice(["keep-local", "keep-remote"]),
+    help="Resolve diverged records explicitly. Default: log the conflict and change nothing.",
+)
+@click.option("--dry-run", is_flag=True, help="Compute the full plan without writing anything (no DB rows, no remote writes).")
+@click.option("--json", "as_json", is_flag=True, help="Print the run summary + events as JSON (scriptable demo).")
+def sync_servicenow_command(direction: str, on_conflict: str | None, dry_run: bool, as_json: bool) -> None:
+    """Sync risks and corrective actions with ServiceNow (demo Table API integration)."""
+    settings = load_settings()
+    try:
+        client = require_client(settings)
+    except ServiceNowNotConfigured as exc:
+        raise click.ClickException(str(exc)) from exc  # exit 1 with setup guidance
+
+    section = settings.get("servicenow") or {}
+    tables_cfg = section.get("tables") or {}
+    tables = {
+        "risk": tables_cfg.get("risk") or "sn_risk_risk",
+        "action": tables_cfg.get("action") or "task",
+    }
+
+    engine = init_db()  # idempotent create_all — also creates the sync tables
+    session = get_session(engine)
+    try:
+        result = run_sync(client, session, tables, direction=direction,
+                          on_conflict=on_conflict, dry_run=dry_run)
+    finally:
+        session.close()
+
+    if as_json:
+        console.print_json(json.dumps(result))
+    else:
+        mode = " [dim](dry run — nothing written)[/dim]" if result["dry_run"] else ""
+        counts = {k: v for k, v in result["summary"].items() if k != "error"}
+        summary_line = "  ".join(f"{k}={v}" for k, v in counts.items())
+        console.print(f"[bold]ServiceNow sync — direction {result['direction']}[/bold]{mode}")
+        console.print(f"[dim]{summary_line}[/dim]")
+        if result["status"] == "error":
+            console.print(f"[bold red]Run failed:[/bold red] {result['summary'].get('error', '')}")
+        events = result["events"]
+        if events:
+            table = Table(title=f"Events ({len(events)})")
+            table.add_column("Entity", no_wrap=True)
+            table.add_column("Action", no_wrap=True)
+            table.add_column("Record", no_wrap=True)
+            table.add_column("Detail")
+            for event in events:
+                record = f"#{event['local_id']}" if event["local_id"] is not None else "-"
+                if event["sys_id"]:
+                    record = f"{record} -> {event['sys_id'][:12]}" if event["local_id"] is not None else event["sys_id"][:12]
+                style = _SYNC_EVENT_STYLES.get(event["action"], "")
+                table.add_row(
+                    event["entity_type"],
+                    f"[{style}]{event['action']}[/]" if style else event["action"],
+                    record,
+                    event["detail"],
+                )
+            console.print(table)
+        elif result["status"] == "ok":
+            console.print("[dim]No events — everything already in sync.[/dim]")
+        if counts.get("conflicts"):
+            console.print(
+                "[bold red]Conflicts logged — nothing auto-resolved.[/bold red] "
+                "Re-run with --on-conflict keep-local|keep-remote to resolve explicitly."
+            )
+
+    if result["status"] == "error":
+        raise click.ClickException(f"sync failed: {result['summary'].get('error', 'unknown error')}")
 
 
 if __name__ == "__main__":

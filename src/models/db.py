@@ -202,6 +202,63 @@ class ProbeResult(Base):
     run: Mapped["ProbeRun"] = relationship(back_populates="results")
 
 
+class ServiceNowMapping(Base):
+    """One local <-> remote record pair for ServiceNow sync (spec §7).
+
+    `last_synced_hash` is the baseline both sides agreed on at last sync — the
+    divergence test is "current-side hash != baseline". Fresh table: create_all
+    handles it, no _migrate ALTER needed.
+    """
+
+    __tablename__ = "servicenow_mappings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    entity_type: Mapped[str] = mapped_column(String(10), nullable=False, index=True)  # risk | action
+    local_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    sys_id: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
+    last_synced_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, onupdate=utcnow_naive)
+
+
+class ServiceNowSyncRun(Base):
+    """One sync execution (direction push|pull|both); mirrors the probe_runs precedent."""
+
+    __tablename__ = "servicenow_sync_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime)
+    direction: Mapped[str] = mapped_column(String(5), nullable=False)  # push | pull | both
+    status: Mapped[str] = mapped_column(String(5), nullable=False)  # ok | error
+    summary: Mapped[str] = mapped_column(Text, nullable=False)  # JSON counts
+
+    events: Mapped[list["ServiceNowSyncEvent"]] = relationship(
+        back_populates="run", cascade="all, delete-orphan"
+    )
+
+
+class ServiceNowSyncEvent(Base):
+    """One logged sync event — provenance is auditable from the log alone (§11.7).
+
+    Action vocabulary: created, updated, imported, skipped, conflict,
+    resolved_local, resolved_remote, error. Conflicts are logged, never
+    auto-resolved; resolution only via an explicit operator choice (§8.3).
+    """
+
+    __tablename__ = "servicenow_sync_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("servicenow_sync_runs.id"), index=True)
+    entity_type: Mapped[str] = mapped_column(String(10), nullable=False)  # risk | action
+    local_id: Mapped[int | None] = mapped_column(Integer)
+    sys_id: Mapped[str | None] = mapped_column(String(32))
+    action: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    detail: Mapped[str] = mapped_column(Text, nullable=False)
+
+    run: Mapped["ServiceNowSyncRun"] = relationship(back_populates="events")
+
+
 def make_engine(db_path: str | Path | None = None):
     """Create a SQLite engine; relative paths resolve against the project root."""
     settings = load_settings()
