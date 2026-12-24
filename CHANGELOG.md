@@ -3,6 +3,29 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.17.0] — 2026-12-24
+
+### Added
+- **Audit trail** (roadmap feature 2/6): append-only change history for every
+  GRC state change made through the dashboard, committed atomically with the
+  change itself.
+  - New `audit_log` table records what changed and when (server UTC) — one
+    entry per row that actually changed; bulk saves log only real diffs, so
+    re-saving an unchanged form adds nothing. No actor attribution anywhere:
+    the app has no accounts, and the log never fabricates one.
+  - Covers assessments (field-level PATCH diffs), control declarations, risks,
+    corrective actions, TPSA vendors and answers, probe targets, and evidence
+    attachments from probe results. Probe runs and ServiceNow sync keep their
+    own logs; CLI writes are a documented limitation.
+  - `GET /api/audit` serves the log newest-first (limit clamped to 1–100);
+    the API is append-only — PUT/PATCH/DELETE return 405.
+  - Dashboard gains a twelfth tab (Reference group) with a scope disclaimer
+    and a Change log table: UTC timestamps, mapped entity labels, and
+    created/updated/deleted/attached badges.
+  - Spec: `docs/specs/audit-trail.md`. 19 new tests (suite now 422);
+    interactive behaviour verified end-to-end in a real browser (25/25 checks
+    over CDP).
+
 ## [0.16.0] — 2026-12-24
 
 ### Added
