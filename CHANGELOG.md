@@ -3,6 +3,22 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.15.1] — 2026-12-24
+
+### Added
+- **Clean-slate screenshots**: `scripts/capture_screenshots.py --blank` captures
+  the dashboard and assessments empty states against a zero-assessment instance,
+  waiting for each honest empty note to render before shooting. The tool refuses
+  to run against an instance that has any assessments — blank visuals must come
+  from a genuinely empty workspace, never a populated one with rows hidden.
+  README's "Two scenarios side by side" now shows the populated-vs-clean-slate
+  dashboard pair; spec: `docs/specs/clean-slate-visual.md`.
+
+### Changed
+- README deployment section gains a path note: the `/mnt/tank/...` paths assume
+  a pool named `tank`; substitute your own pool/dataset mount point. The
+  Screenshots section documents the new `--blank` flag.
+
 ## [0.15.0] — 2026-12-24
 
 ### Added
