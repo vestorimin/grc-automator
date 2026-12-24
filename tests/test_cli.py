@@ -38,6 +38,37 @@ def test_risk_with_residual_comparison():
     assert "improved" in result.output
 
 
+def test_risk_same_band_score_drop_is_improved():
+    # 4x4=16 and 5x3=15 are both High: the band does not move, but the score
+    # drops — an honest label must still say "improved", not "unchanged".
+    result = CliRunner().invoke(
+        cli, ["risk", "-l", "4", "-i", "4", "--residual-likelihood", "5", "--residual-impact", "3"]
+    )
+    assert result.exit_code == 0, result.output
+    assert "improved" in result.output
+    assert "unchanged" not in result.output
+
+
+def test_risk_same_band_score_rise_is_worsened():
+    # Mirror case: 5x3=15 -> 4x4=16 within High must read "worsened".
+    result = CliRunner().invoke(
+        cli, ["risk", "-l", "5", "-i", "3", "--residual-likelihood", "4", "--residual-impact", "4"]
+    )
+    assert result.exit_code == 0, result.output
+    assert "worsened" in result.output
+
+
+def test_risk_half_residual_pair_rejected():
+    # One half of the residual pair is ambiguous — refuse instead of guessing.
+    result = CliRunner().invoke(cli, ["risk", "-l", "4", "-i", "5", "--residual-likelihood", "2"])
+    assert result.exit_code != 0
+    assert "requires" in result.output
+
+    result = CliRunner().invoke(cli, ["risk", "-l", "4", "-i", "5", "--residual-impact", "3"])
+    assert result.exit_code != 0
+    assert "requires" in result.output
+
+
 def test_risk_rejects_out_of_scale():
     result = CliRunner().invoke(cli, ["risk", "-l", "9", "-i", "3"])
     assert result.exit_code != 0

@@ -39,10 +39,15 @@ CSV_COLUMNS = [
 
 
 def _compliance_label(entry: dict) -> str:
-    """Honest label for the headline percentage, per scope status."""
-    if entry.get("scope_status") == "partial":
-        return "Mapped-Scope Compliance"
-    return "Compliance"
+    """Honest label for the headline percentage, per scope status.
+
+    Only an explicit ``complete`` earns the unqualified label; anything else —
+    including a missing field — is treated as partial so a hand-built entry can
+    never masquerade as whole-standard coverage.
+    """
+    if entry.get("scope_status") == "complete":
+        return "Compliance"
+    return "Mapped-Scope Compliance"
 
 
 def _headline_pct(entry: dict) -> float:
@@ -68,7 +73,9 @@ def render_csv(entries: list[dict]) -> str:
             e["framework"],
             e["framework_name"],
             e.get("version", ""),
-            e.get("scope_status", "complete"),
+            # Never default a missing scope_status to "complete" — an unknown
+            # scope must not be recorded as whole-standard coverage.
+            e.get("scope_status") or "",
             e.get("scope_label", ""),
             s["total_controls"],
             s["declared"],
@@ -160,7 +167,7 @@ def render_pdf(entries: list[dict]) -> bytes:
     for e in entries:
         s = e["summary"]
         m = e.get("maturity") or {}
-        scope = "Full" if e.get("scope_status") != "partial" else _clip(e.get("scope_label", "Partial"), 20)
+        scope = "Full" if e.get("scope_status") == "complete" else _clip(e.get("scope_label", "Partial"), 20)
         cells = [
             _clip(e["name"], 28),
             _clip(e["framework_name"], 24),
@@ -186,16 +193,16 @@ def render_pdf(entries: list[dict]) -> bytes:
         pdf.cell(0, 8, _clip(f"{e['name']} ({e['framework_name']})", 60), new_x="LMARGIN", new_y="NEXT")
         pdf.set_font("helvetica", "", 9)
 
-        if e.get("scope_status") == "partial":
+        if e.get("scope_status") == "complete":
+            pdf.set_font("helvetica", "B", 10)
+            pdf.cell(0, 6, _clip(f"{label}: {_headline_pct(e)}%", 60), new_x="LMARGIN", new_y="NEXT")
+        else:
             pdf.set_font("helvetica", "B", 10)
             pdf.cell(
                 0, 6,
                 _clip(f"{label}: {_headline_pct(e)}% - scope: {e.get('scope_label', 'partial')}", 80),
                 new_x="LMARGIN", new_y="NEXT",
             )
-        else:
-            pdf.set_font("helvetica", "B", 10)
-            pdf.cell(0, 6, _clip(f"{label}: {_headline_pct(e)}%", 60), new_x="LMARGIN", new_y="NEXT")
 
         pdf.set_font("helvetica", "", 9)
         counts = (
@@ -220,7 +227,7 @@ def render_pdf(entries: list[dict]) -> bytes:
         pdf.multi_cell(0, 5, _latin1(maturity_line))
         pdf.ln(1)  # reset x after the full-width cell (see note above)
         detail = e.get("scope_detail") or ""
-        if detail and e.get("scope_status") == "partial":
+        if detail and e.get("scope_status") != "complete":
             pdf.set_font("helvetica", "I", 8)
             pdf.multi_cell(0, 4.5, _latin1(f"Scope note: {' '.join(detail.split())}"))
         pdf.ln(3)
@@ -271,7 +278,9 @@ def render_docx(entries: list[dict]) -> bytes:
         values = [
             e["name"],
             e["framework_name"],
-            "Full" if e.get("scope_status") != "partial" else e.get("scope_label", "Partial"),
+            # Only an explicit complete scope earns "Full"; anything unknown is
+            # shown as its (possibly empty) label, never implied full coverage.
+            "Full" if e.get("scope_status") == "complete" else e.get("scope_label", ""),
             f"{_headline_pct(e)}%",
             f"{s['by_status'].get('implemented', 0)}/{s['assessable']}",
             str(s["gap_count"]),
@@ -288,12 +297,12 @@ def render_docx(entries: list[dict]) -> bytes:
         m = e.get("maturity") or {}
         doc.add_heading(f"{e['name']} - {e['framework_name']}", level=2)
         label = _compliance_label(e)
-        if e.get("scope_status") == "partial":
+        if e.get("scope_status") == "complete":
+            doc.add_paragraph(f"{label}: {_headline_pct(e)}%")
+        else:
             doc.add_paragraph(
                 f"{label}: {_headline_pct(e)}% (scope: {e.get('scope_label', 'partial')})"
             )
-        else:
-            doc.add_paragraph(f"{label}: {_headline_pct(e)}%")
         doc.add_paragraph(
             f"Catalog: {s['total_controls']} controls | declared: {s['declared']} | "
             f"assessable: {s['assessable']} | gaps: {s['gap_count']}"

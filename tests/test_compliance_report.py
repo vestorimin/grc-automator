@@ -42,8 +42,9 @@ def _entry(scope_status="complete", scope_label=None, coverage=50.0):
 def test_label_partial_vs_complete():
     assert compliance_report._compliance_label({"scope_status": "partial"}) == "Mapped-Scope Compliance"
     assert compliance_report._compliance_label({"scope_status": "complete"}) == "Compliance"
-    # Missing scope_status defaults to the honest complete label.
-    assert compliance_report._compliance_label({}) == "Compliance"
+    # Missing scope_status is treated as partial: an unknown scope must never
+    # masquerade as whole-standard coverage (honesty invariant).
+    assert compliance_report._compliance_label({}) == "Mapped-Scope Compliance"
 
 
 def test_csv_header_and_scope_columns():

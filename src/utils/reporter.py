@@ -1,16 +1,32 @@
 """Report writing helpers: timestamped stems, JSON and Markdown output."""
 
 import json
-from datetime import datetime
+import re
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from .config import resolve_path
 
 
+def slug(name: str) -> str:
+    """ASCII filename-safe slug for report file naming.
+
+    Shared by the CLI export commands, the web download endpoints and the TPSA
+    engine so every artifact follows one convention. Non-ASCII characters (e.g.
+    vendor names with accents or CJK scripts) collapse to underscores rather
+    than being transliterated — an honest degradation, never a fabricated name.
+    """
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "report"
+
+
 def report_stem(prefix: str) -> str:
-    """Timestamped filename stem, e.g. gap_iso27001_20261221_143000."""
-    return f"{prefix}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+    """Timestamped filename stem in UTC, e.g. gap_iso27001_20261221_143000.
+
+    UTC keeps filenames unambiguous across machines and timezones; the tool's
+    record timestamps are server-UTC too, so a report never claims a local time.
+    """
+    return f"{prefix}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
 
 
 def write_json(payload: Any, out_dir: str | Path, stem: str) -> Path:

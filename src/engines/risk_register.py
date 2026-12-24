@@ -1,4 +1,4 @@
-"""Risk-register support: treatment vocabulary, gap-derived candidates, summary.
+"""Risk-register support: status + treatment vocabularies, gap-derived candidates, summary.
 
 ISO/IEC 27001 grounding (paraphrased — see docs/specs/risk-register.md §3):
 clause 6.1.2 defines the risk-assessment process and its criteria; clause 6.1.3
@@ -18,6 +18,11 @@ from . import gap_analyzer
 
 TREATMENT_OPTIONS = ("mitigate", "transfer", "avoid", "accept")
 
+# The register's four-status tracking style (docs/specs/corrective-actions.md §3
+# references it as the model for the action vocabulary; ServiceNow sync passes
+# statuses through literally, so the set must stay stable).
+RISK_STATUSES = ("open", "treating", "accepted", "closed")
+
 CANDIDATE_NOTE = (
     "Provisional candidates derived from declared control states in the "
     "assessment's gap analysis — not a formal risk assessment. A risk owner "
@@ -33,6 +38,18 @@ def validate_treatment(value: str | None) -> str | None:
     if normalised not in TREATMENT_OPTIONS:
         raise ValueError(
             f"Treatment must be one of {', '.join(TREATMENT_OPTIONS)} or null, got '{value}'"
+        )
+    return normalised
+
+
+def validate_risk_status(value: str | None) -> str:
+    """Normalise (strip/lower) and validate a risk status; mirrors validate_treatment."""
+    if value is None:
+        raise ValueError(f"Status must be one of {', '.join(RISK_STATUSES)}, got null")
+    normalised = value.strip().lower()
+    if normalised not in RISK_STATUSES:
+        raise ValueError(
+            f"Status must be one of {', '.join(RISK_STATUSES)}, got '{value}'"
         )
     return normalised
 

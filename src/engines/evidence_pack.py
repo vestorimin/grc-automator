@@ -43,9 +43,9 @@ NOT_INCLUDED = [
 
 def _slug(name: str) -> str:
     """Same convention as the CLI's export file naming."""
-    import re
+    from ..utils.reporter import slug
 
-    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "report"
+    return slug(name)
 
 
 def _disambiguate(used: set[str], slug: str, row_id: int) -> str:

@@ -1,7 +1,6 @@
 """Command-line interface for GRC Automator."""
 
 import json
-import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -35,6 +34,7 @@ from .integrations.servicenow.client import ServiceNowNotConfigured, require_cli
 from .integrations.servicenow.sync import run_sync
 from .utils.config import load_settings, resolve_path
 from .utils.framework_loader import load_all, load_framework, resolve_framework_key
+from .utils.reporter import slug as _slug
 
 # Legacy Windows consoles default to cp1252, which crashes on characters like
 # arrows or em dashes (including anything the model returns). Force UTF-8 with
@@ -151,6 +151,17 @@ def risk_command(likelihood: int, impact: int, residual_likelihood: int | None, 
         str(inherent["score"]), inherent["band"],
     )
 
+    if residual_likelihood is None and residual_impact is not None:
+        raise click.BadParameter(
+            "--residual-impact requires --residual-likelihood (both halves or neither)",
+            param_hint="--residual-impact",
+        )
+    if residual_impact is None and residual_likelihood is not None:
+        raise click.BadParameter(
+            "--residual-likelihood requires --residual-impact (both halves or neither)",
+            param_hint="--residual-likelihood",
+        )
+
     if residual_likelihood is not None and residual_impact is not None:
         try:
             residual = matrix.assess(residual_likelihood, residual_impact)
@@ -162,7 +173,16 @@ def risk_command(likelihood: int, impact: int, residual_likelihood: int | None, 
         )
         console.print(table)
         comparison = risk_scorer.compare(inherent, residual)
-        direction = "improved" if comparison["improved"] else ("unchanged" if comparison["band_move"] == 0 else "worsened")
+        # Honest direction from both signals: bands are monotonic in score, so
+        # a same-band score drop (e.g. 16 -> 15, both High) is still an
+        # improvement — the old band_move-only check called it "unchanged".
+        delta = comparison["score_delta"]
+        if delta < 0 or comparison["improved"]:
+            direction = "improved"
+        elif delta > 0:
+            direction = "worsened"
+        else:
+            direction = "unchanged"
         console.print(
             f"Control effect: {inherent['band']} -> {residual['band']} "
             f"({direction}, score delta {comparison['score_delta']:+d})"
@@ -711,7 +731,7 @@ def tpsa_command(vendor: str, answers_path: str, questionnaire: str | None, out_
     for class_name, average in result["class_averages"].items():
         console.print(f"  {class_name}: {average}")
     if result["concerns"]:
-        console.print(f"[yellow]{len(result['concerns'])} concern(s) flagged (score <= 2)[/yellow]")
+        console.print(f"[yellow]{len(result['concerns'])} concern(s) flagged (score <= {tpsa_engine.CONCERN_THRESHOLD})[/yellow]")
     for path in paths:
         console.print(f"[green]Wrote[/green] {path}")
 
@@ -1006,9 +1026,6 @@ def probe_history_command(limit: int) -> None:
 # ISO/IEC 27001 clause 6.1.3(d) artifact. Non-ISO frameworks are rejected with
 # exit code 2 (an SoA for another standard would misrepresent the artifact).
 # ---------------------------------------------------------------------------
-
-def _slug(name: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "report"
 
 
 @cli.command("soa")

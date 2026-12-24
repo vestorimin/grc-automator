@@ -34,8 +34,11 @@ def _project_row(entry: dict) -> dict:
         "inherent_likelihood": entry["inherent_likelihood"],
         "inherent_impact": entry["inherent_impact"],
         "inherent_band": entry["inherent"]["band"],
-        "residual_likelihood": residual["likelihood"] if residual else None,
-        "residual_impact": residual["impact"] if residual else None,
+        # Scored rows project the computed residual; unscored rows fall back to
+        # the raw stored halves (a half-set residual from a sync pull is shown
+        # as recorded - band stays None because one value cannot be banded).
+        "residual_likelihood": residual["likelihood"] if residual else entry.get("residual_likelihood"),
+        "residual_impact": residual["impact"] if residual else entry.get("residual_impact"),
         "residual_band": residual["band"] if residual else None,
         "treatment": entry.get("treatment"),  # None = undecided
         "treatment_rationale": entry.get("treatment_rationale"),

@@ -18,6 +18,22 @@ from ..utils.config import load_settings, resolve_path
 
 CONCERN_THRESHOLD = 2  # scores at or below this are flagged as concerns
 
+# Vendor criticality labels (the dashboard's vendor form offers exactly these;
+# the DB default is "medium"). Validated on create so stored values stay honest.
+CRITICALITY_LEVELS = ("low", "medium", "high")
+
+
+def validate_criticality(value: str | None) -> str:
+    """Normalise (strip/lower) and validate a vendor criticality label."""
+    if value is None:
+        raise ValueError(f"Criticality must be one of {', '.join(CRITICALITY_LEVELS)}, got null")
+    normalised = value.strip().lower()
+    if normalised not in CRITICALITY_LEVELS:
+        raise ValueError(
+            f"Criticality must be one of {', '.join(CRITICALITY_LEVELS)}, got '{value}'"
+        )
+    return normalised
+
 
 def load_questionnaire(path: str | Path | None = None) -> dict:
     """Load the TPSA questionnaire (defaults to the one in settings)."""
@@ -66,6 +82,16 @@ def score(responses: dict[str, dict], questionnaire: dict) -> dict:
     missing = sorted(set(questions) - set(responses))
     if missing:
         raise ValueError(f"Missing answers for questions: {missing}")
+
+    # Weights must cover exactly the classes present in the questionnaire. A
+    # mismatch would silently drop a class's contribution to the overall score,
+    # so fail loudly instead of reporting a misleading figure.
+    classes = sorted({q["class"] for q in questionnaire["questions"]})
+    if sorted(weights) != classes:
+        raise ValueError(
+            f"TPSA risk weights {sorted(weights)} do not match questionnaire "
+            f"classes {classes} (config/settings.yaml tpsa.risk_weights)"
+        )
 
     for qid, answer in responses.items():
         score_value = answer["score"]
@@ -133,7 +159,7 @@ def render_markdown(vendor_name: str, result: dict, questionnaire: dict) -> str:
     if result["concerns"]:
         lines += [
             "",
-            "## Concerns (score <= 2 — remediation required)",
+            f"## Concerns (score <= {CONCERN_THRESHOLD} — remediation required)",
             "",
             "| ID | Class | Question | Score | Notes |",
             "|----|-------|----------|-------|-------|",
@@ -156,7 +182,7 @@ def assess_vendor(
     formats: list[str] | None = None,
 ) -> tuple[dict, dict, list[Path]]:
     """Score one vendor and write reports; returns (result, questionnaire, paths)."""
-    from ..utils.reporter import report_stem, write_reports
+    from ..utils.reporter import report_stem, slug, write_reports
 
     questionnaire = load_questionnaire(questionnaire_path)
     answers = load_answers(answers_path)
@@ -168,7 +194,6 @@ def assess_vendor(
     if formats is None:
         formats = load_settings()["reporting"]["formats"]
 
-    slug = "".join(ch if ch.isalnum() else "_" for ch in vendor_name.lower()).strip("_")
-    stem = report_stem(f"tpsa_{slug}")
+    stem = report_stem(f"tpsa_{slug(vendor_name)}")
     paths = write_reports(result, render_markdown(vendor_name, result, questionnaire), out_dir, stem, formats)
     return result, questionnaire, paths
