@@ -13,7 +13,7 @@ Design rationale and layering decisions: [`docs/ARCHITECTURE.md`](docs/ARCHITECT
 
 ![Recorded pass through the workbench](docs/screenshots/demo.gif)
 
-*Recorded against a live instance: dashboard KPIs and charts loading → assessments → framework catalog → risk register with undecided treatments surfaced → ISO 27001 Statement of Applicability → TPSA vendors → AI assistant → ServiceNow sync (unconfigured).*
+*Recorded against a live instance: dashboard KPIs and charts loading → assessments → framework catalog → risk register with undecided treatments surfaced → ISO 27001 Statement of Applicability → compliance calendar → policy hub → incident register → TPSA vendors → AI assistant → ServiceNow sync (unconfigured).*
 
 ## Why This Exists
 
@@ -36,6 +36,7 @@ Senior GRC professionals juggle multiple frameworks (ISO 27001, NIST CSF, BNM RM
 | `corrective_actions` | Cl. 10.2 tracking for register risks — owner/due-date/status per action, overdue computed at read time, CSV/PDF/DOCX exports of the working-draft tracker; mitigate decisions prompt follow-up work (suggestion-only) |
 | `calendar` | Compliance calendar of human-recorded recurring obligations (policy reviews, access reviews, vendor reassessments) — next-due dates derived at read time from a recorded anchor + cadence, never stored or guessed; no statutory-deadline data, nothing ever shown as overdue without evidence |
 | `incidents` | PDPA breach-notification register (Act 709 s12B) — human-recorded breaches and notification acts only; per-channel states (Commissioner / data subjects) derived at read time from recorded awareness dates, guideline windows labelled guideline-derived, undecided harm never defaulted to "no harm" |
+| `policies` | Policy hub: standalone register of human-recorded policy documents — status/approval/review history recorded by people, next-review-due derived at read time with a single step forward; a missed review stays honestly overdue until a new one is recorded, and recording a policy never asserts control compliance |
 | `tpsa` | Third-party security assessment workflow with vendor scoring |
 | `ai_assistant` | Local LLM integration for policy drafting, control explanations, Q&A |
 | `web` | Dashboard + JSON API: assessments, gap/maturity visualizations, risk register, TPSA, AI chat |
@@ -43,7 +44,7 @@ Senior GRC professionals juggle multiple frameworks (ISO 27001, NIST CSF, BNM RM
 | `evidence_pack` | Audit-prep ZIP snapshot of the whole workspace (assessments, register, actions, TPSA, probes, audit log) — manifest counts computed from the data itself, honesty notes included |
 | `audit_log` | Append-only change history for every dashboard state change — server UTC timestamps, real diffs only, no actor attribution; Change log tab + `GET /api/audit` |
 | `servicenow` | Demo Table API sync: push risks/actions to ServiceNow, pull remote changes back; conflicts logged, never auto-resolved; built-in mock keeps the demo fully offline |
-| `demo-seed` | One-command demo workspace: fictional ISO + RMiT + PDPA assessments, risk register with treatment decisions, scored TPSA vendor, compliance-calendar obligations, fictional breach-notification incidents — labelled fictional, never duplicates an existing run |
+| `demo-seed` | One-command demo workspace: fictional ISO + RMiT + PDPA assessments, risk register with treatment decisions, scored TPSA vendor, compliance-calendar obligations, policy-hub documents, fictional breach-notification incidents — labelled fictional, never duplicates an existing run |
 
 ## Quick Start
 
@@ -67,8 +68,8 @@ python -m src.cli list-frameworks
 
 # Seed a demo workspace so the later steps have data to work with — creates
 # assessments 1-3 (ISO/RMiT/PDPA), a risk register, a scored vendor, calendar
-# obligations and fictional incidents. Refuses to run twice; point GRC_DB_PATH
-# at a fresh file to start over.
+# obligations, policy documents and fictional incidents. Refuses to run twice;
+# point GRC_DB_PATH at a fresh file to start over.
 python -m src.cli demo-seed
 
 # Run a gap analysis against ISO 27001 (example input included)
@@ -94,6 +95,9 @@ python -m src.cli calendar
 
 # List recorded breach incidents with derived notification deadlines (urgency order)
 python -m src.cli incidents
+
+# List recorded policy documents with derived review state
+python -m src.cli policies
 
 # Suggest cross-framework mappings for one control
 python -m src.cli map A.8.5
@@ -141,6 +145,15 @@ What lands in the database, all sourced from the shipped example files under
 - **A risk register with treatment decisions** — three risks linked to controls
   (two mitigated, one undecided), plus one standalone risk with a transfer
   decision; the undecided entry is surfaced, never hidden.
+- **Compliance-calendar obligations** — three recurring reviews anchored to past
+  dates (annual / quarterly / semiannual), so next-due figures derive honestly on
+  any run date; one obligation deliberately has no owner recorded.
+- **Policy-hub documents** — three recorded policies covering an overdue approved
+  review, an upcoming approved one, and a draft with nothing recorded yet.
+- **Breach-notification incidents** — three fictional PDPA records: one fully
+  notified (both channels, significant scale via a recorded count), one
+  intentionally overdue with an undecided harm assessment, one unanchored with no
+  dates recorded.
 - **A scored TPSA vendor** — "Acme Cloud Sdn Bhd" with all 15 questionnaire
   responses scored and weighted, including two low scores that trigger concerns.
 
@@ -301,6 +314,15 @@ What you can do in the browser:
 - **Corrective-action tracking** (cl. 10.2): register risks carry owner /
   due-date / status actions with read-time overdue flags; recording a `mitigate`
   decision prompts follow-up work — suggestion-only, never auto-created.
+- **Compliance calendar**: human-recorded recurring obligations whose next-due
+  dates recompute forward from recorded anchors at read time — upcoming-only,
+  and statutory deadlines are never inferred.
+- **Policy hub**: recorded policy documents (status, approval, review history)
+  with a single-step derived review state; a missed review stays honestly overdue
+  until a new one is recorded.
+- **Incident register**: PDPA breach records with per-channel notification states
+  derived from recorded awareness dates; undecided harm is never defaulted to
+  "no harm".
 - **TPSA workflow**: vendors, the 15-question questionnaire, weighted scoring and
   a markdown report export.
 - **AI chat** against your local Basalt model; if Basalt is unreachable the app
@@ -330,6 +352,22 @@ KPIs, status-mix donut, coverage-by-domain bars and the maturity radar
 Searchable framework catalog with per-control counts; risk register with
 inherent/residual band badges, undecided treatments surfaced (never hidden),
 and one-click CSV/PDF/DOCX exports of the working-draft register.
+
+| Compliance calendar | Policy hub |
+| --- | --- |
+| ![Compliance calendar](docs/screenshots/calendar.png) | ![Policy hub](docs/screenshots/policies.png) |
+
+Recurring obligations whose next-due dates recompute forward from recorded
+anchors at read time — upcoming-only, and a statutory deadline is only ever
+what a human recorded; the policy hub records approval and review history by
+hand and advances reviews one step at a time, so a missed review stays
+honestly overdue until someone records a new one.
+
+The PDPA breach register derives per-channel notification states from recorded
+awareness dates — guideline windows labelled as guideline-derived, undecided
+harm never defaulted to "no harm":
+
+![Incident register](docs/screenshots/incidents.png)
 
 | Statement of Applicability | Risk candidates from gaps |
 | --- | --- |

@@ -296,6 +296,15 @@ def main():
             ("assessments.png", "#assessments", None, [], None, 2.0, 0.3),
             ("frameworks.png", "#frameworks", None, [], None, 2.0, 0.3),
             ("risk.png", "#risk", None, [], None, 2.5, 0.3),
+            # Work-group ledger tabs: the KPI row is only filled once the loader
+            # has rendered (it ships empty in index.html), so these markers mean
+            # "loaded" — honest whether rows exist or the empty state shows.
+            ("calendar.png", "#calendar",
+             "document.querySelector('#calendar-kpis .kpi')", [], None, 1.0, 0.3),
+            ("policies.png", "#policies",
+             "document.querySelector('#policy-kpis .kpi')", [], None, 1.0, 0.3),
+            ("incidents.png", "#incidents",
+             "document.querySelector('#incident-kpis .kpi')", [], None, 1.0, 0.3),
             ("tpsa.png", "#tpsa", None, [], None, 2.0, 0.3),
             ("chat.png", "#chat", None, [], None, 2.0, 0.3),
             ("servicenow.png", "#servicenow",
