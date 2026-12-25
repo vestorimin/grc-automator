@@ -3,6 +3,42 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.21.0] — 2026-12-25
+
+QA hardening pass — all eight findings from the independent v0.16 audit closed
+(`docs/QA_AUDIT_v0.16.md`, `docs/QA_FIX_LIST_v0.16.md`).
+
+### Fixed
+- **Default web bind is now `127.0.0.1`** (was all-interfaces with no auth). A
+  prominent startup warning prints when binding non-loopback; the Docker
+  deployment keeps LAN reachability via explicit `GRC_WEB_HOST=0.0.0.0` in the
+  committed compose file.
+- **Env-only ServiceNow setup works as documented**: `GRC_SN_ENABLED` joins
+  `_ENV_OVERRIDES`, so setting `GRC_SN_BASE_URL`/`GRC_SN_USERNAME`/`GRC_SN_PASSWORD`
+  alone enables and runs the sync (regression test added; sync engine untouched).
+- **Quick Start no longer errors on a fresh database**: `demo-seed` now runs before
+  `risk-candidates`/`soa`, and venv creation + activation steps precede pip install.
+  Fresh-DB re-run: 18/18 documented steps exit 0.
+- **Licensing disclosure completed**: README carries per-publisher bullets — CIS
+  Controls are reproduced verbatim under CC BY-NC-ND 4.0 (non-commercial, no
+  derivatives); a repo-level `NOTICE` separates the code license (MIT) from
+  framework-content licenses.
+
+### Added
+- **Provenance attribution footers on generated documents**: assessment-scoped
+  PDF/DOCX exports of the SoA, risk register and corrective-action tracker carry a
+  footer line — framework name · version · publisher · license · catalog verified
+  date — pulled from the catalog loader. Whole-register exports cite no single
+  framework and correctly carry no footer; CSV stays strictly tabular (no banner
+  row), disclosed in the README. The calendar has no file export, so nothing to
+  stamp there.
+
+### Notes
+- Suite: **551 passed** (baseline 549 + new bind/warning, config-gate, env-only-sync
+  and footer tests). ServiceNow sync engine/mapping/CLI semantics untouched per QA
+  ground rules; security posture preserved (pydantic caps, slug sanitization,
+  security-headers middleware, lazy DB init).
+
 ## [0.20.0] — 2026-12-25
 
 ### Added
