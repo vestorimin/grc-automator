@@ -3,6 +3,47 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.24.0] — 2026-12-25
+
+UI polish pass from a first-time-user review of all fifteen tabs at desktop and
+mobile widths (`docs/specs/ui-honesty-captions.md`,
+`docs/specs/dashboard-chart-polish.md`, `docs/specs/mobile-forms-screenshots.md`).
+Frontend-only: zero engine, API or data changes.
+
+### Fixed
+- **Connection badge honesty** (spec A): the Connections KPI no longer folds
+  structural links into one verified figure — the verified/candidate sums count
+  crosswalk pairs only and the structural edge total is shown separately; the
+  Coverage KPI drops its green/red ≥70% colouring for a neutral chip with an
+  explanatory tooltip, plus a caption stating that undecided controls are
+  excluded from coverage until assessed.
+- **Dashboard chart honesty** (spec B): group-bar y-ticks wrap at 30 characters
+  instead of truncating mid-word; the maturity radar draws only when at least
+  three scored domains exist, otherwise an explicit empty note replaces the
+  degenerate single-axis chart; the Trend panel shows an honest empty note
+  instead of a framed empty canvas.
+- **Clickable-row affordance** (spec B): table rows that navigate tint on hover
+  so clickability is visible before the first click.
+- **Mobile form overflow** (spec C): the dashboard assessment select and the
+  risk Status select fit at 390px — inline labels gain `min-width: 0` shrink
+  rules, and Status is wrapped in a `<label>` like every other field.
+
+### Added
+- **Chat example chips** (spec B): one catalog-grounded question per framework
+  on the AI Assistant empty state; clicking a chip fills the input and focuses
+  it, never auto-submits, so the user still chooses what to ask.
+- **Screenshot coverage** (spec C): the capture script gains five populated
+  shots (compliance, unified, connections, evidence, audit) gated on
+  loader-rendered ready markers, and a `--mobile` 390×844 pass (dashboard,
+  compliance, risk, unified) that writes `-mobile.png` names so desktop shots
+  are never overwritten; the README gallery is refreshed against the live
+  instance at this version.
+
+### Notes
+- Suite: **586 passed** unchanged (temp DB). Zero new dependencies; dashboard
+  stays offline and CSP-safe; blank-mode capture still refuses a populated
+  workspace, so clean-slate shots keep coming from a genuinely empty database.
+
 ## [0.23.0] — 2026-12-25
 
 Crosswalk expansion — seven candidate framework pairs with validation tooling
