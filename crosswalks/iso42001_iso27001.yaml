@@ -1,0 +1,300 @@
+# =============================================================================
+# Curated crosswalk: ISO/IEC 42001:2023 (AI management system)  ->  ISO/IEC 27001:2022 Annex A
+# -----------------------------------------------------------------------------
+# Purpose: hand-drafted mappings so that declaring an ISO 42001 clause in an
+#   assessment surfaces the ISO 27001 Annex A requirements that the same evidence
+#   addresses. Every entry carries an original rationale written by this project;
+#   no verbatim text from either standard is reproduced (ISO/IEC 42001 and
+#   ISO/IEC 27001 are proprietary — clause/control IDs and titles are factual
+#   identifiers only).
+#
+# Direction semantics: `relationship` describes the SOURCE relative to the TARGET.
+#   equivalent : source and target address substantially the same scope
+#   superset   : source scope fully contains target scope
+#   subset     : source scope is fully contained in target scope
+#   partial    : overlap exists; neither side fully contains the other
+#
+# Verification workflow: entries start as `verification: candidate` — a proposed
+#   pairing drafted from the catalog texts above, NOT yet SME-verified. A reviewer
+#   checks each pair against the cited references and flips the entry to
+#   `verification: verified` (optionally adjusting relationship/rationale).
+#   Only verified entries should be represented as authoritative mappings;
+#   candidates are shown in the UI with an explicit "candidate" badge.
+#
+# Review record: none yet — all entries are candidates awaiting SME review.
+#
+# Honest exclusions (documented, not guessed):
+#   - AI-management-system clauses with no Annex A counterpart are deliberately
+#     absent rather than force-fitted: 4.3 scope definition, 6.1.2/6.1.3 risk
+#     criteria design, 6.1.4 impact-assessment triggers, 7.2 competence records,
+#     8.2 life-cycle risk assessment execution, 9.2.1/9.2.2 internal audits
+#     (Annex A covers independent review of the information-security management
+#     system, not AI-system audits), and 10.1 continual improvement.
+#     The same applies to Annex A clauses A.5.2–A.5.5 impact assessment,
+#     A.7.2–A.7.6 data quality and provenance, A.8.3 external reporting,
+#     A.9.4 intended-use controls — these are AI-governance concepts with no
+#     information-security control counterpart in this catalog.
+#   - 6.3 planning of changes is excluded: A.8.32 (change management) exists but
+#     the pairing adds little beyond what A.6.2.5 -> A.8.32 already covers for
+#     deployment and release; left to SME review rather than guessed here.
+# =============================================================================
+# Framework keys are the canonical catalog keys (as returned by /api/frameworks),
+# NOT display names or standard numbers — the engine matches them literally.
+source_framework: iso42001
+target_framework: iso27001
+
+entries:
+  - source: '5.2'
+    target: A.5.1
+    relationship: partial
+    rationale: >-
+      Both require a documented policy setting direction for the management
+      domain. The 42001 AI policy is scoped to responsible-AI objectives and
+      commitments; A.5.1 covers the whole information-security policy set. The
+      governance shape overlaps, but scope differs in both directions — neither
+      side fully contains the other.
+    verification: candidate
+
+  - source: '5.3'
+    target: A.5.2
+    relationship: partial
+    rationale: >-
+      Both require roles, responsibilities and authorities to be assigned and
+      communicated for their domain. The AI management system assigns them for
+      development, operation and use of AI systems; A.5.2 does the same across
+      information security organisation-wide. The accountability shape overlaps;
+      the domains differ.
+    verification: candidate
+
+  - source: '7.3'
+    target: A.6.3
+    relationship: partial
+    rationale: >-
+      Both require people to be made aware of policy, their contribution and the
+      consequences of non-conformance. The 42001 awareness duty is scoped to the
+      AI management system; A.6.3 covers information-security awareness, education
+      and training for all personnel. Overlap at the awareness level; audiences
+      and content differ.
+    verification: candidate
+
+  - source: '7.5'
+    target: A.5.33
+    relationship: partial
+    rationale: >-
+      Both require documents and information to be controlled for availability,
+      suitability and protection. The AI management system retains its own
+      documented information; A.5.33 protects records generally. The control shape
+      overlaps; the record populations differ.
+    verification: candidate
+
+  - source: '9.1'
+    target: A.8.16
+    relationship: partial
+    rationale: >-
+      Both require what is monitored and measured to be defined, with results
+      analysed. The AI management system monitors its own performance and AI
+      system behaviour; A.8.16 requires monitoring activities over information
+      processing facilities. Overlap at the monitoring-practice level; subjects
+      differ.
+    verification: candidate
+
+  - source: '9.3.1'
+    target: A.5.4
+    relationship: partial
+    rationale: >-
+      Both require top management to review the management system and drive
+      decisions from the review. The AI management review covers suitability,
+      adequacy and effectiveness of the AI system; A.5.4 expects management
+      leadership and active support for information security. Overlap at the
+      leadership-review level; scope differs.
+    verification: candidate
+
+  - source: '10.2'
+    target: A.5.27
+    relationship: partial
+    rationale: >-
+      Both require reacting to problems, evaluating causes and acting so they do
+      not recur. The AI nonconformity process is scoped to the management system;
+      A.5.27 draws lessons from information-security incidents. Overlap at the
+      corrective-action level; triggers and domains differ.
+    verification: candidate
+
+  - source: A.2.2
+    target: A.5.1
+    relationship: partial
+    rationale: >-
+      Both require a documented, maintained and communicated policy for their
+      domain. The AI policy covers responsible-AI objectives and commitments;
+      A.5.1 requires the information-security policy set. Overlap at the
+      policy-establishment level; content differs.
+    verification: candidate
+
+  - source: A.3.2
+    target: A.5.2
+    relationship: partial
+    rationale: >-
+      Both define and assign roles and responsibilities so accountability is
+      clear. The AI clause assigns them for development, operation and use of AI
+      systems; A.5.2 does so across information security. Overlap at the
+      role-definition level; domains differ.
+    verification: candidate
+
+  - source: A.4.3
+    target: A.5.9
+    relationship: partial
+    rationale: >-
+      Both require inventories of the assets a system depends on. The AI clause
+      identifies training, validation and operational data resources for quality
+      and rights; A.5.9 requires an inventory of information and other associated
+      assets. Overlap at the inventory level; the AI side adds data-quality and
+      rights dimensions that Annex A does not address.
+    verification: candidate
+
+  - source: A.4.4
+    target: A.5.9
+    relationship: partial
+    rationale: >-
+      Both require inventories of components a system depends on. The AI clause
+      identifies tools, models and frameworks including provenance and licensing;
+      A.5.9 requires an asset inventory. Overlap at the inventory level; the AI
+      side adds provenance and licensing detail with no Annex A counterpart.
+    verification: candidate
+
+  - source: A.6.1.3
+    target: A.8.25
+    relationship: partial
+    rationale: >-
+      Both require defined processes for designing and developing systems before
+      deployment, covering requirements, testing, documentation and approval. The
+      AI process is scoped to responsible design and development of AI systems;
+      A.8.25 governs the secure development life cycle generally. Overlap at the
+      life-cycle-process level; subject matter differs.
+    verification: candidate
+
+  - source: A.6.2.4
+    target: A.8.29
+    relationship: partial
+    rationale: >-
+      Both require verification and validation against requirements before
+      deployment, with results recorded. The AI clause validates against intended
+      use and trustworthiness; A.8.29 requires security testing in development and
+      acceptance. Overlap at the pre-deployment verification level; test focus
+      differs.
+    verification: candidate
+
+  - source: A.6.2.5
+    target: A.8.32
+    relationship: partial
+    rationale: >-
+      Both govern controlled deployment and change. The AI clause requires release
+      criteria, human oversight and rollback or shutdown paths; A.8.32 manages
+      changes through established procedures. Overlap at the controlled-change
+      level; the AI side adds oversight and shutdown mechanisms with no direct
+      Annex A counterpart.
+    verification: candidate
+
+  - source: A.6.2.6
+    target: A.8.16
+    relationship: partial
+    rationale: >-
+      Both require production monitoring against defined criteria. The AI clause
+      tracks performance, drift and incident signals over time; A.8.16 requires
+      monitoring activities over information processing facilities. Overlap at the
+      monitoring level; the AI side adds model-drift tracking with no Annex A
+      counterpart.
+    verification: candidate
+
+  - source: A.6.2.7
+    target: A.5.37
+    relationship: partial
+    rationale: >-
+      Both require technical documentation to be maintained so systems can be
+      understood and operated. The AI clause documents design, data, model
+      behaviour, interfaces and constraints; A.5.37 requires documented operating
+      procedures. Overlap at the documentation level; content differs.
+    verification: candidate
+
+  - source: A.6.2.8
+    target: A.8.15
+    relationship: partial
+    rationale: >-
+      Both require event logs to be recorded, retained and protected. The AI clause
+      scopes logs to the AI system's operation, security and incidents for
+      traceability and audit; A.8.15 requires logging generally. Overlap at the
+      logging level; scope differs.
+    verification: candidate
+
+  - source: A.7.3
+    target: A.5.31
+    relationship: partial
+    rationale: >-
+      Both govern legal and contractual requirements around data handling. The AI
+      clause governs acquisition — sourcing, licensing, consent and third-party
+      terms; A.5.31 requires identification and compliance with legal, statutory,
+      regulatory and contractual requirements. Overlap at the legal-compliance
+      level; the AI side is acquisition-specific.
+    verification: candidate
+
+  - source: A.8.2
+    target: A.5.37
+    relationship: partial
+    rationale: >-
+      Both require information to be provided so users understand a system. The AI
+      clause documents purpose, capabilities, limitations and safe use for users;
+      A.5.37 requires documented operating procedures. Overlap at the
+      user-information level; audience and content differ.
+    verification: candidate
+
+  - source: A.8.4
+    target: A.5.26
+    relationship: partial
+    rationale: >-
+      Both require timely communication of incidents to affected parties. The AI
+      clause covers AI-related incidents and failures to affected parties,
+      regulators and interested parties; A.5.26 requires response to information
+      security incidents. Overlap at the incident-communication level; the AI side
+      adds regulator and community notification with no direct Annex A counterpart.
+    verification: candidate
+
+  - source: A.9.2
+    target: A.5.10
+    relationship: partial
+    rationale: >-
+      Both govern acceptable use within the organisation. The AI clause covers
+      responsible use, human oversight and escalation on misuse; A.5.10 requires
+      acceptable use of information and other associated assets. Overlap at the
+      acceptable-use level; the AI side adds oversight and misuse escalation with
+      no direct Annex A counterpart.
+    verification: candidate
+
+  - source: A.10.2
+    target: A.5.20
+    relationship: partial
+    rationale: >-
+      Both allocate responsibilities between parties contractually. The AI clause
+      allocates them across each life-cycle stage with accountability; A.5.20
+      addresses information security within supplier agreements. Overlap at the
+      contractual-allocation level; scope differs.
+    verification: candidate
+
+  - source: A.10.3
+    target: A.5.19
+    relationship: partial
+    rationale: >-
+      Both require suppliers to be assessed and managed so their contributions meet
+      requirements. The AI clause assesses suppliers of AI systems, components,
+      data and services against responsible-AI requirements; A.5.19 requires
+      information security management within supplier relationships. Overlap at the
+      supplier-management level; requirement domains differ.
+    verification: candidate
+
+  - source: A.10.4
+    target: A.5.20
+    relationship: partial
+    rationale: >-
+      Both define responsibilities and information sharing between parties. The AI
+      clause defines them with customers of AI systems including incident handling;
+      A.5.20 addresses security within supplier agreements. Overlap at the
+      contractual-definition level; the customer-facing direction differs from the
+      supplier direction A.5.20 targets.
+    verification: candidate

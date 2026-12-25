@@ -1,0 +1,210 @@
+# =============================================================================
+# Curated crosswalk: ISO/IEC 27001:2022 Annex A  ->  NIST Cybersecurity Framework (CSF)
+# -----------------------------------------------------------------------------
+# Purpose: hand-drafted mappings so that declaring an ISO 27001 Annex A control in
+#   an assessment surfaces the CSF outcomes that the same evidence addresses. Every
+#   entry carries an original rationale written by this project; no verbatim text
+#   from either source is reproduced (ISO/IEC 27001 is proprietary and the CSF is a
+#   NIST framework — outcome IDs are factual identifiers only).
+#
+# Direction semantics: `relationship` describes the SOURCE relative to the TARGET.
+#   equivalent : source and target address substantially the same scope
+#   superset   : source scope fully contains target scope
+#   subset     : source scope is fully contained in target scope
+#   partial    : overlap exists; neither side fully contains the other
+#
+# Verification workflow: entries start as `verification: candidate` — a proposed
+#   pairing drafted from the catalog texts above, NOT yet SME-verified. A reviewer
+#   checks each pair against the cited references and flips the entry to
+#   `verification: verified` (optionally adjusting relationship/rationale).
+#   Only verified entries should be represented as authoritative mappings;
+#   candidates are shown in the UI with an explicit "candidate" badge.
+#
+# Review record: none yet — all entries are candidates awaiting SME review.
+#
+# Note on granularity: CSF outcomes are stated at category level (e.g. PR.DS-01
+# covers data-at-rest protection as an outcome, not a mechanism), while Annex A
+# controls prescribe specific measures. Most pairings are therefore partial; the
+# rationale notes where the CSF outcome is broader or narrower than the control.
+#
+# Honest exclusions (documented, not guessed):
+#   - CSF categories with no single Annex A counterpart are left out: GV.SC supply
+#     chain risk management outcomes map better to the supplier-relationship file;
+#     DE.AE adverse-event analysis and RS.MA/RS.AN incident-analysis outcomes have
+#     no clean Annex A equivalent (Annex A folds them into response controls);
+#     RC.RP recovery outcomes pair only loosely with A.5.30/A.8.13 and are not
+#     force-fitted here.
+#   - The reverse direction (CSF -> ISO 27001) is not drafted: CSF outcomes are
+#     deliberately technology-agnostic and mapping each back to a specific Annex A
+#     control would overstate precision. This file maps Annex A controls outward
+#     only.
+# =============================================================================
+# Framework keys are the canonical catalog keys (as returned by /api/frameworks),
+# NOT display names or standard numbers — the engine matches them literally.
+source_framework: iso27001
+target_framework: nist-csf
+
+entries:
+  - source: A.5.1
+    target: GV.PO-01
+    relationship: partial
+    rationale: >-
+      Both require a policy for managing the domain, established from context and
+      communicated. A.5.1 requires an information-security policy set approved by
+      management and communicated; GV.PO-01 requires a cybersecurity policy
+      established based on organisational context, strategy and priorities. Overlap
+      at the policy-establishment level; CSF ties the policy explicitly to strategy.
+    verification: candidate
+
+  - source: A.5.2
+    target: GV.RR-02
+    relationship: partial
+    rationale: >-
+      Both require roles, responsibilities and authorities to be defined and
+      communicated. A.5.2 assigns information-security roles organisation-wide;
+      GV.RR-02 requires cybersecurity roles, responsibilities and authorities to be
+      established, communicated, understood and enforced. Overlap at the
+      role-definition level; CSF adds the "enforced" dimension.
+    verification: candidate
+
+  - source: A.5.9
+    target: ID.AM-01
+    relationship: partial
+    rationale: >-
+      Both require an inventory of assets. A.5.9 requires an inventory of information
+      and other associated assets; ID.AM-01 requires inventories of hardware to be
+      maintained. Overlap at the asset-inventory level; CSF separates hardware,
+      software/services (ID.AM-02) and data (ID.AM-07) into distinct outcomes that
+      Annex A folds into one control.
+    verification: candidate
+
+  - source: A.5.15
+    target: PR.AA-05
+    relationship: partial
+    rationale: >-
+      Both require access to be governed by policy and least privilege. A.5.15
+      requires an access-control policy with review of access rights; PR.AA-05
+      requires access permissions, entitlements and authorisations to be defined in
+      policy, managed, enforced and reviewed, incorporating least privilege. Overlap
+      at the access-governance level; CSF states least privilege explicitly.
+    verification: candidate
+
+  - source: A.6.3
+    target: PR.AT-01
+    relationship: partial
+    rationale: >-
+      Both require awareness and training for personnel. A.6.3 requires information
+      security awareness, education and training; PR.AT-01 requires personnel to be
+      provided awareness and training so they possess the knowledge to perform tasks
+      with cybersecurity risk in mind. Overlap at the training level; CSF adds a
+      specialised-role track (PR.AT-02) that Annex A does not separate.
+    verification: candidate
+
+  - source: A.8.5
+    target: PR.AA-03
+    relationship: partial
+    rationale: >-
+      Both require authentication of users and services. A.8.5 requires secure
+      authentication technologies and secret-authentication-information management;
+      PR.AA-03 requires users, services and hardware to be authenticated. Overlap at
+      the authentication level; CSF states the outcome without prescribing the
+      mechanism Annex A details.
+    verification: candidate
+
+  - source: A.8.10
+    target: ID.AM-08
+    relationship: partial
+    rationale: >-
+      Both address information across its lifecycle. A.8.10 requires information to
+      be deleted from information systems when no longer required; ID.AM-08 requires
+      systems, hardware, software, services and data to be managed throughout their
+      life cycles. Overlap at the lifecycle-end level; CSF frames deletion as one
+      lifecycle stage within a broader outcome.
+    verification: candidate
+
+  - source: A.8.13
+    target: PR.DS-11
+    relationship: equivalent
+    rationale: >-
+      Both require backups to be created, protected and tested. A.8.13 requires
+      information backup with restoration tested; PR.DS-11 requires backups of data
+      to be created, protected, maintained and tested. The backup-and-test scope is
+      substantially the same on both sides.
+    verification: candidate
+
+  - source: A.8.24
+    target: PR.DS-01
+    relationship: partial
+    rationale: >-
+      Both use cryptography to protect information. A.8.24 requires the use of
+      cryptography to protect information generally; PR.DS-01 requires
+      confidentiality, integrity and availability of data-at-rest to be protected.
+      Overlap at the cryptographic-protection level; CSF scopes this outcome to
+      data-at-rest, with data-in-transit (PR.DS-02) as a separate outcome.
+    verification: candidate
+
+  - source: A.8.15
+    target: PR.PS-04
+    relationship: partial
+    rationale: >-
+      Both require logs to be generated and available. A.8.15 requires event logging
+      with protection and analysis; PR.PS-04 requires log records to be generated and
+      made available for continuous monitoring. Overlap at the logging level; CSF
+      ties logs explicitly to continuous monitoring (DE.CM outcomes).
+    verification: candidate
+
+  - source: A.8.16
+    target: DE.CM-01
+    relationship: partial
+    rationale: >-
+      Both require monitoring to detect adverse events. A.8.16 requires monitoring
+      activities to assess usage and detect deviations; DE.CM-01 requires networks and
+      network services to be monitored to find potentially adverse events. Overlap at
+      the monitoring level; CSF separates network, physical (DE.CM-02), personnel
+      (DE.CM-03) and hardware/software (DE.CM-09) monitoring into distinct outcomes.
+    verification: candidate
+
+  - source: A.5.26
+    target: RS.MA-01
+    relationship: partial
+    rationale: >-
+      Both require incident response to be executed. A.5.26 requires assessment of
+      incidents and response to information security incidents; RS.MA-01 requires the
+      incident response plan to be executed in coordination with relevant third
+      parties once an incident is declared. Overlap at the response-execution level;
+      CSF emphasises third-party coordination that Annex A states separately under
+      supplier controls.
+    verification: candidate
+
+  - source: A.5.29
+    target: PR.IR-03
+    relationship: partial
+    rationale: >-
+      Both require resilience during disruption. A.5.29 requires information security
+      to be maintained during a disruption; PR.IR-03 requires mechanisms to achieve
+      resilience requirements in normal and adverse situations. Overlap at the
+      resilience level; CSF states the outcome broadly across technology assets.
+    verification: candidate
+
+  - source: A.8.8
+    target: ID.RA-01
+    relationship: partial
+    rationale: >-
+      Both require vulnerabilities to be identified and addressed. A.8.8 requires
+      technical vulnerabilities to be identified, prioritised and remediated;
+      ID.RA-01 requires vulnerabilities in assets to be identified, validated and
+      recorded. Overlap at the vulnerability-identification level; CSF separates the
+      recording step from response prioritisation (ID.RA-05/06).
+    verification: candidate
+
+  - source: A.5.24
+    target: ID.IM-04
+    relationship: partial
+    rationale: >-
+      Both require incident-response planning to be established and maintained.
+      A.5.24 requires planning and preparation for information security incident
+      management; ID.IM-04 requires incident response plans and other cybersecurity
+      plans affecting operations to be established, communicated, maintained and
+      improved. Overlap at the planning level; CSF places plan maintenance under the
+      Improvement function rather than a Protect/Respond outcome.
+    verification: candidate

@@ -1,0 +1,290 @@
+# =============================================================================
+# Curated crosswalk: MAS Technology Risk Management Guidelines (TRM)  ->  BNM RMiT
+# -----------------------------------------------------------------------------
+# Purpose: hand-drafted mappings so that declaring a MAS TRM clause in an assessment
+#   surfaces the BNM RMiT requirements that the same evidence addresses. Every entry
+#   carries an original rationale written by this project; no verbatim text from
+#   either source is reproduced (MAS TRM and BNM RMiT are regulator publications —
+#   clause IDs and titles are factual identifiers only).
+#
+# Direction semantics: `relationship` describes the SOURCE relative to the TARGET.
+#   equivalent : source and target address substantially the same scope
+#   superset   : source scope fully contains target scope
+#   subset     : source scope is fully contained in target scope
+#   partial    : overlap exists; neither side fully contains the other
+#
+# Verification workflow: entries start as `verification: candidate` — a proposed
+#   pairing drafted from the catalog texts above, NOT yet SME-verified. A reviewer
+#   checks each pair against the cited references and flips the entry to
+#   `verification: verified` (optionally adjusting relationship/rationale).
+#   Only verified entries should be represented as authoritative mappings;
+#   candidates are shown in the UI with an explicit "candidate" badge.
+#
+# Review record: none yet — all entries are candidates awaiting SME review.
+#
+# Direction note: MAS TRM is the source and BNM RMiT the target throughout. Both
+#   are Malaysian/Singaporean financial-sector technology-risk guidelines with
+#   overlapping control families; the mapping runs one way because RMiT is the
+#   stricter, more prescriptive instrument for Malaysian institutions and the
+#   crosswalk answers "what else does this MAS TRM evidence satisfy under RMiT".
+#
+# Honest exclusions (documented, not guessed):
+#   - MAS TRM clauses with no clean RMiT counterpart are left out: 5.x project
+#     management framework detail, 6.2 agile development, 7.x IT service management,
+#     11.4 virtualisation and 11.5 IoT specifics, and 14.1 online financial services
+#     security. They are not force-fitted to adjacent RMiT clauses.
+#   - RMiT 8.1 (board technology risk appetite) is deliberately not targeted by any
+#     entry: it is the anchor of the shipped bnm_rmit_iso27001 crosswalk and this
+#     file avoids duplicating or competing with that verified mapping.
+# =============================================================================
+# Framework keys are the canonical catalog keys (as returned by /api/frameworks),
+# NOT display names or standard numbers — the engine matches them literally.
+source_framework: mas-trm
+target_framework: bnm-rmit
+
+entries:
+  - source: '3.2'
+    target: '9.5'
+    relationship: partial
+    rationale: >-
+      Both require documented policies governing technology risk and information
+      assets. MAS TRM 3.2 requires policies, standards and procedures incorporating
+      industry best practices; RMiT 9.5 makes the CISO responsible for formulating
+      policies that implement the TRMF. Overlap at the policy-establishment level;
+      RMiT ties the policy set explicitly to the framework and names the accountable
+      officer.
+    verification: candidate
+
+  - source: '3.4'
+    target: '10.46'
+    relationship: partial
+    rationale: >-
+      Both govern third-party service arrangements involving sensitive data. MAS TRM
+      3.4 addresses management of third party services; RMiT 10.46 requires board and
+      senior management oversight when engaging third parties for critical functions.
+      Overlap at the third-party-governance level; RMiT adds explicit board-level
+      oversight that MAS TRM states as a management expectation.
+    verification: candidate
+
+  - source: '3.5'
+    target: '9.4'
+    relationship: partial
+    rationale: >-
+      Both require personnel competence and vetting for technology roles. MAS TRM 3.5
+      requires competence, skills and background review for personnel including
+      contractors; RMiT 9.4 designates a CISO accountable for the technology risk
+      management function. Overlap at the people-accountability level; the two clauses
+      address different layers — individual vetting versus named executive role.
+    verification: candidate
+
+  - source: '4.1'
+    target: '9.2'
+    relationship: partial
+    rationale: >-
+      Both require a technology risk management framework with defined governance.
+      MAS TRM 4.1 establishes a framework with roles, accountabilities and reporting
+      lines; RMiT 9.2 requires the TRMF to define technology risk, responsibilities,
+      governance and reporting arrangements across levels. Overlap at the
+      framework-governance level; RMiT mandates the framework cover specified elements
+      explicitly.
+    verification: candidate
+
+  - source: '4.2'
+    target: '11.3'
+    relationship: partial
+    rationale: >-
+      Both require threats and vulnerabilities to be identified across the estate,
+      including third-party-held assets. MAS TRM 4.2 works out applicable threats and
+      vulnerabilities; RMiT 11.3 requires the cyber resilience framework to rest on an
+      institutional understanding of the cyber risk context. Overlap at the
+      risk-identification level; RMiT frames identification within the CRF.
+    verification: candidate
+
+  - source: '4.3'
+    target: '11.2'
+    relationship: partial
+    rationale: >-
+      Both require risks to be assessed against business impact. MAS TRM 4.3 analyses
+      impact and consequences across financial, operational, legal, reputational and
+      regulatory dimensions; RMiT 11.2 requires a cyber resilience framework articulating
+      governance, objectives and risk appetite for cyber risks. Overlap at the
+      risk-assessment level; RMiT ties assessment to framework and appetite.
+    verification: candidate
+
+  - source: '4.4'
+    target: '11.5'
+    relationship: partial
+    rationale: >-
+      Both require risk treatment through controls aligned to criticality. MAS TRM 4.4
+      develops mitigation and control measures aligned to asset criticality and risk
+      tolerance; RMiT 11.5 requires robust control measures per Appendix 5 to enhance
+      resilience to cyber-attacks. Overlap at the control-selection level; RMiT points
+      to a prescribed control appendix.
+    verification: candidate
+
+  - source: '6.1'
+    target: '10.10'
+    relationship: partial
+    rationale: >-
+      Both require secure coding and code review. MAS TRM 6.1 adopts standards covering
+      secure coding, source code review and application security testing; RMiT 10.10
+      requires source code review for changes to critical systems to ensure code is
+      secure. Overlap at the secure-coding level; RMiT scopes the duty to critical
+      systems and change events.
+    verification: candidate
+
+  - source: '6.3'
+    target: '10.6'
+    relationship: partial
+    rationale: >-
+      Both govern DevOps/DevSecOps against security requirements. MAS TRM 6.3 ensures
+      DevSecOps activities align with the SDLC framework; RMiT 10.6 requires rapid
+      development methodologies such as DevOps to meet enterprise security, governance
+      and compliance requirements. Overlap at the agile-security level; RMiT states the
+      compliance requirement directly.
+    verification: candidate
+
+  - source: '7.2'
+    target: '10.29'
+    relationship: partial
+    rationale: >-
+      Both require configuration and capacity information to be maintained. MAS TRM 7.2
+      implements configuration management maintaining accurate hardware/software model,
+      version and specification information; RMiT 10.29 requires system capacity needs
+      to be planned and managed with regard to peak periods and growth. Overlap at the
+      configuration/capacity level; the two clauses emphasise different attributes —
+      inventory accuracy versus capacity planning.
+    verification: candidate
+
+  - source: '9.1'
+    target: '10.54'
+    relationship: partial
+    rationale: >-
+      Both require least privilege and segregation of duties in access management.
+      MAS TRM 9.1 applies never-alone rules, segregation of duties and least privilege;
+      RMiT 10.54 requires a default deny-all access policy with explicitly granted
+      access. Overlap at the least-privilege level; RMiT states the deny-by-default
+      principle as a mandatory control.
+    verification: candidate
+
+  - source: '9.2'
+    target: '10.53'
+    relationship: partial
+    rationale: >-
+      Both govern privileged access. MAS TRM 9.2 grants privileged accounts only on a
+      need-to-use basis with enhanced controls; RMiT 10.53 requires an access control
+      policy for identification, authentication and authorisation of all users to IT
+      assets and data. Overlap at the privileged-access level; RMiT scopes the policy
+      to all users while MAS TRM focuses on the privileged subset.
+    verification: candidate
+
+  - source: '9.3'
+    target: '10.55'
+    relationship: partial
+    rationale: >-
+      Both require strong authentication for remote access. MAS TRM 9.3 encrypts remote
+      connections and requires strong authentication such as MFA; RMiT 10.55 requires
+      MFA that defends against social engineering for authenticating access to critical
+      systems. Overlap at the remote-authentication level; RMiT names the
+      social-engineering-resistance requirement explicitly.
+    verification: candidate
+
+  - source: '10.1'
+    target: '10.20'
+    relationship: partial
+    rationale: >-
+      Both require cryptography to protect data. MAS TRM 10.1 applies cryptography for
+      confidentiality, integrity and authenticity including digital signatures; RMiT
+      10.20 requires a cryptography policy promoting strong controls addressing at
+      minimum industry standards. Overlap at the cryptographic-protection level; RMiT
+      mandates a standing policy document.
+    verification: candidate
+
+  - source: '10.2'
+    target: '10.23'
+    relationship: partial
+    rationale: >-
+      Both govern cryptographic key and certificate management. MAS TRM 10.2 maintains
+      a key management policy covering generation, distribution, renewal, revocation and
+      expiry; RMiT 10.23 requires public keys to be stored in certificates issued by an
+      appropriate Certificate Authority. Overlap at the key/certificate lifecycle level;
+      RMiT focuses on the certificate-issuance dimension.
+    verification: candidate
+
+  - source: '11.1'
+    target: '10.52'
+    relationship: partial
+    rationale: >-
+      Both require data loss prevention across data states. MAS TRM 11.1 implements DLP
+      policies covering data in motion, at rest and in use, extending to service
+      providers; RMiT 10.52 requires safeguards on customer and counterparty information
+      when using cloud services. Overlap at the data-protection level; RMiT scopes the
+      duty to cloud-hosted data.
+    verification: candidate
+
+  - source: '11.2'
+    target: '10.40'
+    relationship: partial
+    rationale: >-
+      Both require network security with segmentation. MAS TRM 11.2 protects the network
+      against lateral movement and insider threats, segmenting by criticality, function
+      and data sensitivity; RMiT 10.40 requires network services for critical systems to
+      ensure confidentiality, integrity and availability of data. Overlap at the
+      network-security level; MAS TRM states segmentation explicitly while RMiT states
+      the protection outcome.
+    verification: candidate
+
+  - source: '12.2'
+    target: '11.9'
+    relationship: partial
+    rationale: >-
+      Both require continuous monitoring and detection. MAS TRM 12.2 operates a security
+      operations centre collecting, processing and reviewing system logs; RMiT 11.9
+      requires continuous and proactive monitoring and timely detection of anomalous
+      activities in technology infrastructure. Overlap at the monitoring level; RMiT
+      states the proactive-detection expectation directly.
+    verification: candidate
+
+  - source: '12.3'
+    target: '11.13'
+    relationship: partial
+    rationale: >-
+      Both require a cyber incident response plan. MAS TRM 12.3 establishes a cyber
+      incident response and management plan to isolate, neutralise and resume services;
+      RMiT 11.13 requires a comprehensive Cyber Incident Response Plan addressing
+      preparedness, detection, response and recovery. Overlap at the incident-response
+      level; RMiT structures the plan around named lifecycle phases.
+    verification: candidate
+
+  - source: '13.1'
+    target: '10.18'
+    relationship: partial
+    rationale: >-
+      Both require vulnerabilities to be identified and addressed on a cadence. MAS TRM
+      13.1 conducts regular vulnerability assessments with frequency commensurate to risk;
+      RMiT 10.18 requires a patch and EOL management framework covering identification
+      and risk assessment of vulnerabilities from undeployed patches. Overlap at the
+      vulnerability-management level; RMiT adds the end-of-life dimension.
+    verification: candidate
+
+  - source: '13.2'
+    target: '11.6'
+    relationship: partial
+    rationale: >-
+      Both require offensive security testing. MAS TRM 13.2 performs penetration testing
+      combining blackbox and greybox approaches, with bug bounty as an optional complement;
+      RMiT 11.6 requires a realistic red team simulation attack on infrastructure at least
+      once every three years. Overlap at the penetration-testing level; RMiT mandates a
+      minimum cadence and red-team framing.
+    verification: candidate
+
+  - source: '15.1'
+    target: '13.1'
+    relationship: partial
+    rationale: >-
+      Both require an independent audit function over technology risk. MAS TRM 15.1 ensures
+      IT audit gives the board an independent opinion on risk management, governance and
+      internal controls; RMiT 13.1 requires technology audit scope, frequency and intensity
+      commensurate with complexity and criticality. Overlap at the audit-function level;
+      RMiT prescribes the scaling of audit effort explicitly.
+    verification: candidate

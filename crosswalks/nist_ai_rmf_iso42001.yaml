@@ -1,0 +1,286 @@
+# =============================================================================
+# Curated crosswalk: NIST AI Risk Management Framework (AI RMF)  ->  ISO/IEC
+#                    42001:2023 AI Management System Reference
+# -----------------------------------------------------------------------------
+# Purpose: hand-drafted mappings so that declaring an AI RMF subcategory in an
+#   assessment surfaces the ISO 42001 requirements that the same evidence
+#   addresses. Every entry carries an original rationale written by this
+#   project; no verbatim text from either source is reproduced (NIST AI RMF is
+#   a U.S. framework publication and ISO/IEC 42001 is proprietary — subcategory
+#   and clause IDs are factual identifiers only).
+#
+# Direction semantics: `relationship` describes the SOURCE relative to the TARGET.
+#   equivalent : source and target address substantially the same scope
+#   superset   : source scope fully contains target scope
+#   subset     : source scope is fully contained in target scope
+#   partial    : overlap exists; neither side fully contains the other
+#
+# Verification workflow: entries start as `verification: candidate` — a proposed
+#   pairing drafted from the catalog texts above, NOT yet SME-verified. A reviewer
+#   checks each pair against the cited references and flips the entry to
+#   `verification: verified` (optionally adjusting relationship/rationale).
+#   Only verified entries should be represented as authoritative mappings;
+#   candidates are shown in the UI with an explicit "candidate" badge.
+#
+# Review record: none yet — all entries are candidates awaiting SME review.
+#
+# Direction note: NIST AI RMF is the source and ISO 42001 the target throughout.
+#   The crosswalk answers "what ISO 42001 requirements does evidence of AI RMF
+#   practice address?" — organisations running the RMF's GOVERN/MAP/MEASURE/
+#   MANAGE functions and pursuing certification surface the management-system
+#   clauses the same evidence supports. This pairs with the shipped
+#   iso42001_iso27001 crosswalk to form an AI-RMF -> 42001 -> 27001 chain.
+#
+# Honest exclusions (documented, not guessed):
+#   - GV-1.1 (legal and regulatory requirements): ISO 42001 has no dedicated
+#     legal-obligation tracking clause; 4.2 determines regulator expectations as
+#     interested-party needs, which is not the same practice. Not force-fitted.
+#   - GV-1.7 (decommissioning and phase-out): 42001 covers rollback/shutdown
+#     paths at deployment (A.6.2.5) but has no life-cycle phase-out process
+#     clause. Left out.
+#   - GV-3.1, GV-4.1-GV-4.3: team diversity, safety-first mindset, and internal
+#     risk-documentation/testing/incident practices are cultural-operational
+#     expectations without dedicated 42001 clauses; GV-4.3's incident-sharing
+#     edge touches A.8.4 but is too thin for a curated entry.
+#   - GV-5.1-GV-5.2 (external feedback integration): 7.4 determines communication
+#     and receiving feedback, but not the RMF practice of adjudicating external
+#     feedback into system design; overlap sits at the communication edge only.
+#   - GV-6.1-GV-6.2 (third-party risk policies and contingencies): third-party
+#     governance is represented once via MP-4.1 -> A.10.3; contingency planning
+#     for high-risk third-party failures has no 42001 counterpart (A.10.2
+#     allocates life-cycle responsibilities, not contingencies).
+#   - MP-3.1-MP-3.5 (benefits/costs, application scope, operator proficiency,
+#     oversight processes): no benefit/cost-analysis or operator-proficiency
+#     clause in 42001; human-oversight content appears via A.9.2/A.6.2.5, already
+#     represented through GV-3.2 and MG-2.4.
+#   - MP-5.2 (actor engagement practices): 42001's impact-assessment clauses
+#     (A.5.2-A.5.5, 8.4) address impact evaluation generally; the RMF's
+#     regular-engagement practice subcategory has no single-clause counterpart.
+#   - MS-2.7 (security and resilience evaluation): ISO 42001 has no dedicated
+#     AI-security-evaluation clause — its risk objects are impacts on individuals,
+#     groups and society; information-security engineering sits in companion
+#     standards outside this catalog pair. Not force-fitted.
+#   - MS-2.10 (privacy risk): no named privacy-risk assessment object in 42001;
+#     data-governance controls (A.7.x) and interested-party expectations (4.2)
+#     touch privacy but do not constitute a privacy-risk evaluation clause.
+#   - Remaining MS-2.x, MS-3.x, MS-4.x and MG-1.x/MG-3.x/MG-4.x subcategories
+#     (TEVV documentation, human-subject evaluation, deployment-context
+#     measurement, residual-risk documentation, third-party monitoring,
+#     continual improvement) have no clean single-clause 42001 counterpart;
+#     they are documented here as deliberate non-mappings rather than guessed.
+# =============================================================================
+# Framework keys are the canonical catalog keys (as returned by /api/frameworks),
+# NOT display names or standard numbers — the engine matches them literally.
+source_framework: nist-ai-rmf
+target_framework: iso42001
+
+entries:
+  - source: GV-1.2
+    target: A.2.2
+    relationship: partial
+    rationale: >-
+      AI RMF GV-1.2 expects the characteristics of trustworthy AI to be integrated
+      into organisational policies, processes and procedures. ISO 42001 A.2.2
+      requires a documented AI policy covering objectives, principles and
+      commitments for responsible AI, maintained and communicated. Overlap: both
+      place trustworthy-AI direction into the policy layer. Neither contains the
+      other — GV-1.2 spans processes and procedures beyond the policy document,
+      while A.2.2 governs the policy's maintenance, communication and review.
+    verification: candidate
+
+  - source: GV-1.3
+    target: '6.1.2'
+    relationship: partial
+    rationale: >-
+      AI RMF GV-1.3 requires processes that determine the needed level of risk
+      management activities based on the organisation's risk tolerance. ISO 42001
+      6.1.2 defines and establishes criteria for the AI risk assessment process —
+      how risks are identified and analysed, and which scales and thresholds apply.
+      Overlap: both calibrate risk work to organisational tolerance/criteria.
+      Neither contains the other — GV-1.3 addresses resourcing the level of activity;
+      6.1.2 fixes assessment-process criteria.
+    verification: candidate
+
+  - source: GV-1.4
+    target: '8.1'
+    relationship: partial
+    rationale: >-
+      AI RMF GV-1.4 establishes the risk management process and its outcomes through
+      transparent policies, procedures and controls based on organisational policy.
+      ISO 42001 8.1 plans, implements and controls the processes needed to meet AI
+      management system requirements, including criteria for processes and their
+      successful outcome. Overlap: both require established, controlled processes
+      with transparent criteria. Neither contains the other — GV-1.4 is scoped to
+      the risk management process; 8.1 covers all AIMS-operational processes.
+    verification: candidate
+
+  - source: GV-1.5
+    target: '9.1'
+    relationship: partial
+    rationale: >-
+      AI RMF GV-1.5 plans ongoing monitoring and periodic review of the risk
+      management process and its outcomes, with organisational roles assigned. ISO
+      42001 9.1 plans what is monitored and measured in the AIMS and its AI systems,
+      the methods, when results are analysed and evaluated, and when outputs are
+      communicated, with evidence retained. Overlap: both establish planned,
+      evidenced monitoring of the risk picture. Neither contains the other — GV-1.5
+      pairs monitoring with periodic review of the risk process (42001 splits that
+      review into 9.3 management review).
+    verification: candidate
+
+  - source: GV-1.6
+    target: A.4.4
+    relationship: partial
+    rationale: >-
+      AI RMF GV-1.6 requires mechanisms to inventory AI systems, resourced according
+      to organisational risk priorities. ISO 42001 A.4.4 requires tools, models,
+      frameworks and other software components used in AI systems to be identified
+      and documented, including provenance and licensing constraints. Overlap: both
+      are "know what AI assets you operate" practices. Neither contains the other —
+      GV-1.6 inventories whole systems with risk-based resourcing; A.4.4 inventories
+      components with provenance detail.
+    verification: candidate
+
+  - source: GV-2.1
+    target: '5.3'
+    relationship: partial
+    rationale: >-
+      AI RMF GV-2.1 documents roles, responsibilities and lines of communication for
+      mapping, measuring and managing AI risks, clear to those involved. ISO 42001
+      5.3 assigns and communicates roles, responsibilities and authorities for the AI
+      management system so accountability for responsible AI is clear across the
+      organisation. Overlap: both make AI-risk accountability explicit and
+      communicated. Neither contains the other — GV-2.1 adds communication lines for
+      the risk functions; 5.3 covers authorities across the whole AIMS.
+    verification: candidate
+
+  - source: GV-2.2
+    target: '7.2'
+    relationship: partial
+    rationale: >-
+      AI RMF GV-2.2 requires personnel and partners to receive AI risk management
+      training enabling them to perform their duties. ISO 42001 7.2 determines the
+      competence needed for people affecting AI performance, makes them competent
+      through training or experience, and retains evidence of competence. Overlap:
+      both mandate training-backed competence for AI-related duties. Neither
+      contains the other — GV-2.2 extends to partners; 7.2 adds competence
+      determination and evidence retention.
+    verification: candidate
+
+  - source: GV-2.3
+    target: '5.1'
+    relationship: partial
+    rationale: >-
+      AI RMF GV-2.3 makes executive leadership responsible for decisions about risks
+      associated with AI system development and deployment. ISO 42001 5.1 requires
+      top management to demonstrate leadership and commitment, taking accountability
+      for AIMS outcomes and ensuring policy/objective alignment. Overlap: both place
+      AI risk accountability at executive level. Neither contains the other — GV-2.3
+      is scoped to risk decisions; 5.1 covers leadership of the entire management
+      system including resources and improvement.
+    verification: candidate
+
+  - source: GV-3.2
+    target: A.9.2
+    relationship: partial
+    rationale: >-
+      AI RMF GV-3.2 defines roles and responsibilities for human-AI configurations
+      and oversight of AI systems through policies and procedures. ISO 42001 A.9.2
+      governs responsible use of AI systems within the organisation, including
+      acceptable use, human oversight and escalation when misuse is detected.
+      Overlap: both establish who oversees AI systems and how oversight operates.
+      Neither contains the other — GV-3.2 focuses on human-AI configuration roles;
+      A.9.2 covers organisational use rules and misuse escalation.
+    verification: candidate
+
+  - source: MP-1.5
+    target: '6.1.3'
+    relationship: partial
+    rationale: >-
+      AI RMF MP-1.5 determines and documents organisational risk tolerances. ISO
+      42001 6.1.3 defines criteria for selecting and implementing AI risk treatment
+      options — how options are compared against risk criteria and what residual-risk
+      acceptance rules apply. Overlap: documented tolerance feeds treatment selection
+      and acceptance decisions in both. Neither contains the other — MP-1.5 is the
+      context-setting act; 6.1.3 is the treatment-selection criteria built on it.
+    verification: candidate
+
+  - source: MP-2.2
+    target: A.8.2
+    relationship: partial
+    rationale: >-
+      AI RMF MP-2.2 documents the AI system's knowledge limits and how its output may
+      be utilised and overseen by humans. ISO 42001 A.8.2 provides users documentation
+      so they understand the system's purpose, capabilities, limitations and safe use.
+      Overlap: both require documented limitations communicated to those who use or
+      oversee the system. Neither contains the other — MP-2.2 is internal design
+      documentation with oversight guidance; A.8.2 is user-facing information covering
+      purpose and safe use more broadly.
+    verification: candidate
+
+  - source: MP-4.1
+    target: A.10.3
+    relationship: partial
+    rationale: >-
+      AI RMF MP-4.1 puts approaches in place for mapping AI technology and legal risks
+      of system components, including third-party data or software. ISO 42001 A.10.3
+      requires suppliers of AI systems, components, data and services to be assessed
+      and managed so their contributions meet responsible-AI requirements. Overlap:
+      both govern risk arising from third-party components and data. Neither contains
+      the other — MP-4.1 is the risk-mapping approach; A.10.3 is supplier assessment
+      and management.
+    verification: candidate
+
+  - source: MS-2.5
+    target: A.6.2.4
+    relationship: partial
+    rationale: >-
+      AI RMF MS-2.5 requires the AI system to be demonstrated valid and reliable
+      before deployment, with limitations of generalisability beyond tested conditions
+      documented. ISO 42001 A.6.2.4 requires the system to be verified and validated
+      against its requirements and intended use, with results recorded before
+      deployment decisions are made. Overlap: both gate deployment on demonstrated
+      validity/reliability with recorded evidence. Neither contains the other — MS-2.5
+      adds generalisability limits; A.6.2.4 ties validation to documented requirements
+      and intended use.
+    verification: candidate
+
+  - source: MS-2.11
+    target: A.5.4
+    relationship: partial
+    rationale: >-
+      AI RMF MS-2.11 evaluates fairness and bias identified during mapping and
+      documents the results. ISO 42001 A.5.4 requires impact assessments to consider
+      how the AI system affects specific individuals or groups — rights, fairness,
+      safety and well-being — not only aggregate societal effects. Overlap: both
+      centre fairness evaluation for affected people. Neither contains the other —
+      MS-2.11 is bias-specific measurement; A.5.4 is one dimension of a broader
+      individual/group impact assessment.
+    verification: candidate
+
+  - source: MS-3.3
+    target: A.3.3
+    relationship: partial
+    rationale: >-
+      AI RMF MS-3.3 establishes feedback processes for end users and impacted
+      communities to report problems and appeal system outcomes, integrated into AI
+      system operations. ISO 42001 A.3.3 provides channels for personnel and other
+      stakeholders to report AI-related concerns, risks or misconduct, with protection
+      against retaliation. Overlap: both create reporting channels tied to system
+      operation. Neither contains the other — MS-3.3 adds outcome appeals for impacted
+      communities; A.3.3 adds anti-retaliation protection and covers internal
+      personnel.
+    verification: candidate
+
+  - source: MG-2.4
+    target: A.6.2.5
+    relationship: partial
+    rationale: >-
+      AI RMF MG-2.4 requires mechanisms, with assigned responsibilities, to supersede,
+      disengage or deactivate AI systems demonstrating problematic behaviour. ISO
+      42001 A.6.2.5 plans and controls deployment so release criteria are met, human
+      oversight is in place, and rollback or shutdown paths exist if problems emerge.
+      Overlap: both require defined ways to safely stop a problematic AI system.
+      Neither contains the other — MG-2.4 is governance-level deactivation authority;
+      A.6.2.5 is deployment-stage rollback/shutdown control.
+    verification: candidate

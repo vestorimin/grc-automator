@@ -1,0 +1,215 @@
+# =============================================================================
+# Curated crosswalk: ISO/IEC 27001:2022 Annex A  ->  CIS Critical Security Controls (v8)
+# -----------------------------------------------------------------------------
+# Purpose: hand-drafted mappings so that declaring an ISO 27001 Annex A control in
+#   an assessment surfaces the specific CIS safeguards that the same evidence
+#   addresses. Every entry carries an original rationale written by this project;
+#   no verbatim text from either source is reproduced (ISO/IEC 27001 is proprietary
+#   and the CIS Controls are a CISA-published framework — control IDs and titles
+#   are factual identifiers only).
+#
+# Direction semantics: `relationship` describes the SOURCE relative to the TARGET.
+#   equivalent : source and target address substantially the same scope
+#   superset   : source scope fully contains target scope
+#   subset     : source scope is fully contained in target scope
+#   partial    : overlap exists; neither side fully contains the other
+#
+# Verification workflow: entries start as `verification: candidate` — a proposed
+#   pairing drafted from the catalog texts above, NOT yet SME-verified. A reviewer
+#   checks each pair against the cited references and flips the entry to
+#   `verification: verified` (optionally adjusting relationship/rationale).
+#   Only verified entries should be represented as authoritative mappings;
+#   candidates are shown in the UI with an explicit "candidate" badge.
+#
+# Review record: none yet — all entries are candidates awaiting SME review.
+#
+# Note on granularity: CIS Controls are implementation-level safeguards (e.g.
+# "Deploy and Maintain Anti-Malware Software"), while Annex A controls are
+# management-level requirements. Most pairings are partial; the rationale notes
+# where CIS prescribes a concrete mechanism Annex A leaves to implementation.
+#
+# Honest exclusions (documented, not guessed):
+#   - CIS Control 3.12 and 3.13 share an identical title ("Segment Data Processing
+#     and Storage Based on Sensitivity") and 6.7/6.8 likewise duplicate
+#     ("Centralize Access Control"); only one of each pair is mapped to avoid
+#     implying a distinction the catalogue does not make.
+#   - CIS Controls with no clean Annex A counterpart are left out: 1.x asset
+#     discovery mechanics, 2.x software allowlisting, 9.x browser/email hygiene,
+#     16.x application-security specifics beyond secure development, and 18.x
+#     penetration-testing programme detail. They are not force-fitted.
+#   - The reverse direction (CIS -> ISO 27001) is not drafted: the safeguard-level
+#     granularity would overstate precision when mapped back to management-level
+#     Annex A controls. This file maps Annex A controls outward only.
+# =============================================================================
+# Framework keys are the canonical catalog keys (as returned by /api/frameworks),
+# NOT display names or standard numbers — the engine matches them literally.
+source_framework: iso27001
+target_framework: cis-controls
+
+entries:
+  - source: A.5.9
+    target: '1.1'
+    relationship: partial
+    rationale: >-
+      Both require an inventory of assets. A.5.9 requires an inventory of information
+      and other associated assets; CIS 1.1 requires a detailed enterprise asset
+      inventory to be established and maintained. Overlap at the asset-inventory
+      level; CIS prescribes discovery mechanics (active/passive tools, DHCP logging)
+      that Annex A leaves to implementation.
+    verification: candidate
+
+  - source: A.5.15
+    target: '6.1'
+    relationship: partial
+    rationale: >-
+      Both govern how access is granted and controlled. A.5.15 requires an
+      access-control policy with review of access rights; CIS 6.1 requires an access
+      granting process defining exactly who gets what access and why. Overlap at the
+      access-granting level; CIS states the process explicitly as a safeguard.
+    verification: candidate
+
+  - source: A.5.18
+    target: '6.2'
+    relationship: partial
+    rationale: >-
+      Both govern removal of access when it is no longer needed. A.5.18 requires
+      access rights to be reviewed and revoked in line with changes; CIS 6.2 requires
+      an access revoking process so access is removed promptly on leaver or change.
+      Overlap at the revocation level; CIS isolates revocation as its own safeguard.
+    verification: candidate
+
+  - source: A.8.2
+    target: '5.4'
+    relationship: partial
+    rationale: >-
+      Both restrict privileged access. A.8.2 requires privileged access rights to be
+      allocated and managed; CIS 5.4 requires administrator privileges to be restricted
+      to dedicated administrator accounts, separating daily-use from admin identity.
+      Overlap at the privileged-access level; CIS prescribes the account-separation
+      mechanism Annex A does not state.
+    verification: candidate
+
+  - source: A.8.5
+    target: '6.3'
+    relationship: partial
+    rationale: >-
+      Both require strong authentication. A.8.5 requires secure authentication
+      technologies; CIS 6.3 requires multi-factor authentication for externally-exposed
+      applications. Overlap at the authentication level; CIS names MFA as the concrete
+      mechanism and scopes it to exposed applications, while Annex A is broader.
+    verification: candidate
+
+  - source: A.8.9
+    target: '4.1'
+    relationship: partial
+    rationale: >-
+      Both require secure baseline configurations. A.8.9 requires configuration and
+      baselines to be established and maintained; CIS 4.1 requires a secure
+      configuration process establishing and maintaining secure builds for enterprise
+      assets and software. Overlap at the baseline level; CIS prescribes the process
+      as a standing safeguard.
+    verification: candidate
+
+  - source: A.8.13
+    target: '11.2'
+    relationship: partial
+    rationale: >-
+      Both require backups to be performed and protected. A.8.13 requires information
+      backup with testing; CIS 11.2 requires automated backups to be performed and
+      verified. Overlap at the backup level; CIS prescribes automation and verification
+      as concrete safeguards.
+    verification: candidate
+
+  - source: A.8.15
+    target: '8.2'
+    relationship: partial
+    rationale: >-
+      Both require logs to be collected. A.8.15 requires event logging with protection
+      and analysis; CIS 8.2 requires audit logs to be collected across enterprise
+      assets. Overlap at the log-collection level; CIS separates collection (8.2),
+      centralisation (8.9) and review (8.11) into distinct safeguards.
+    verification: candidate
+
+  - source: A.8.16
+    target: '13.1'
+    relationship: partial
+    rationale: >-
+      Both require monitoring for adverse events. A.8.16 requires monitoring activities
+      to detect deviations; CIS 13.1 requires centralised security event alerting so
+      anomalous activity is surfaced. Overlap at the monitoring level; CIS prescribes
+      alert centralisation as the mechanism.
+    verification: candidate
+
+  - source: A.8.7
+    target: '10.1'
+    relationship: partial
+    rationale: >-
+      Both require malware protection. A.8.7 requires protection against malware; CIS
+      10.1 requires anti-malware software to be deployed and maintained. Overlap at the
+      malware-protection level; CIS prescribes deployment and maintenance as concrete
+      safeguards with signature-update and scanning sub-controls.
+    verification: candidate
+
+  - source: A.8.8
+    target: '7.3'
+    relationship: partial
+    rationale: >-
+      Both require vulnerabilities to be addressed. A.8.8 requires technical
+      vulnerabilities to be identified, prioritised and remediated; CIS 7.3 requires
+      automated operating-system patch management. Overlap at the vulnerability-
+      remediation level; CIS prescribes automation as the mechanism and scopes it to
+      operating systems, with application patching (7.4) as a separate safeguard.
+    verification: candidate
+
+  - source: A.6.3
+    target: '14.1'
+    relationship: partial
+    rationale: >-
+      Both require security awareness and training. A.6.3 requires information-security
+      awareness, education and training; CIS 14.1 requires a security awareness program
+      to be established and maintained. Overlap at the training level; CIS structures
+      the program with role-specific and threat-specific sub-controls (14.2–14.9).
+    verification: candidate
+
+  - source: A.5.26
+    target: '17.4'
+    relationship: partial
+    rationale: >-
+      Both require an incident response process. A.5.26 requires response to information
+      security incidents; CIS 17.4 requires an incident response process to be
+      established and maintained. Overlap at the response-process level; CIS surrounds
+      it with supporting safeguards (roles 17.5, communication 17.6, exercises 17.7,
+      post-incident review 17.8).
+    verification: candidate
+
+  - source: A.8.25
+    target: '16.1'
+    relationship: partial
+    rationale: >-
+      Both require a secure development process. A.8.25 requires a secure development
+      life cycle; CIS 16.1 requires a secure application development process to be
+      established and maintained. Overlap at the secure-development level; CIS adds
+      vulnerability-intake (16.2), root-cause analysis (16.3) and third-party component
+      inventory (16.4) as adjacent safeguards.
+    verification: candidate
+
+  - source: A.8.29
+    target: '16.13'
+    relationship: partial
+    rationale: >-
+      Both require security testing. A.8.29 requires security testing in development
+      and acceptance; CIS 16.13 requires application penetration testing. Overlap at the
+      security-testing level; CIS prescribes penetration testing as the concrete
+      mechanism, while Annex A leaves test type to implementation.
+    verification: candidate
+
+  - source: A.5.19
+    target: '15.4'
+    relationship: partial
+    rationale: >-
+      Both impose security requirements on suppliers. A.5.19 requires information
+      security within supplier relationships; CIS 15.4 requires service provider
+      contracts to include security requirements. Overlap at the contractual-security
+      level; CIS isolates the contract clause as its own safeguard alongside inventory
+      (15.1), classification (15.3) and assessment (15.5).
+    verification: candidate
