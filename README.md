@@ -343,8 +343,10 @@ for the 390×844 pass below).
 | --- | --- |
 | ![Dashboard](docs/screenshots/dashboard.png) | ![Assessments](docs/screenshots/assessments.png) |
 
-KPIs, status-mix donut, coverage-by-domain bars and the maturity radar
-(current vs target) on the dashboard; named assessment workspaces below it.
+Dashboard KPIs and the status-mix donut for the selected assessment; the
+maturity radar refuses to draw below three scored domains and shows an honest
+empty note instead of a misleading shape. The Assessments tab lists named
+workspaces with declared-control counts and UTC update timestamps.
 
 | Frameworks | Risk register |
 | --- | --- |
@@ -360,8 +362,9 @@ and one-click CSV/PDF/DOCX exports of the working-draft register.
 
 Per-standard compliance overview — one card and table row per assessment, with
 per-standard toggles; partial catalogs are always labelled mapped-scope. The
-unified view lays every catalog side by side, with keyword-theme grouping
-labelled as a heuristic — never authoritative equivalence.
+unified view lays every catalog side by side; cross-framework links carry
+their verification status and the panel states plainly that no shared taxonomy
+is invented — never authoritative equivalence.
 
 | Connection map | Evidence probes |
 | --- | --- |
@@ -370,8 +373,8 @@ labelled as a heuristic — never authoritative equivalence.
 Curated crosswalk pairs and catalog-declared structural links on one graph —
 "verified" means SME-reviewed, candidates stay candidate. The evidence tab
 declares probe targets and runs suites against them; numeric observations chart
-over time for a selected target and probe, and an empty pair shows an honest
-note instead of a framed blank canvas.
+over time for a selected target and probe, and with nothing declared or
+recorded it shows an honest empty note instead of a framed blank canvas.
 
 ![Audit trail](docs/screenshots/audit.png)
 
@@ -405,9 +408,10 @@ candidates view derives provisional risks from declared gaps, preview-only and
 never scored by the tool.
 
 Corrective actions close the loop from treatment decision to tracked remediation
-(clause 10.2): owner, due date and status per action, with overdue computed at
-read time — only active work can be flagged, so a completed action stays
-unflagged past its due date:
+(clause 10.2): owner, due date and status per action; overdue is computed at
+read time from recorded dates and statuses, never stored — so completed work
+never carries a live overdue flag. The table starts with an honest empty state
+until the first action is added:
 
 ![Corrective actions](docs/screenshots/actions.png)
 
