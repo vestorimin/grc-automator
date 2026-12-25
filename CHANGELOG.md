@@ -3,6 +3,52 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.20.0] — 2026-12-25
+
+### Added
+- **PDPA breach-notification module** (roadmap feature #5, spec
+  `docs/specs/breach-notification.md`): a register of breach-notification duties
+  under the Personal Data Protection Act 2010 s12B. Breaches and notification acts
+  are human-recorded; per-channel working state is derived at read time — the tool
+  never invents deadlines, determinations or actors.
+- `incidents` table (fresh via `create_all`, no migration): title/description/
+  occurred_on/became_aware_on/harm_assessment/data_subjects_affected/
+  notified_commissioner_on/notified_subjects_on/owner/notes; no status column —
+  recorded acts are the state, per-channel state is derived at read time.
+  `harm_assessment` is a tri-state vocabulary (`significant_harm` /
+  `no_significant_harm` / NULL = undecided); undecided is never defaulted.
+- `src/engines/incidents.py`: pure functions — the Commissioner channel is computed
+  whenever an awareness date is recorded (the s12B(1) text has no significant-harm
+  gate), the data-subject channel is gated by a recorded harm assessment but a
+  recorded notification act always wins; guideline windows (+3 days Commissioner,
+  +7 days subjects per guideline §9.1) are labelled guideline-derived everywhere
+  they appear; the significant-scale flag fires only from a recorded affected-subject
+  count above 1,000 (guideline §5.2/§5.3); rows sort by urgency (overdue first); six
+  honesty notes are always present and a seventh is appended when the register is
+  empty ("an empty list is not a statement that no breaches have occurred").
+- CLI: `grc incidents [--json]` — urgency-ordered table with per-channel chips, harm
+  labels and a significant-scale marker; empty state says "No incidents recorded."
+  plus the empty-list caveat.
+- API: `GET /api/incidents` + `POST`/`PATCH`/`DELETE /api/incidents/{id}` —
+  full-replacement PATCH semantics, engine validation before the existence check
+  (400), Pydantic caps mirroring column widths (standard 422); audit entity-type
+  vocabulary grows to nine (`incident` added).
+- Dashboard: Incidents tab in the Work group — KPI strip (total / overdue / pending /
+  harm undecided), urgency-ordered table with per-channel chips and harm badges,
+  engine honesty notes rendered verbatim, create/edit/delete form with a tri-state
+  harm select.
+- `demo-seed` grows three fictional incidents — a complete notified case (significant
+  scale via a recorded count), an intentionally permanently overdue undecided case,
+  and an unanchored case — with a title-existence guard that aborts before any write;
+  the NAS workspace is not re-seeded.
+
+### Tests
+- Suite grown to **528 passed**: engine vocabulary/date strictness/state-machine
+  branches/scale boundary at exactly 1,000/summary counts/urgency sort, honesty-note
+  pins (all six + the empty-case note), CLI tokens/ordering/empty state/`--json`
+  shape, API round-trip with audit entries and validation ordering, demo-seed
+  incidents + guard.
+
 ## [0.19.0] — 2026-12-25
 
 ### Added
@@ -513,6 +559,7 @@ semantic versioning; each release is tagged and published on GitHub.
   scorer, TPSA third-party assessment workflow, local-LLM AI assistant,
   CLI toolkit.
 
+[0.20.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.20.0
 [0.19.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.19.0
 [0.18.1]: https://github.com/vestorimin/grc-automator/releases/tag/v0.18.1
 [0.18.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.18.0
