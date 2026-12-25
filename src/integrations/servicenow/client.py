@@ -29,9 +29,10 @@ class ServiceNowNotConfigured(ServiceNowError):
 
 
 SETUP_MESSAGE = (
-    "ServiceNow sync is not configured. Set servicenow.enabled: true and "
-    "servicenow.base_url in config/settings.yaml (or GRC_SN_BASE_URL), or run "
-    "the built-in mock first: python -m src.integrations.servicenow.mock --port 8095"
+    "ServiceNow sync is not configured. Enable it with GRC_SN_ENABLED=true plus "
+    "GRC_SN_BASE_URL (and GRC_SN_USERNAME/GRC_SN_PASSWORD for basic auth), or set "
+    "servicenow.enabled: true and servicenow.base_url in config/settings.yaml, "
+    "or run the built-in mock first: python -m src.integrations.servicenow.mock --port 8095"
 )
 
 

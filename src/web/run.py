@@ -19,6 +19,37 @@ import uvicorn
 from ..utils.config import load_settings
 
 
+_LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def _is_loopback(host: str) -> bool:
+    """True when the bind address stays on this machine (no network exposure)."""
+    h = host.strip().lower()
+    return h in _LOOPBACK_HOSTS or h.startswith("127.")
+
+
+def _bind_warning(host: str) -> str | None:
+    """Prominent startup warning text for non-loopback binds, else None.
+
+    Pure function (no I/O) so tests can assert the wording; run_server prints
+    it before uvicorn starts. The dashboard has no authentication — binding to
+    a non-loopback address exposes the whole GRC register to the network.
+    """
+    if _is_loopback(host):
+        return None
+    bar = "=" * 72
+    return (
+        f"{bar}\n"
+        f"[web] WARNING: binding to {host} — the dashboard has NO authentication.\n"
+        "       Anyone with network reachability can read, modify and delete your\n"
+        "       GRC register, and probe targets from it. To restrict access to this\n"
+        "       machine set GRC_WEB_HOST=127.0.0.1 (or edit web.host in\n"
+        "       config/settings.yaml). If you expose it deliberately (e.g. Docker on\n"
+        "       a NAS), serve TLS in front of it and keep the firewall tight.\n"
+        f"{bar}"
+    )
+
+
 def _tls_options() -> dict:
     """SSL options from GRC_TLS_CERT / GRC_TLS_KEY env vars, or {} for plain HTTP."""
     cert = os.environ.get("GRC_TLS_CERT", "").strip()
@@ -40,6 +71,9 @@ def run_server(host: str | None = None, port: int | None = None, reload: bool = 
     cfg = load_settings()["web"]
     bind_host = host or str(cfg["host"])
     bind_port = int(port or cfg["port"])
+    warning = _bind_warning(bind_host)
+    if warning:
+        print(warning)
     # Import string (not the app object) so --reload can restart the worker.
     uvicorn.run(
         "src.web.app:app",

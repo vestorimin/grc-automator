@@ -14,12 +14,14 @@ Honesty constraints carried from engines/risk_export.py (spec §3):
 - Missing description/rationale get explicit parenthesised markers in PDF/DOCX.
 - The disclaimer appears in every non-CSV format; CSV provenance lives in the
   filename (strictly tabular, no preamble block - same rule as the SoA CSV).
+- PDF/DOCX carry a framework-attribution footer (QA FIX-5) when the caller
+  supplies catalog provenance for an assessment-scoped export.
 """
 
 import csv
 import io
 
-from .compliance_report import _latin1, _now_stamp
+from .compliance_report import _latin1, _now_stamp, _provenance_line
 
 CSV_COLUMNS = [
     "id",
@@ -116,8 +118,12 @@ def _summary_text(doc: dict) -> str:
     )
 
 
-def render_pdf(doc: dict) -> bytes:
-    """Risk register as PDF bytes."""
+def render_pdf(doc: dict, provenance: dict | None = None) -> bytes:
+    """Risk register as PDF bytes.
+
+    `provenance` (catalog metadata dict) stamps the attribution footer after
+    the disclaimer; None skips it gracefully (QA FIX-5).
+    """
     from fpdf import FPDF
 
     pdf = FPDF()
@@ -154,6 +160,10 @@ def render_pdf(doc: dict) -> bytes:
     pdf.ln(1)
     pdf.set_font("helvetica", "I", 8)
     pdf.multi_cell(0, 4.5, _latin1(doc["disclaimer"]), new_x="LMARGIN", new_y="NEXT")
+    footer = _provenance_line(provenance)
+    if footer:
+        pdf.set_font("helvetica", "", 7)
+        pdf.multi_cell(0, 4, _latin1(footer), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(3)
 
     # Per-risk rows: data line + full-width audit text (never clipped).
@@ -197,8 +207,12 @@ def render_pdf(doc: dict) -> bytes:
     return bytes(pdf.output())
 
 
-def render_docx(doc: dict) -> bytes:
-    """Risk register as DOCX bytes."""
+def render_docx(doc: dict, provenance: dict | None = None) -> bytes:
+    """Risk register as DOCX bytes.
+
+    `provenance` (catalog metadata dict) stamps the attribution footer after
+    the disclaimer paragraph; None skips it gracefully (QA FIX-5).
+    """
     from docx import Document
     from docx.shared import Pt
 
@@ -209,6 +223,12 @@ def render_docx(doc: dict) -> bytes:
 
     document.add_paragraph(_summary_text(doc))
     document.add_paragraph(doc["disclaimer"])
+    footer = _provenance_line(provenance)
+    if footer:
+        para = document.add_paragraph(footer)
+        for run in para.runs:
+            run.font.size = Pt(8)
+            run.font.italic = True
 
     table = document.add_table(rows=1, cols=8)
     table.style = "Table Grid"

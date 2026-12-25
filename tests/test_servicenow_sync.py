@@ -401,6 +401,21 @@ def test_cli_refuses_when_unconfigured(session):
     assert SETUP_MESSAGE in result.output
 
 
+def test_cli_env_only_setup_works(session, sn, monkeypatch):
+    """QA FIX-2 regression: GRC_SN_* env vars alone — no YAML edit and no
+    patched load_settings — must be enough to sync. Mirrors the README recipe
+    exactly (enabled via GRC_SN_ENABLED, endpoint + credentials via env)."""
+    make_risk(session)
+    monkeypatch.setenv("GRC_SN_ENABLED", "true")
+    monkeypatch.setenv("GRC_SN_BASE_URL", sn.base_url)
+    monkeypatch.setenv("GRC_SN_USERNAME", "demo")
+    monkeypatch.setenv("GRC_SN_PASSWORD", "demo")
+    result = CliRunner().invoke(cli, ["sync-servicenow"])
+
+    assert result.exit_code == 0, result.output
+    assert "created=1" in result.output
+
+
 def test_cli_dry_run_json_shape(session, sn, monkeypatch):
     make_risk(session)
     monkeypatch.setattr("src.cli.load_settings", lambda: _cli_settings(sn.base_url))

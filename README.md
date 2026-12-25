@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/vestorimin/grc-automator/actions/workflows/tests.yml/badge.svg)](https://github.com/vestorimin/grc-automator/actions/workflows/tests.yml)
 
-**An ISMS automation workbench for GRC practitioners.** Declare control states once — the toolkit derives gap analyses, Statements of Applicability, risk registers with treatment decisions, vendor assessments and timestamped infrastructure evidence. Every derived artifact is labelled provisional until a human reviews it; nothing is fabricated, nothing is silently decided.
+**An ISMS automation workbench for GRC practitioners.** Declare control states once — the toolkit derives gap analyses, Statements of Applicability, risk registers with treatment decisions, vendor assessments and timestamped infrastructure evidence. Every generated document is labelled provisional until a human reviews it (CSV exports stay raw data tables); nothing is fabricated, nothing is silently decided.
 
 - **Ten verified framework catalogs** — ISO/IEC 27001 & 42001, NIST CSF 2.0 / AI RMF / GenAI Profile / SP 800-53 Rev 5, BNM RMiT, MAS TRM, Malaysia's PDPA (Act 709, as amended), CIS Controls v8 — each verified against authoritative sources before use
 - **Honesty by design** — pending decisions are counted, undecided treatments surfaced (never hidden), working-draft labels on every generated document
@@ -47,7 +47,15 @@ Senior GRC professionals juggle multiple frameworks (ISO 27001, NIST CSF, BNM RM
 
 ## Quick Start
 
+Requires Python 3.10+ (the Docker image runs 3.12). All commands below run from
+the repository root against a fresh database — no prior setup needed.
+
 ```bash
+# Create an isolated virtual environment and activate it
+python -m venv .venv
+# Windows:        .venv\Scripts\activate
+# macOS / Linux:  source .venv/bin/activate
+
 # Install dependencies
 pip install -r requirements.txt
 
@@ -56,6 +64,12 @@ python -m src.cli init-db
 
 # List available frameworks
 python -m src.cli list-frameworks
+
+# Seed a demo workspace so the later steps have data to work with — creates
+# assessments 1-3 (ISO/RMiT/PDPA), a risk register, a scored vendor, calendar
+# obligations and fictional incidents. Refuses to run twice; point GRC_DB_PATH
+# at a fresh file to start over.
+python -m src.cli demo-seed
 
 # Run a gap analysis against ISO 27001 (example input included)
 python -m src.cli gap-analysis --framework iso27001 --input data/example_control_states.yaml
@@ -99,7 +113,8 @@ python -m src.cli export
 python -m src.cli probe add-target local-data --kind path --path data --max-age-hours 720
 python -m src.cli probe run
 
-# Start the AI assistant (requires Basalt running on localhost:18081)
+# Optional: start the AI assistant (requires Basalt running on localhost:18081 —
+# skip this step if you don't have a local inference server)
 python -m src.cli ask "What are the key differences between NIST CSF and ISO 27001?"
 
 # Start the web dashboard (Change log tab shows the audit trail), then open http://localhost:8090
@@ -212,9 +227,26 @@ grc-automator/
 
 All catalogs were verified against authoritative sources before use; each YAML file
 carries its publisher, version and verification date in the header. Licensing
-stances differ per publisher (NIST is public domain and reproduced verbatim; ISO,
-BNM, MAS and Malaysian statutory content is cited by clause with original
-paraphrases) — details in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+stances differ per publisher:
+
+- **NIST** (CSF 2.0, AI RMF, GenAI Profile, SP 800-53) — US Government work,
+  public domain; statements reproduced verbatim from official sources.
+- **CIS Controls v8** — safeguard and control statements are reproduced
+  **verbatim** under CIS's CC BY-NC-ND 4.0 license (non-member terms):
+  non-commercial use only, no derivative works, and commercial use requires
+  prior approval from Center for Internet Security. Attribution travels with
+  the catalog header (`frameworks/cis_controls.yaml`).
+- **ISO/IEC** (27001, 42001) — clause IDs and titles are factual identifiers;
+  descriptions are original paraphrases, never verbatim standard text.
+- **BNM RMiT, MAS TRM** — paraphrased only; clause IDs and headings are
+  factual identifiers.
+- **PDPA (Act 709, Malaysia)** — statutory text paraphrased only; section
+  numbers are factual identifiers. No verbatim quotation of the Act.
+
+This repository's own code is MIT-licensed ([`LICENSE`](LICENSE)); the bundled
+framework content keeps its publisher's terms — see [`NOTICE`](NOTICE) for the
+full separation, and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (decision D1)
+for per-publisher detail.
 
 ## AI Assistant
 
@@ -232,6 +264,13 @@ The AI assistant connects to a local LLM via the OpenAI-compatible API (e.g., Ba
 `python -m src.cli serve` starts a FastAPI backend plus a single-page frontend
 (no build step, no external CDNs — Chart.js is vendored, so it works fully
 offline on a LAN). Default address: **http://localhost:8090**.
+
+The server binds to `127.0.0.1` by default and has **no authentication** — that
+is deliberate for a local-first tool. Exposing it on a LAN is opt-in
+(`GRC_WEB_HOST=0.0.0.0` or `web.host` in the config), prints a prominent startup
+warning, and should always be paired with TLS (see Deployment below). The Docker
+deployment sets `GRC_WEB_HOST=0.0.0.0` explicitly so the published container port
+stays reachable from your LAN.
 
 What you can do in the browser:
 
@@ -545,10 +584,19 @@ Integrated Risk Management plugin on a real instance).
 # Terminal 1: start the mock simulator
 python -m src.integrations.servicenow.mock          # listens on 127.0.0.1:8095
 
-# Terminal 2: point the connector at it and sync both ways
-# (set GRC_SN_BASE_URL=http://127.0.0.1:8095 first; any username/password works)
+# Terminal 2: point the connector at it and sync both ways — env vars only,
+# no config-file edit needed (any username/password works against the mock)
+GRC_SN_ENABLED=true \
+GRC_SN_BASE_URL=http://127.0.0.1:8095 \
+GRC_SN_USERNAME=demo \
+GRC_SN_PASSWORD=demo \
 python -m src.cli sync-servicenow --direction both
 ```
+
+On Windows PowerShell, set the variables first instead of the inline form:
+`$env:GRC_SN_ENABLED="true"; $env:GRC_SN_BASE_URL="http://127.0.0.1:8095"; ...`.
+Alternatively edit `config/settings.yaml` (`servicenow.enabled: true`,
+`servicenow.base_url: http://127.0.0.1:8095`) — both paths are equivalent.
 
 - **Push** sends risks → `sn_risk_risk` and actions → `task` (table names are
   configurable); **pull** imports unmapped remote records back into the register.
@@ -566,9 +614,10 @@ python -m src.cli sync-servicenow --direction both
 The dashboard's **ServiceNow Sync** tab (Integration group) exposes the same
 surface: config-state chip, mapping counts, last-run summary, open-conflict
 count, run button with direction + dry-run, and the event log with visually
-distinct conflict rows. Credentials come from `GRC_SN_*` env vars only; the
-committed config carries empty defaults and `enabled: false`, so the rest of
-the dashboard needs none of it.
+distinct conflict rows. Credentials come from `GRC_SN_*` env vars only, and
+`GRC_SN_ENABLED=true` turns the integration on without any config-file edit;
+the committed config carries empty defaults and `enabled: false`, so the rest
+of the dashboard needs none of it.
 
 ## Configuration
 
@@ -595,9 +644,9 @@ no file edits needed when moving between machines:
 |----------|-----------|---------|
 | `GRC_DB_PATH` | SQLite database location | `data/grc.db` |
 | `GRC_BASALT_HOST` / `GRC_BASALT_PORT` | Local LLM endpoint | `127.0.0.1:18081` |
-| `GRC_WEB_HOST` / `GRC_WEB_PORT` | Dashboard bind address | `0.0.0.0:8090` |
+| `GRC_WEB_HOST` / `GRC_WEB_PORT` | Dashboard bind address (non-loopback binds print a no-auth startup warning) | `127.0.0.1:8090` |
 | `GRC_TLS_CERT` / `GRC_TLS_KEY` | Serve the dashboard over HTTPS (paths to cert/key files; both must be set and readable, otherwise it logs a warning and stays on plain HTTP) | unset — plain HTTP |
-| `GRC_SN_BASE_URL`, `GRC_SN_USERNAME`, `GRC_SN_PASSWORD`, `GRC_SN_TOKEN_URL`, `GRC_SN_CLIENT_ID`, `GRC_SN_CLIENT_SECRET` | ServiceNow sync endpoint + credentials (see ServiceNow Sync above) | integration disabled by default |
+| `GRC_SN_ENABLED`, `GRC_SN_BASE_URL`, `GRC_SN_USERNAME`, `GRC_SN_PASSWORD`, `GRC_SN_TOKEN_URL`, `GRC_SN_CLIENT_ID`, `GRC_SN_CLIENT_SECRET` | ServiceNow sync enable flag + endpoint + credentials (see ServiceNow Sync above) | integration disabled by default |
 
 ## Deployment on TrueNAS (Docker Compose)
 
@@ -665,4 +714,9 @@ enabled, so its dashboard is HTTPS-only.
 
 ## License
 
-MIT — use it, modify it, share it.
+The repository's code is MIT — use it, modify it, share it. The bundled
+framework catalogs are **not** covered by that license: each keeps its
+publisher's terms (CIS verbatim content is CC BY-NC-ND 4.0 — non-commercial,
+no derivatives; NIST content is public domain; ISO/BNM/MAS/PDPA content is
+original paraphrase). See [`NOTICE`](NOTICE) for the full breakdown before you
+redistribute or build on top of the catalogs.

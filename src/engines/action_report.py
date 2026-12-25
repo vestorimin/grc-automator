@@ -18,6 +18,8 @@ Honesty constraints carried from engines/corrective_actions.py (spec §3):
 - The disclaimer appears in every non-CSV format; CSV provenance lives in the
   filename (strictly tabular, no preamble block - same rule as the SoA and
   register CSVs).
+- PDF/DOCX carry a framework-attribution footer (QA FIX-5) when the caller
+  supplies catalog provenance for an assessment-scoped export.
 
 PDF column widths deviate from the spec's proposal for the Due column with
 measured justification (spec §6.2 implementation note): "YYYY-MM-DD (overdue)"
@@ -29,7 +31,7 @@ absorbs the difference. The sum stays 180mm <= 182mm usable width.
 import csv
 import io
 
-from .compliance_report import _latin1, _now_stamp
+from .compliance_report import _latin1, _now_stamp, _provenance_line
 
 CSV_COLUMNS = [
     "id",
@@ -130,8 +132,12 @@ def _summary_text(doc: dict) -> str:
     )
 
 
-def render_pdf(doc: dict) -> bytes:
-    """Corrective actions as PDF bytes."""
+def render_pdf(doc: dict, provenance: dict | None = None) -> bytes:
+    """Corrective actions as PDF bytes.
+
+    `provenance` (catalog metadata dict) stamps the attribution footer after
+    the disclaimer; None skips it gracefully (QA FIX-5).
+    """
     from fpdf import FPDF
 
     pdf = FPDF()
@@ -168,6 +174,10 @@ def render_pdf(doc: dict) -> bytes:
     pdf.ln(1)
     pdf.set_font("helvetica", "I", 8)
     pdf.multi_cell(0, 4.5, _latin1(doc["disclaimer"]), new_x="LMARGIN", new_y="NEXT")
+    footer = _provenance_line(provenance)
+    if footer:
+        pdf.set_font("helvetica", "", 7)
+        pdf.multi_cell(0, 4, _latin1(footer), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(3)
 
     # Per-action rows: data line + full-width audit text (never clipped).
@@ -213,8 +223,12 @@ def render_pdf(doc: dict) -> bytes:
     return bytes(pdf.output())
 
 
-def render_docx(doc: dict) -> bytes:
-    """Corrective actions as DOCX bytes."""
+def render_docx(doc: dict, provenance: dict | None = None) -> bytes:
+    """Corrective actions as DOCX bytes.
+
+    `provenance` (catalog metadata dict) stamps the attribution footer after
+    the disclaimer paragraph; None skips it gracefully (QA FIX-5).
+    """
     from docx import Document
     from docx.shared import Pt
 
@@ -225,6 +239,12 @@ def render_docx(doc: dict) -> bytes:
 
     document.add_paragraph(_summary_text(doc))
     document.add_paragraph(doc["disclaimer"])
+    footer = _provenance_line(provenance)
+    if footer:
+        para = document.add_paragraph(footer)
+        for run in para.runs:
+            run.font.size = Pt(8)
+            run.font.italic = True
 
     table = document.add_table(rows=1, cols=7)
     table.style = "Table Grid"

@@ -34,8 +34,11 @@ reporting:
 
 web:
   # Web dashboard + JSON API (python -m src.cli serve, or the Docker image).
-  host: 0.0.0.0        # listen on all interfaces; set GRC_WEB_HOST to restrict
-  port: 8090           # override at runtime with GRC_WEB_PORT
+  # Loopback only by default — the dashboard has no authentication. To expose
+  # it on a LAN set GRC_WEB_HOST=0.0.0.0 (a startup warning is printed); the
+  # Docker deployment does exactly that via docker-compose.yml.
+  host: 127.0.0.1        # loopback only; set GRC_WEB_HOST=0.0.0.0 to expose on LAN
+  port: 8090             # override at runtime with GRC_WEB_PORT
 
 servicenow:
   # Demo ServiceNow Table API integration (docs/specs/servicenow-sync.md).

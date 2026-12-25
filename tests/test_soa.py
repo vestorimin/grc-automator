@@ -12,6 +12,7 @@ import os
 import re
 import tempfile
 import zipfile
+import zlib
 from datetime import datetime
 from pathlib import Path
 
@@ -274,6 +275,26 @@ def _create(soa_api, name, framework="iso27001"):
     return resp.json()
 
 
+# QA FIX-5: footer extraction helpers. fpdf2 compresses page content streams,
+# so the attribution line is only visible after zlib-decoding each stream;
+# DOCX stores body text as UTF-8 XML inside the zip container.
+def _pdf_has_footer(pdf: bytes) -> bool:
+    for m in re.finditer(rb"stream\r?\n(.*?)endstream", pdf, re.DOTALL):
+        try:
+            dec = zlib.decompress(m.group(1))
+        except zlib.error:
+            continue
+        if "Framework content" in dec.decode("latin-1", errors="replace"):
+            return True
+    return False
+
+
+def _docx_has_footer(docx: bytes) -> bool:
+    with zipfile.ZipFile(io.BytesIO(docx)) as zf:
+        xml = zf.read("word/document.xml").decode("utf-8")
+    return "Framework content" in xml
+
+
 def test_soa_json_round_trip(soa_api):
     aid = _create(soa_api, "SoA round trip")["id"]
     states = [
@@ -317,18 +338,24 @@ def test_soa_exports(soa_api):
     assert r.headers["content-type"].startswith("text/csv")
     assert f"soa_iso27001_soa_exports.csv" in r.headers["content-disposition"]
     assert len(r.text.splitlines()) == 94
+    # QA FIX-5/FIX-6: CSV stays strictly tabular — the attribution footer is
+    # PDF/DOCX-only, so no banner row may appear here.
+    assert "Framework content" not in r.text
 
     r = soa_api.get(f"/api/assessments/{aid}/soa.pdf")
     assert r.status_code == 200
     assert r.headers["content-type"] == "application/pdf"
     assert r.content.startswith(b"%PDF")
     assert "soa_iso27001_soa_exports.pdf" in r.headers["content-disposition"]
+    # QA FIX-5: framework content is cited -> attribution footer must be present.
+    assert _pdf_has_footer(r.content)
 
     r = soa_api.get(f"/api/assessments/{aid}/soa.docx")
     assert r.status_code == 200
     assert "wordprocessingml" in r.headers["content-type"]
     assert r.content.startswith(b"PK")
     assert "soa_iso27001_soa_exports.docx" in r.headers["content-disposition"]
+    assert _docx_has_footer(r.content)
 
 
 def test_soa_non_iso_is_400_on_every_endpoint(soa_api):
@@ -426,6 +453,8 @@ def test_soa_cli_pdf_custom_out(cli_env, monkeypatch):
                      ["soa", str(cli_env["iso_id"]), "--format", "pdf", "--out", str(out)])
     assert result.exit_code == 0, result.output or result.exception
     assert out.read_bytes().startswith(b"%PDF")
+    # QA FIX-5: the CLI stamps the same attribution footer as the web endpoint.
+    assert _pdf_has_footer(out.read_bytes())
 
 
 def test_soa_cli_docx_contains_disclaimer(cli_env, monkeypatch):
@@ -437,6 +466,8 @@ def test_soa_cli_docx_contains_disclaimer(cli_env, monkeypatch):
     with zipfile.ZipFile(docxs[0]) as zf:
         xml = zf.read("word/document.xml").decode("utf-8")
     assert "working draft" in xml
+    # QA FIX-5: disclaimer and attribution footer coexist in the DOCX body.
+    assert _docx_has_footer(docxs[0].read_bytes())
 
 
 def test_soa_cli_non_iso_exits_2(cli_env, monkeypatch):

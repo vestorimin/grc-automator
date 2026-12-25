@@ -18,6 +18,7 @@ import os
 import re
 import tempfile
 import zipfile
+import zlib
 from pathlib import Path
 
 import pytest
@@ -334,6 +335,26 @@ def test_empty_filter_is_200_with_total_zero(export_api, seeded):
     assert doc["scope"] == {"assessment_id": seeded["empty"]["id"]}
 
 
+# QA FIX-5: footer extraction helpers. fpdf2 compresses page content streams,
+# so the attribution line is only visible after zlib-decoding each stream;
+# DOCX stores body text as UTF-8 XML inside the zip container.
+def _pdf_has_footer(pdf: bytes) -> bool:
+    for m in re.finditer(rb"stream\r?\n(.*?)endstream", pdf, re.DOTALL):
+        try:
+            dec = zlib.decompress(m.group(1))
+        except zlib.error:
+            continue
+        if "Framework content" in dec.decode("latin-1", errors="replace"):
+            return True
+    return False
+
+
+def _docx_has_footer(docx: bytes) -> bool:
+    with zipfile.ZipFile(io.BytesIO(docx)) as zf:
+        xml = zf.read("word/document.xml").decode("utf-8")
+    return "Framework content" in xml
+
+
 def test_file_endpoints_content_types_and_filenames(export_api, seeded):
     r = export_api.get("/api/risk-export.csv")
     assert r.status_code == 200
@@ -350,17 +371,34 @@ def test_file_endpoints_content_types_and_filenames(export_api, seeded):
     assert r.headers["content-type"] == "application/pdf"
     assert r.content.startswith(b"%PDF")
     assert 'filename="risk_register.pdf"' in r.headers["content-disposition"]
+    # QA FIX-5: whole-register export cites no single framework -> no footer.
+    assert not _pdf_has_footer(r.content)
 
     r = export_api.get("/api/risk-export.docx")
     assert r.status_code == 200
     assert "wordprocessingml" in r.headers["content-type"]
     assert r.content.startswith(b"PK")
     assert 'filename="risk_register.docx"' in r.headers["content-disposition"]
+    assert not _docx_has_footer(r.content)
 
     # Filtered filename records the scope (no date stamp in HTTP filenames).
     r = export_api.get(f"/api/risk-export.csv?assessment_id={seeded['iso']['id']}")
     expected = f'filename="risk_register_assessment{seeded["iso"]["id"]}.csv"'
     assert expected in r.headers["content-disposition"]
+
+    # QA FIX-5: assessment-scoped PDF/DOCX cite the framework -> attribution
+    # footer present; CSV stays strictly tabular (no banner row).
+    aid = seeded["iso"]["id"]
+    r = export_api.get(f"/api/risk-export.pdf?assessment_id={aid}")
+    assert r.status_code == 200
+    assert _pdf_has_footer(r.content)
+
+    r = export_api.get(f"/api/risk-export.docx?assessment_id={aid}")
+    assert r.status_code == 200
+    assert _docx_has_footer(r.content)
+
+    r = export_api.get(f"/api/risk-export.csv?assessment_id={aid}")
+    assert "Framework content" not in r.text
 
 
 # ---------------------------------------------------------------------------
@@ -474,6 +512,18 @@ def test_cli_docx_contains_disclaimer(cli_env, monkeypatch):
     with zipfile.ZipFile(docxs[0]) as zf:
         xml = zf.read("word/document.xml").decode("utf-8")
     assert "working draft" in xml
+    # QA FIX-5: whole register (no --assessment) cites no framework -> no footer.
+    assert not _docx_has_footer(docxs[0].read_bytes())
+
+
+def test_cli_pdf_assessment_carries_footer(cli_env, monkeypatch):
+    """QA FIX-5: --assessment scopes a known catalog -> attribution footer."""
+    out = cli_env["workdir"] / "scoped.pdf"
+    result = _invoke(cli_env, monkeypatch,
+                     ["risk-export", "--assessment", str(cli_env["aid"]),
+                      "--format", "pdf", "--out", str(out)])
+    assert result.exit_code == 0, result.output or result.exception
+    assert _pdf_has_footer(out.read_bytes())
 
 
 def test_cli_unknown_assessment_exits_1(cli_env, monkeypatch):

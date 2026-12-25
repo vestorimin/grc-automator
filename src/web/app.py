@@ -1002,11 +1002,13 @@ def delete_state(assessment_id: int, control_id: str) -> None:
 # Statement of Applicability (ISO/IEC 27001 only — clause 6.1.3(d) artifact)
 # ---------------------------------------------------------------------------
 
-def _soa_doc(session, assessment_id: int) -> tuple[dict, Assessment]:
+def _soa_doc(session, assessment_id: int) -> tuple[dict, Assessment, dict | None]:
     """Build the SoA document for an assessment.
 
     404 for unknown assessments; 400 for non-ISO frameworks — generating an
     "SoA" for another standard would misrepresent the artifact (spec §5.1).
+    Returns (doc, assessment, provenance); provenance feeds the PDF/DOCX
+    attribution footer (QA FIX-5) and is None-safe for CSV consumers.
     """
     assessment = _assessment_or_404(session, assessment_id)
     catalog = _state["catalogs"][assessment.framework]
@@ -1014,7 +1016,8 @@ def _soa_doc(session, assessment_id: int) -> tuple[dict, Assessment]:
         doc = soa.soa_document(assessment, catalog, _states_dict(session, assessment.id))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return doc, assessment
+    provenance = compliance_report.provenance_from_catalog(catalog)
+    return doc, assessment, provenance
 
 
 @app.get("/api/assessments/{assessment_id}/soa")
@@ -1022,7 +1025,7 @@ def soa_json(assessment_id: int) -> dict:
     """SoA document as JSON: one row per catalog control, pending decisions explicit."""
     _ensure_initialized()
     with _session() as session:
-        doc, _ = _soa_doc(session, assessment_id)
+        doc, _, _ = _soa_doc(session, assessment_id)
         return doc
 
 
@@ -1030,7 +1033,7 @@ def soa_json(assessment_id: int) -> dict:
 def soa_export_csv(assessment_id: int) -> Response:
     _ensure_initialized()
     with _session() as session:
-        doc, assessment = _soa_doc(session, assessment_id)
+        doc, assessment, _ = _soa_doc(session, assessment_id)
         filename = f"soa_{_slug(assessment.framework)}_{_slug(assessment.name)}.csv"
     return Response(
         content=soa_report.render_csv(doc),
@@ -1043,10 +1046,10 @@ def soa_export_csv(assessment_id: int) -> Response:
 def soa_export_pdf(assessment_id: int) -> Response:
     _ensure_initialized()
     with _session() as session:
-        doc, assessment = _soa_doc(session, assessment_id)
+        doc, assessment, provenance = _soa_doc(session, assessment_id)
         filename = f"soa_{_slug(assessment.framework)}_{_slug(assessment.name)}.pdf"
     return Response(
-        content=soa_report.render_pdf(doc),
+        content=soa_report.render_pdf(doc, provenance=provenance),
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
@@ -1056,10 +1059,10 @@ def soa_export_pdf(assessment_id: int) -> Response:
 def soa_export_docx(assessment_id: int) -> Response:
     _ensure_initialized()
     with _session() as session:
-        doc, assessment = _soa_doc(session, assessment_id)
+        doc, assessment, provenance = _soa_doc(session, assessment_id)
         filename = f"soa_{_slug(assessment.framework)}_{_slug(assessment.name)}.docx"
     return Response(
-        content=soa_report.render_docx(doc),
+        content=soa_report.render_docx(doc, provenance=provenance),
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
@@ -1561,6 +1564,23 @@ def _risk_export_doc(session, assessment_id: int | None) -> dict:
     return risk_export.register_document(entries, scope_assessment_id=assessment_id)
 
 
+def _export_provenance(session, assessment_id: int | None) -> dict | None:
+    """Framework attribution metadata for export footers (QA FIX-5).
+
+    Shared by the risk-export and corrective-actions PDF/DOCX endpoints.
+    Returns provenance when the assessment's framework is a known catalog;
+    None for whole-register exports (no framework in scope) or legacy
+    free-text framework keys — the renderers skip stamping on None.
+    """
+    if assessment_id is None:
+        return None
+    assessment = _assessment_or_404(session, assessment_id)
+    catalog = _state["catalogs"].get(assessment.framework)
+    if catalog is None:
+        return None  # legacy free-text framework key: skip stamping
+    return compliance_report.provenance_from_catalog(catalog)
+
+
 def _risk_export_filename(ext: str, assessment_id: int | None) -> str:
     if assessment_id is not None:
         return f"risk_register_assessment{assessment_id}.{ext}"
@@ -1593,9 +1613,10 @@ def risk_export_pdf(assessment_id: int | None = None) -> Response:
     _ensure_initialized()
     with _session() as session:
         doc = _risk_export_doc(session, assessment_id)
+        provenance = _export_provenance(session, assessment_id)
         filename = _risk_export_filename("pdf", assessment_id)
     return Response(
-        content=risk_report.render_pdf(doc),
+        content=risk_report.render_pdf(doc, provenance=provenance),
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
@@ -1606,9 +1627,10 @@ def risk_export_docx(assessment_id: int | None = None) -> Response:
     _ensure_initialized()
     with _session() as session:
         doc = _risk_export_doc(session, assessment_id)
+        provenance = _export_provenance(session, assessment_id)
         filename = _risk_export_filename("docx", assessment_id)
     return Response(
-        content=risk_report.render_docx(doc),
+        content=risk_report.render_docx(doc, provenance=provenance),
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
@@ -1742,9 +1764,10 @@ def corrective_actions_pdf(assessment_id: int | None = None) -> Response:
     _ensure_initialized()
     with _session() as session:
         doc = _action_export_doc(session, assessment_id)
+        provenance = _export_provenance(session, assessment_id)  # shared helper (QA FIX-5)
         filename = _action_export_filename("pdf", assessment_id)
     return Response(
-        content=action_report.render_pdf(doc),
+        content=action_report.render_pdf(doc, provenance=provenance),
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
@@ -1755,9 +1778,10 @@ def corrective_actions_docx(assessment_id: int | None = None) -> Response:
     _ensure_initialized()
     with _session() as session:
         doc = _action_export_doc(session, assessment_id)
+        provenance = _export_provenance(session, assessment_id)  # shared helper (QA FIX-5)
         filename = _action_export_filename("docx", assessment_id)
     return Response(
-        content=action_report.render_docx(doc),
+        content=action_report.render_docx(doc, provenance=provenance),
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

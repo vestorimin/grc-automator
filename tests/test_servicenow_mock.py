@@ -182,6 +182,27 @@ class TestConfigGate:
         assert settings["servicenow"]["base_url"] == "http://127.0.0.1:8095"
         assert settings["servicenow"]["password"] == "from-env"
 
+    def test_env_override_enables_integration(self, monkeypatch):
+        # QA FIX-2: GRC_SN_ENABLED turns the gate on without editing YAML;
+        # bool overrides coerce from truthy/falsy words, not raw strings.
+        monkeypatch.setenv("GRC_SN_ENABLED", "true")
+        settings = load_settings()
+        assert settings["servicenow"]["enabled"] is True
+
+    def test_env_override_bool_rejects_garbage(self, monkeypatch):
+        # A typo'd flag must fail loudly rather than silently disable sync.
+        monkeypatch.setenv("GRC_SN_ENABLED", "banana")
+        with pytest.raises(ValueError) as excinfo:
+            load_settings()
+        assert "boolean" in str(excinfo.value)
+
+    def test_env_override_int_still_coerces(self, monkeypatch):
+        # Regression guard: the bool branch must not swallow int overrides
+        # (bool is a subclass of int, so order matters).
+        monkeypatch.setenv("GRC_WEB_PORT", "9999")
+        settings = load_settings()
+        assert settings["web"]["port"] == 9999
+
     def test_require_client_refuses_when_disabled(self):
         with pytest.raises(ServiceNowNotConfigured) as excinfo:
             require_client({"servicenow": {"enabled": False, "base_url": ""}})

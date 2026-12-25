@@ -27,6 +27,11 @@ services:
     environment:
       GRC_BASALT_HOST: ${GRC_BASALT_HOST:-127.0.0.1}
       GRC_BASALT_PORT: ${GRC_BASALT_PORT:-18081}
+      # The container must listen on all interfaces for the published port
+      # ("8090:8090") to be reachable from the LAN — the app default is
+      # loopback-only. The no-auth startup warning is expected here; enable
+      # TLS below and keep the NAS firewall tight.
+      GRC_WEB_HOST: 0.0.0.0
       # HTTPS (optional): set both vars to cert/key paths inside the container
       # and mount them read-only — typically via docker-compose.override.yml:
       #   environment:

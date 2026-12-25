@@ -1,0 +1,47 @@
+GRC Automator — Licensing Notice
+================================
+
+This repository contains two distinct bodies of content under different terms.
+Read both sections before redistributing, forking commercially, or bundling any
+part of this project into a product.
+
+1. Repository code — MIT
+------------------------
+
+All source code in this repository (Python modules, CLI, web dashboard, tests,
+Docker files, documentation) is licensed under the MIT license. See LICENSE for
+the full text: use it, modify it, share it.
+
+2. Bundled framework catalogs — publisher terms apply
+-----------------------------------------------------
+
+The YAML files under frameworks/ reproduce or paraphrase third-party standards.
+The MIT license above does NOT extend to that content. Each catalog's header
+records its publisher, verification date and licensing stance; the summary:
+
+  - NIST (CSF 2.0, AI RMF 1.0, GenAI Profile, SP 800-53 Rev 5): US Government
+    work — public domain. Statements reproduced verbatim from official sources.
+
+  - CIS Controls v8: safeguard and control statements are reproduced VERBATIM
+    under Center for Internet Security's CC BY-NC-ND 4.0 license (non-member
+    terms). That means: attribution required, NON-COMMERCIAL use only, NO
+    derivative works, and commercial use requires prior approval from CIS.
+    Attribution text travels with frameworks/cis_controls.yaml.
+
+  - ISO/IEC 27001:2022 and ISO/IEC 42001:2023: proprietary. Clause IDs and
+    titles are used as factual identifiers only; all descriptions are original
+    paraphrases — no verbatim standard text is reproduced.
+
+  - BNM RMiT (Bank Negara Malaysia): Crown copyright. Clause IDs and types are
+    factual identifiers; requirement statements are original paraphrases.
+
+  - MAS TRM (Monetary Authority of Singapore): MAS copyright. IDs and titles
+    are factual identifiers; requirement statements are original paraphrases.
+
+  - PDPA (Act 709, Malaysia, as amended): statutory text is paraphrased only;
+    section numbers are factual identifiers. No verbatim quotation of the Act
+    or its regulations.
+
+If you redistribute this repository or derived catalogs, keep this NOTICE and
+each catalog's header intact, and honour the CIS terms above — in particular,
+do not use CIS content commercially without CIS approval.

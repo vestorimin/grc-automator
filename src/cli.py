@@ -14,7 +14,7 @@ from .ai.client import BasaltClient
 from .ai.grc_assistant import GrcAssistant
 from .engines import evidence_pack, gap_analyzer, mapper
 from .engines import probes
-from .engines import action_report, calendar as calendar_engine, corrective_actions, incidents as incidents_engine, risk_export, risk_register, risk_report, risk_scorer, soa, soa_report
+from .engines import action_report, calendar as calendar_engine, compliance_report, corrective_actions, incidents as incidents_engine, risk_export, risk_register, risk_report, risk_scorer, soa, soa_report
 from .engines import tpsa as tpsa_engine
 from .models.db import (
     Assessment,
@@ -1449,7 +1449,11 @@ def soa_command(assessment_id: int, fmt: str | None, out_path: str | None, summa
         return
 
     renderer = {"csv": soa_report.render_csv, "pdf": soa_report.render_pdf, "docx": soa_report.render_docx}[fmt]
-    data = renderer(doc)
+    if fmt == "csv":
+        data = renderer(doc)  # strictly tabular (QA FIX-6): no footer in CSV
+    else:
+        # QA FIX-5: PDF/DOCX carry the framework attribution footer.
+        data = renderer(doc, provenance=compliance_report.provenance_from_catalog(catalog))
     if out_path is None:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
         out_path = f"soa_{_slug(assessment.name)}_{stamp}.{fmt}"
@@ -1486,11 +1490,19 @@ def risk_export_command(assessment_id: int | None, fmt: str | None, out_path: st
     session = get_session(engine)
     try:
         assessment_name = None
+        provenance = None
         if assessment_id is not None:
             assessment = session.get(Assessment, assessment_id)
             if assessment is None:
                 raise click.ClickException(f"assessment {assessment_id} not found")
             assessment_name = assessment.name
+            try:
+                # QA FIX-5: attribute exports to the framework when one is in scope.
+                provenance = compliance_report.provenance_from_catalog(
+                    load_framework(assessment.framework)
+                )
+            except KeyError:
+                provenance = None  # legacy free-text framework key: skip stamping
         query = session.query(RiskEntry).order_by(RiskEntry.created_at.desc())
         if assessment_id is not None:
             query = query.filter(RiskEntry.assessment_id == assessment_id)
@@ -1549,7 +1561,12 @@ def risk_export_command(assessment_id: int | None, fmt: str | None, out_path: st
         return
 
     renderer = {"csv": risk_report.render_csv, "pdf": risk_report.render_pdf, "docx": risk_report.render_docx}[fmt]
-    data = renderer(doc)
+    if fmt == "csv":
+        data = renderer(doc)  # strictly tabular (QA FIX-6): no footer in CSV
+    else:
+        # QA FIX-5: PDF/DOCX carry the framework attribution footer when an
+        # assessment is in scope; whole-register exports have no framework.
+        data = renderer(doc, provenance=provenance)
     if out_path is None:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
         stem = f"risk_register_{_slug(assessment_name)}" if assessment_name else "risk_register"
@@ -1587,11 +1604,19 @@ def action_export_command(assessment_id: int | None, fmt: str | None, out_path: 
     session = get_session(engine)
     try:
         assessment_name = None
+        provenance = None
         if assessment_id is not None:
             assessment = session.get(Assessment, assessment_id)
             if assessment is None:
                 raise click.ClickException(f"assessment {assessment_id} not found")
             assessment_name = assessment.name
+            try:
+                # QA FIX-5: attribute exports to the framework when one is in scope.
+                provenance = compliance_report.provenance_from_catalog(
+                    load_framework(assessment.framework)
+                )
+            except KeyError:
+                provenance = None  # legacy free-text framework key: skip stamping
         query = (
             session.query(CorrectiveAction, RiskEntry)
             .join(RiskEntry, CorrectiveAction.risk_id == RiskEntry.id)
@@ -1644,7 +1669,12 @@ def action_export_command(assessment_id: int | None, fmt: str | None, out_path: 
         return
 
     renderer = {"csv": action_report.render_csv, "pdf": action_report.render_pdf, "docx": action_report.render_docx}[fmt]
-    data = renderer(doc)
+    if fmt == "csv":
+        data = renderer(doc)  # strictly tabular (QA FIX-6): no footer in CSV
+    else:
+        # QA FIX-5: PDF/DOCX carry the framework attribution footer when an
+        # assessment is in scope; whole-register exports have no framework.
+        data = renderer(doc, provenance=provenance)
     if out_path is None:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
         stem = f"corrective_actions_{_slug(assessment_name)}" if assessment_name else "corrective_actions"

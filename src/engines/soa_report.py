@@ -11,12 +11,14 @@ Honesty constraints carried from engines/soa.py:
   invented text (CSV keeps empty cells so nothing can be mistaken for recorded).
 - Pending-decision rows say so; they are never presented as applied/excluded.
 - The scope note and disclaimer appear in every non-CSV format.
+- PDF/DOCX carry a framework-attribution footer (QA FIX-5) when the caller
+  supplies catalog provenance; CSV stays strictly tabular (FIX-6 option b).
 """
 
 import csv
 import io
 
-from .compliance_report import _latin1, _now_stamp
+from .compliance_report import _latin1, _now_stamp, _provenance_line
 
 CSV_COLUMNS = [
     "control_id",
@@ -72,8 +74,12 @@ def _scope_note_lines(doc: dict) -> list[str]:
     return lines
 
 
-def render_pdf(doc: dict) -> bytes:
-    """Statement of Applicability as PDF bytes."""
+def render_pdf(doc: dict, provenance: dict | None = None) -> bytes:
+    """Statement of Applicability as PDF bytes.
+
+    `provenance` (catalog metadata dict) stamps the attribution footer after
+    the disclaimer; None skips it gracefully (QA FIX-5).
+    """
     from fpdf import FPDF
 
     assessment = doc["assessment"]
@@ -131,6 +137,10 @@ def render_pdf(doc: dict) -> bytes:
     pdf.ln(1)
     pdf.set_font("helvetica", "I", 8)
     pdf.multi_cell(0, 4.5, _latin1(doc["disclaimer"]), new_x="LMARGIN", new_y="NEXT")
+    footer = _provenance_line(provenance)
+    if footer:
+        pdf.set_font("helvetica", "", 7)
+        pdf.multi_cell(0, 4, _latin1(footer), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(3)
 
     # Per-control rows: data line + full-width justification (never clipped).
@@ -171,8 +181,12 @@ def render_pdf(doc: dict) -> bytes:
     return bytes(pdf.output())
 
 
-def render_docx(doc: dict) -> bytes:
-    """Statement of Applicability as DOCX bytes."""
+def render_docx(doc: dict, provenance: dict | None = None) -> bytes:
+    """Statement of Applicability as DOCX bytes.
+
+    `provenance` (catalog metadata dict) stamps the attribution footer after
+    the disclaimer paragraph; None skips it gracefully (QA FIX-5).
+    """
     from docx import Document
     from docx.shared import Pt
 
@@ -193,6 +207,12 @@ def render_docx(doc: dict) -> bytes:
         f"inclusion justifications missing: {s['justification_missing']}"
     )
     document.add_paragraph(doc["disclaimer"])
+    footer = _provenance_line(provenance)
+    if footer:
+        para = document.add_paragraph(footer)
+        for run in para.runs:
+            run.font.size = Pt(8)
+            run.font.italic = True
 
     table = document.add_table(rows=1, cols=5)
     table.style = "Table Grid"

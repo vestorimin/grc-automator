@@ -58,6 +58,53 @@ def _now_stamp() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
+def provenance_from_catalog(catalog) -> dict:
+    """Attribution fields from a loaded FrameworkCatalog (QA FIX-5).
+
+    Duck-typed so this module stays free of model imports; the shape matches
+    FrameworkCatalog's publisher/version/license/verified_date metadata.
+    """
+    return {
+        "name": getattr(catalog, "name", ""),
+        "version": str(getattr(catalog, "version", "") or ""),
+        "publisher": getattr(catalog, "publisher", ""),
+        "license": getattr(catalog, "license", ""),
+        "verified_date": str(getattr(catalog, "verified_date", "") or ""),
+    }
+
+
+def _provenance_line(provenance: dict | None) -> str | None:
+    """Build the framework-attribution footer line; None when nothing is recorded.
+
+    QA FIX-5: exports citing framework content must carry citable provenance -
+    publisher, version, license and verification date as recorded by the catalog
+    loader. Fields appear only when the catalog records them (an incomplete
+    catalog never fabricates attribution), and an empty/absent provenance
+    returns None so callers skip the footer gracefully.
+    """
+    if not provenance:
+        return None
+    parts = []
+    name = str(provenance.get("name") or "").strip()
+    version = str(provenance.get("version") or "").strip()
+    publisher = str(provenance.get("publisher") or "").strip()
+    license_ = str(provenance.get("license") or "").strip()
+    verified = str(provenance.get("verified_date") or "").strip()
+    if not any((name, version, publisher, license_, verified)):
+        return None
+    head = name or "Framework"
+    if version:
+        head = f"{head} v{version}"
+    parts.append(head)
+    if publisher:
+        parts.append(publisher)
+    if license_:
+        parts.append(f"license: {license_}")
+    if verified:
+        parts.append(f"catalog verified {verified}")
+    return "Framework content: " + " · ".join(parts)
+
+
 def render_csv(entries: list[dict]) -> str:
     """Flat one-row-per-assessment CSV (spreadsheet-friendly, no comments)."""
     buf = io.StringIO(newline="")
