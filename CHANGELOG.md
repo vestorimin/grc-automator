@@ -3,6 +3,41 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.23.0] — 2026-12-25
+
+Crosswalk expansion — seven candidate framework pairs with validation tooling
+(`docs/specs/crosswalk-expansion.md`). Data-only: zero engine/API/UI changes.
+
+### Added
+- **Seven curated crosswalk files** (114 new candidate pairs), growing coverage
+  from 2 pairs / 23 entries to 9 pairs / 137 entries: iso42001 → iso27001 (24),
+  mas-trm → bnm-rmit (22), iso27001 → cis-controls (16), nist-ai-rmf →
+  iso42001 (16), iso27001 → nist-csf (15), iso27001 → nist-sp800-53 (14),
+  pdpa → mas-trm (7). ISO 27001 becomes the hub of the map; two chains form —
+  AI governance nist-ai-rmf → iso42001 → iso27001, and the Malaysia stack
+  pdpa → mas-trm → bnm-rmit.
+- **`scripts/validate_crosswalks.py`** dev tool (stdlib + existing deps): schema
+  and ID resolution against all ten catalogs; the A.5.7/bnm-rmit pins; comment
+  honesty (exclusion notes may cite only real catalog IDs); and the
+  verification-refs invariant (candidate ⇒ no `verified_against`; verified ⇒
+  refs present), durable across future SME review flips.
+
+### Notes
+- All 114 new entries are `verification: candidate` with **no**
+  `verified_against` — a file without a review record claims none; the UI shows
+  an explicit candidate badge. The only equivalence claims are the three
+  strongest overlaps (A.5.15 → AC-3, A.8.13 → CP-9, A.8.13 → PR.DS-11);
+  everything else is `partial`. Rationales are original prose; no verbatim
+  statutory or standard text anywhere.
+- Drafting checks caught and fixed a dead entry (`'9.3'` → `'9.3.1'`; the
+  iso42001 catalog uses sub-clause granularity) and exclusion comments citing
+  nonexistent IDs (`9.2`, `10.5`) — repointed to real ones.
+- Suite: **586 passed** unchanged (temp DB). Pins preserved: A.5.7 unmapped,
+  bnm-rmit source only in the shipped file, nothing targets bnm-rmit 8.1,
+  `links[0] = 8.1 → A.5.4`. SoA generation stays ISO 27001-only; the unified
+  maturity view stays a labeled keyword-theme heuristic, not equivalence. Zero
+  new dependencies; dashboard stays offline and CSP-safe.
+
 ## [0.22.0] — 2026-12-25
 
 Policy hub — human-recorded policy register with honest review state
@@ -628,6 +663,7 @@ QA hardening pass — all eight findings from the independent v0.16 audit closed
   scorer, TPSA third-party assessment workflow, local-LLM AI assistant,
   CLI toolkit.
 
+[0.23.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.23.0
 [0.22.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.22.0
 [0.21.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.21.0
 [0.20.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.20.0
