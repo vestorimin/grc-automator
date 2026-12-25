@@ -36,6 +36,23 @@ function shortLabel(text, max = 16) {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
+// Two-line axis labels: split at word boundaries near `width` chars, maximum two
+// lines; overflow is ellipsised on the second line. Chart.js tick callbacks accept
+// arrays for multi-line ticks (docs/specs/dashboard-chart-polish.md §2).
+function wrapLabel(text, width = 30) {
+  if (text.length <= width) return text;
+  const words = String(text).split(" ");
+  let line1 = "";
+  let i = 0;
+  while (i < words.length && (!line1 || line1.length + 1 + words[i].length <= width)) {
+    line1 = line1 ? `${line1} ${words[i]}` : words[i];
+    i += 1;
+  }
+  const rest = words.slice(i).join(" ");
+  if (!rest) return [line1]; // a single very long word — nothing to wrap at
+  return [line1, rest.length > width ? `${rest.slice(0, width - 1).trimEnd()}…` : rest];
+}
+
 // Display labels for risk register statuses.
 const RISK_STATUS_LABELS = { open: "Open", treating: "Treating", accepted: "Accepted", closed: "Closed" };
 function riskStatusLabel(status) { return RISK_STATUS_LABELS[String(status).toLowerCase()] || String(status); }
@@ -276,6 +293,7 @@ async function loadFrameworks() {
     }
   }
   renderFrameworkCards();
+  renderChatExamples();
 }
 
 async function loadAssessments() {
@@ -792,8 +810,9 @@ function renderGroupBars(gap) {
       indexAxis: "y",
       scales: {
         x: { min: 0, max: 100, title: { display: true, text: "weighted coverage %" } },
-        // Long group names are truncated on the axis; the tooltip shows the full name.
-        y: { ticks: { callback(value) { return shortLabel(this.getLabelForValue(value), 24); } } },
+        // Long group names wrap to two lines at word boundaries; the tooltip still
+        // carries the full name (docs/specs/dashboard-chart-polish.md §2).
+        y: { ticks: { callback(value) { return wrapLabel(this.getLabelForValue(value)); } } },
       },
       plugins: {
         legend: { display: false },
@@ -805,7 +824,17 @@ function renderGroupBars(gap) {
 
 function renderMaturityRadar(maturity) {
   const domains = maturity.domains.filter((d) => d.score !== null);
-  $("#radar-empty").hidden = domains.length > 0;
+  // A radar needs at least three axes to read as one — below that it collapses to
+  // a sliver that implies more than it shows (docs/specs/dashboard-chart-polish.md §3).
+  const drawn = domains.length >= 3;
+  $("#radar-empty").hidden = drawn;
+  $("#chart-maturity-radar").hidden = !drawn;
+  if (!drawn) {
+    $("#radar-empty").textContent = domains.length === 0
+      ? "Select an assessment with declared control states to see maturity by domain."
+      : "The radar needs at least three scored domains — declare more control states to draw it. The Domains table lists what is scored so far.";
+    if (charts["chart-maturity-radar"]) { charts["chart-maturity-radar"].destroy(); delete charts["chart-maturity-radar"]; }
+  }
   $("#radar-title").textContent = `Maturity by domain — ${maturity.framework_name} (current vs target)`;
 
   // Domain table (also the drill-down entry point).
@@ -827,7 +856,7 @@ function renderMaturityRadar(maturity) {
     tbody.appendChild(tr);
   }
 
-  if (!domains.length) return;
+  if (!drawn) return; // empty note + domain table above are the honest view
   makeChart("chart-maturity-radar", {
     type: "radar",
     data: {
@@ -3466,6 +3495,27 @@ $("#btn-summary").addEventListener("click", async () => {
 // AI chat tab
 // ---------------------------------------------------------------------------
 
+// Example prompt chips: one per loaded framework, phrased as neutral catalog
+// questions. /api/chat grounds answers in catalog excerpts only — never workspace
+// data — so examples must be answerable from catalog content (docs/specs/
+// dashboard-chart-polish.md §5). Clicking fills the question box; no auto-submit.
+function renderChatExamples() {
+  const wrap = $("#chat-examples");
+  wrap.innerHTML = "";
+  for (const fw of state.frameworks) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip";
+    chip.textContent = `What does ${fw.name} say about access control?`;
+    chip.addEventListener("click", () => {
+      const question = $("#chat-question");
+      question.value = chip.textContent;
+      question.focus();
+    });
+    wrap.appendChild(chip);
+  }
+}
+
 $("#chat-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const question = $("#chat-question").value.trim();
@@ -4679,6 +4729,16 @@ async function loadEvTrend() {
     return;
   }
   const points = data.points || [];
+  // Zero observations: hide the canvas and show the honest empty note instead of
+  // an empty framed chart (docs/specs/dashboard-chart-polish.md §6).
+  if (!points.length) {
+    if (charts["ev-trend-chart"]) { charts["ev-trend-chart"].destroy(); delete charts["ev-trend-chart"]; }
+    $("#ev-trend-chart").hidden = true;
+    $("#ev-trend-empty").hidden = false;
+    return;
+  }
+  $("#ev-trend-chart").hidden = false;
+  $("#ev-trend-empty").hidden = true;
   const labels = points.map((p) => evFormatTime(p.observed_at));
   const values = points.map((p) => evNumeric(probeKey, p.value));
   const colors = points.map((p) => EV_POINT_COLORS[p.status] || "#6b7690");

@@ -346,6 +346,9 @@ canvas { max-height: 340px; }
 .table.compact td, .table.compact th { padding: 5px 8px; font-size: 12.5px; }
 
 .table tbody tr.clickable { cursor: pointer; }
+/* Clickable rows get a stronger hover tint than static ones, so interactivity is
+   signalled before the click (docs/specs/dashboard-chart-polish.md §4). */
+.table tbody tr.clickable:hover td { background: rgba(79, 142, 247, 0.1); }
 
 /* Calendar rows whose computed next-due is within 30 days (spec §7). Amber tint,
    same palette as the "partial"/"pending" badges — a soft attention cue, not an alert. */

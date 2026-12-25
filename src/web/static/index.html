@@ -767,6 +767,8 @@
           <button type="submit" class="btn primary" id="chat-ask">Ask</button>
         </form>
         <textarea id="chat-question" rows="3" placeholder="e.g. Which ISO 27001 controls support access control for a cloud migration?"></textarea>
+        <div id="chat-examples" class="chip-row"></div>
+        <p class="hint">Example prompts are answered from catalog excerpts, not from workspace data.</p>
         <div id="chat-answer" hidden></div>
       </div>
     </section>
@@ -920,6 +922,7 @@
         </div>
         <div class="chart-box">
           <canvas id="ev-trend-chart" role="img" aria-label="Line chart of numeric observations over time for the selected target and probe."></canvas>
+          <p class="empty-note" id="ev-trend-empty" hidden>No observations yet for this target and probe — run the suite to record data points.</p>
         </div>
         <p class="hint">Numeric observation over time, oldest first; capped at the 500 most recent points.
           Point colors follow result status.</p>
