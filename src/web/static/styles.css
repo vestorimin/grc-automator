@@ -523,7 +523,11 @@ input[type="text"], input[type="search"], input[type="date"], input[type="number
 input:focus, select:focus, textarea:focus { outline: 1px solid var(--accent); }
 textarea { width: 100%; resize: vertical; margin-bottom: 12px; }
 
-label.inline-label { color: var(--muted); font-size: 12.5px; display: flex; gap: 8px; align-items: center; }
+/* Inline labels sit outside .form-grid, so none of its min-width: 0 shrink
+   rules apply to them — constrain the label and its select so narrow viewports
+   cannot overflow (docs/specs/mobile-forms-screenshots.md §2). */
+label.inline-label { color: var(--muted); font-size: 12.5px; display: flex; gap: 8px; align-items: center; min-width: 0; }
+label.inline-label select { min-width: 0; max-width: 100%; }
 label.checkbox { color: var(--muted); font-size: 12.5px; display: flex; gap: 6px; align-items: center; }
 
 /* Normalize mixed form children (risk / action / evidence forms): labeled

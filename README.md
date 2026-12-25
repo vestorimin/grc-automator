@@ -336,7 +336,8 @@ can see every visualization working in two clicks.
 Captured at 1440×900 against a live instance with demo data. Refresh with
 `python scripts/capture_screenshots.py` (drives headless Edge over CDP; use
 `--base` to point at another instance, `--blank` for the clean-slate shots —
-which refuse to run unless the instance is genuinely empty).
+which refuse to run unless the instance is genuinely empty — or `--mobile`
+for the 390×844 pass below).
 
 | Dashboard | Assessments |
 | --- | --- |
@@ -352,6 +353,31 @@ KPIs, status-mix donut, coverage-by-domain bars and the maturity radar
 Searchable framework catalog with per-control counts; risk register with
 inherent/residual band badges, undecided treatments surfaced (never hidden),
 and one-click CSV/PDF/DOCX exports of the working-draft register.
+
+| Compliance dashboard | Unified control view |
+| --- | --- |
+| ![Compliance dashboard](docs/screenshots/compliance.png) | ![Unified view](docs/screenshots/unified.png) |
+
+Per-standard compliance overview — one card and table row per assessment, with
+per-standard toggles; partial catalogs are always labelled mapped-scope. The
+unified view lays every catalog side by side, with keyword-theme grouping
+labelled as a heuristic — never authoritative equivalence.
+
+| Connection map | Evidence probes |
+| --- | --- |
+| ![Connection map](docs/screenshots/connections.png) | ![Evidence probes](docs/screenshots/evidence.png) |
+
+Curated crosswalk pairs and catalog-declared structural links on one graph —
+"verified" means SME-reviewed, candidates stay candidate. The evidence tab
+declares probe targets and runs suites against them; numeric observations chart
+over time for a selected target and probe, and an empty pair shows an honest
+note instead of a framed blank canvas.
+
+![Audit trail](docs/screenshots/audit.png)
+
+The change log records every dashboard mutation by entity and action — one
+entry per row that actually changed, no fabricated actor (the app has no
+accounts), append-only.
 
 | Compliance calendar | Policy hub |
 | --- | --- |
@@ -408,6 +434,19 @@ and shows a clear offline chip when Basalt is unreachable.
 Assessment detail views are deep-linkable (`/#assessment/<id>`), e.g.:
 
 ![Assessment detail](docs/screenshots/assessment-detail.png)
+
+The same workspace at phone width (390×844, `--mobile`):
+
+| Dashboard | Compliance |
+| --- | --- |
+| ![Dashboard mobile](docs/screenshots/dashboard-mobile.png) | ![Compliance mobile](docs/screenshots/compliance-mobile.png) |
+
+| Risk register | Unified view |
+| --- | --- |
+| ![Risk register mobile](docs/screenshots/risk-mobile.png) | ![Unified view mobile](docs/screenshots/unified-mobile.png) |
+
+Panels stack and forms stay usable at 390px — the honesty rules hold at every
+width.
 
 ## Statement of Applicability (SoA)
 

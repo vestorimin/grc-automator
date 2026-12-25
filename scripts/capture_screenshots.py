@@ -15,6 +15,10 @@ states) and refuses to run against an instance that has any assessments —
 the blank visuals must come from a genuinely empty workspace, never a
 populated one with rows hidden.
 
+--mobile captures a 390x844 pass (dashboard, compliance, risk, unified) into
+-mobile.png names against the same populated workspace, so desktop shots are
+never overwritten.
+
 Usage:
     python scripts/capture_screenshots.py
     python scripts/capture_screenshots.py --base https://host:8090 --out shots/
@@ -148,13 +152,13 @@ class CDP:
         raise RuntimeError(f"readiness timeout: {expr}")
 
 
-def launch(edge, port):
-    """Start headless Edge and connect a CDP session pinned to 1440x900."""
+def launch(edge, port, width=1440, height=900, mobile=False):
+    """Start headless Edge and connect a CDP session pinned to the given viewport."""
     profile = tempfile.mkdtemp(prefix="grc-shot-")
     proc = subprocess.Popen(
         [
             edge, "--headless=new", f"--remote-debugging-port={port}",
-            "--ignore-certificate-errors", "--window-size=1440,900",
+            "--ignore-certificate-errors", f"--window-size={width},{height}",
             "--force-device-scale-factor=1", "--hide-scrollbars",
             "--no-first-run", "--no-default-browser-check", "--disable-gpu",
             f"--user-data-dir={profile}", "about:blank",
@@ -180,7 +184,7 @@ def launch(edge, port):
     cdp.call("Runtime.enable")
     # Force an exact viewport regardless of window chrome.
     cdp.call("Page.setDeviceMetricsOverride", {
-        "width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": False,
+        "width": width, "height": height, "deviceScaleFactor": 1, "mobile": mobile,
     })
     return proc, profile, cdp
 
@@ -271,9 +275,24 @@ def main():
     ap.add_argument("--out", default=str(REPO / "docs" / "screenshots"), help="output directory")
     ap.add_argument("--blank", action="store_true",
                     help="capture the clean-slate shots; requires a zero-assessment instance")
+    ap.add_argument("--mobile", action="store_true",
+                    help="capture the 390x844 mobile pass (populated mode, same workspace)")
     args = ap.parse_args()
 
-    if args.blank:
+    if args.mobile:
+        # Mobile pass runs against the same seeded workspace as the desktop shots;
+        # -mobile.png names mean desktop shots are never overwritten.
+        print(f"mobile pass: 4 shots at 390x844 against {args.base}")
+        shots = [
+            ("dashboard-mobile.png", "#dashboard", None, [], None, 2.5, 0.3),
+            ("compliance-mobile.png", "#compliance",
+             "!document.querySelector('#compliance-empty').hidden || document.querySelector('#compliance-cards .fw-card')",
+             [], None, 1.5, 0.3),
+            ("risk-mobile.png", "#risk", None, [], None, 2.5, 0.3),
+            ("unified-mobile.png", "#unified",
+             "document.querySelector('#uni-count').textContent.includes('frameworks')", [], None, 1.5, 0.3),
+        ]
+    elif args.blank:
         existing = api(args.base, "/api/assessments")
         if existing:
             raise SystemExit(
@@ -305,6 +324,20 @@ def main():
              "document.querySelector('#policy-kpis .kpi')", [], None, 1.0, 0.3),
             ("incidents.png", "#incidents",
              "document.querySelector('#incident-kpis .kpi')", [], None, 1.0, 0.3),
+            # Cross-cutting analysis tabs: ready markers are loader-rendered, so
+            # they mean "loaded" whether rows exist or an empty state shows
+            # (docs/specs/mobile-forms-screenshots.md §4).
+            ("compliance.png", "#compliance",
+             "!document.querySelector('#compliance-empty').hidden || document.querySelector('#compliance-cards .fw-card')",
+             [], None, 2.0, 0.3),
+            ("unified.png", "#unified",
+             "document.querySelector('#uni-count').textContent.includes('frameworks')", [], None, 1.5, 0.3),
+            ("connections.png", "#connections",
+             "document.querySelector('#conn-count').textContent.includes('frameworks')", [], None, 2.0, 0.3),
+            ("evidence.png", "#evidence",
+             "document.querySelector('#ev-target-table tbody tr')", [], None, 1.5, 0.3),
+            ("audit.png", "#audit",
+             "document.querySelector('#audit-hint').textContent !== ''", [], None, 1.0, 0.3),
             ("tpsa.png", "#tpsa", None, [], None, 2.0, 0.3),
             ("chat.png", "#chat", None, [], None, 2.0, 0.3),
             ("servicenow.png", "#servicenow",
@@ -336,7 +369,8 @@ def main():
         ]
 
     os.makedirs(args.out, exist_ok=True)
-    proc, profile, cdp = launch(args.edge, args.port)
+    vw, vh, mob = (390, 844, True) if args.mobile else (1440, 900, False)
+    proc, profile, cdp = launch(args.edge, args.port, vw, vh, mob)
     try:
         for name, hash_url, ready_before, steps, ready_after, settle_before, settle_after in shots:
             navigate(cdp, args.base, hash_url)
