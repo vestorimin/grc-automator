@@ -3,6 +3,39 @@
 All notable changes to this project are documented here. Versions follow
 semantic versioning; each release is tagged and published on GitHub.
 
+## [0.22.0] — 2026-12-25
+
+Policy hub — human-recorded policy register with honest review state
+(`docs/specs/policy-hub.md`). Completes the six-feature roadmap.
+
+### Added
+- **Policy register**: standalone records of ISMS documents (`Policy` model,
+  `grc policies` CLI + `--json`, `/api/policies` GET/POST/PATCH/DELETE, Policy
+  Hub dashboard tab in the Work group). Title required; status
+  `draft|approved|retired` with NULL = *unrecorded* (never defaulted);
+  optional owner / `control_ref` (free-text factual pointer like `A.5.1`, not
+  catalog-validated) / approved_on / last_reviewed_on / review_cadence.
+- **Honest overdue**: new `calendar.advance_once` steps one whole cadence
+  forward with no today comparison, so a missed policy review stays overdue
+  until a human records a new one — contrast obligations, whose arbitrary
+  anchor always steps forward (never overdue). Derivation gate: review state
+  is computed only when status is approved AND last-reviewed date + cadence
+  are recorded; due == today is not overdue (strict `<`). `next_due` was
+  refactored over `advance_once` (month-clamp arithmetic in one place).
+- **Demo seed** gains three fictional policies; row 1's review date matches
+  the demo obligation "Information security policy review" anchor — the same
+  recorded act visible in two modules. Every row carries the DEMO_NOTE label.
+- Audit entity vocabulary grows nine → ten (`policy`); dashboard badges mark
+  derived values as computed, unrecorded status renders dashed.
+
+### Notes
+- Suite: **586 passed** (baseline 551 + 32 policy-hub + 3 demo-seed). The
+  refactor regression test caught that `next_due` must validate cadence
+  upfront even when the anchor needs no stepping — fixed.
+- No assessment linkage, no writes to `control_states`, no policy text
+  generation or templates — records only. Zero new dependencies; dashboard
+  stays offline and CSP-safe. Also adds the missing `[0.21.0]` changelog link.
+
 ## [0.21.0] — 2026-12-25
 
 QA hardening pass — all eight findings from the independent v0.16 audit closed
@@ -595,6 +628,8 @@ QA hardening pass — all eight findings from the independent v0.16 audit closed
   scorer, TPSA third-party assessment workflow, local-LLM AI assistant,
   CLI toolkit.
 
+[0.22.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.22.0
+[0.21.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.21.0
 [0.20.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.20.0
 [0.19.0]: https://github.com/vestorimin/grc-automator/releases/tag/v0.19.0
 [0.18.1]: https://github.com/vestorimin/grc-automator/releases/tag/v0.18.1
