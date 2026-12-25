@@ -1218,20 +1218,26 @@ async function renderAssessmentDetail(assessment) {
     const gap = await api(`/api/assessments/${assessment.id}/gap`);
     const kpis = $("#detail-kpis");
     kpis.innerHTML = "";
+    // Coverage is a derived share of declared controls — undecided controls are
+    // excluded until assessed, so it gets no verdict coloring; the caption below
+    // the KPI row (and the tooltip) carries its denominator (docs/specs/ui-honesty-captions.md §3).
+    const coverageCaption = "Coverage is the weighted share of declared controls — undecided controls are excluded until assessed.";
     const items = [
       { label: "Declared", value: gap.summary.declared, cls: "" },
       { label: "Unassessed", value: gap.summary.unassessed, cls: "amber" },
-      { label: "Coverage", value: `${gap.summary.coverage_pct}%`, cls: gap.summary.coverage_pct >= 70 ? "green" : "red" },
+      { label: "Coverage", value: `${gap.summary.coverage_pct}%`, cls: "", title: coverageCaption },
       { label: "Gaps", value: gap.summary.gap_count, cls: gap.summary.gap_count ? "red" : "green" },
     ];
     for (const item of items) {
       const div = document.createElement("div");
       div.className = `kpi ${item.cls}`;
+      if (item.title) div.title = item.title;
       div.innerHTML = `<div class="value"></div><div class="label"></div>`;
       $(".value", div).textContent = item.value;
       $(".label", div).textContent = item.label;
       kpis.appendChild(div);
     }
+    $("#detail-kpi-caption").textContent = coverageCaption;
 
     const gapBody = $("#gap-table tbody");
     gapBody.innerHTML = "";
@@ -3939,8 +3945,15 @@ function edgeColor(edge) {
 function renderConnections() {
   const data = state.connections;
   $("#conn-disclaimer").textContent = data.disclaimer;
-  const verifiedPairs = data.edges.reduce((sum, e) => sum + e.verified, 0);
-  $("#conn-count").textContent = `${data.nodes.length} frameworks · ${data.edges.length} documented connections · ${verifiedPairs} verified pairs`;
+  // "Verified" in the headline means SME-reviewed crosswalk pairs only; structural
+  // edges carry catalog-declared link counts, which are catalog facts, not review
+  // outcomes — the three figures stay separate (docs/specs/ui-honesty-captions.md §2).
+  const crosswalk = data.edges.filter((e) => e.kind === "crosswalk");
+  const structural = data.edges.filter((e) => e.kind === "structural");
+  const verifiedPairs = crosswalk.reduce((sum, e) => sum + e.verified, 0);
+  const candidatePairs = crosswalk.reduce((sum, e) => sum + (e.candidate || 0), 0);
+  const structuralLinks = structural.reduce((sum, e) => sum + (e.pairs || 0), 0);
+  $("#conn-count").textContent = `${data.nodes.length} frameworks · ${data.edges.length} documented connections · ${verifiedPairs} SME-verified pairs · ${candidatePairs} candidate pairs · ${structuralLinks} structural links`;
   renderConnLegend(data);
   renderConnGraph(data);
   renderConnEdgeTable(data);
