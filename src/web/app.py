@@ -38,6 +38,7 @@ from ..engines import (
     action_report,
     calendar as calendar_engine,
     corrective_actions,
+    incidents as incidents_engine,
     risk_export,
     risk_register,
     risk_report,
@@ -54,6 +55,7 @@ from ..models.db import (
     AuditLog,
     ControlState,
     CorrectiveAction,
+    Incident,
     Obligation,
     ProbeResult,
     ProbeRun,
@@ -303,6 +305,30 @@ class ObligationIn(BaseModel):
     framework: str | None = Field(default=None, max_length=50)  # free text; not catalog-validated
     cadence: str = ""  # monthly|quarterly|semiannual|annual|biennial (required)
     anchor_date: str = ""  # ISO YYYY-MM-DD, required — a recorded act, never NULL
+    owner: str | None = Field(default=None, max_length=200)
+    notes: str | None = None
+
+
+class IncidentIn(BaseModel):
+    """Breach-incident input (v0.20.0, spec docs/specs/breach-notification.md §5).
+
+    Reused for PATCH with full-replacement semantics (same as obligations):
+    title is required on every write; omitted optional fields reset to null.
+    All dates are recorded acts and may be null - an incident under investigation
+    legitimately has no awareness date yet. harm_assessment accepts the engine
+    vocabulary or null/blank (= undecided, never defaulted); it and the date
+    strings are validated by the engine before persist - bad values yield 400.
+    Oversized title / negative count hit Pydantic constraints → standard 422.
+    """
+
+    title: str = Field(max_length=300)
+    description: str | None = None
+    occurred_on: str | None = None  # ISO YYYY-MM-DD or null (context, not an anchor)
+    became_aware_on: str | None = None  # ISO YYYY-MM-DD or null — the computation anchor
+    harm_assessment: str | None = None  # significant_harm|no_significant_harm|null/blank=undecided
+    data_subjects_affected: int | None = Field(default=None, ge=0)
+    notified_commissioner_on: str | None = None
+    notified_subjects_on: str | None = None
     owner: str | None = Field(default=None, max_length=200)
     notes: str | None = None
 
@@ -2020,6 +2046,155 @@ def delete_obligation(obligation_id: int) -> None:
         title = obligation.title
         session.delete(obligation)
         _audit(session, "deleted", "obligation", f"deleted obligation '{title}'", obligation_id)
+        session.commit()
+
+
+# ---------------------------------------------------------------------------
+# Breach notification (spec: docs/specs/breach-notification.md §5)
+#
+# Incidents are human-recorded acts (dates, harm assessment, notifications);
+# per-channel states and deadlines are computed at read time by the engine from
+# PDPA s12B duties + JPDP DBN Guideline v1.0 windows — never stored. An empty
+# list means "nothing recorded", never "no breaches occurred". There is no
+# status column: recorded acts ARE the state; everything else is derived.
+# ---------------------------------------------------------------------------
+
+def _incident_payload(incident: Incident) -> dict:
+    """Stored row → engine input dict (no derived fields; those are read-time)."""
+    return {
+        "id": incident.id,
+        "title": incident.title,
+        "description": incident.description,
+        "occurred_on": incident.occurred_on.isoformat() if incident.occurred_on else None,
+        "became_aware_on": (
+            incident.became_aware_on.isoformat() if incident.became_aware_on else None
+        ),
+        "harm_assessment": incident.harm_assessment,
+        "data_subjects_affected": incident.data_subjects_affected,
+        "notified_commissioner_on": (
+            incident.notified_commissioner_on.isoformat()
+            if incident.notified_commissioner_on else None
+        ),
+        "notified_subjects_on": (
+            incident.notified_subjects_on.isoformat() if incident.notified_subjects_on else None
+        ),
+        "owner": incident.owner,
+        "notes": incident.notes,
+    }
+
+
+def _validate_incident_input(payload: IncidentIn) -> dict:
+    """Engine-validate harm vocabulary + dates before any DB work (400 on bad values).
+
+    Runs before the existence check on PATCH (§API-audit precedent): a bad
+    payload is rejected even for an unknown id, consistent with obligations.
+    Blank/whitespace harm normalises to None (undecided); blank dates to None.
+    """
+    if not payload.title.strip():
+        raise HTTPException(status_code=400, detail="Incident title is required")
+    try:
+        harm = incidents_engine.validate_harm_assessment(payload.harm_assessment)
+        occurred = incidents_engine.parse_date(payload.occurred_on, "occurred_on")
+        aware = incidents_engine.parse_date(payload.became_aware_on, "became_aware_on")
+        notified_c = incidents_engine.parse_date(
+            payload.notified_commissioner_on, "notified_commissioner_on"
+        )
+        notified_s = incidents_engine.parse_date(
+            payload.notified_subjects_on, "notified_subjects_on"
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "harm_assessment": harm,
+        "occurred_on": occurred,
+        "became_aware_on": aware,
+        "notified_commissioner_on": notified_c,
+        "notified_subjects_on": notified_s,
+    }
+
+
+@app.get("/api/incidents")
+def get_incidents() -> dict:
+    """Full breach-notification document: summary + rows sorted by urgency."""
+    _ensure_initialized()
+    with _session() as session:
+        incidents = session.query(Incident).order_by(Incident.id.asc()).all()
+        payloads = [_incident_payload(i) for i in incidents]
+    return incidents_engine.incident_document(payloads)
+
+
+@app.post("/api/incidents", status_code=201)
+def create_incident(payload: IncidentIn) -> dict:
+    _ensure_initialized()
+    validated = _validate_incident_input(payload)
+    with _session() as session:
+        incident = Incident(
+            title=payload.title.strip(),
+            description=payload.description,
+            occurred_on=validated["occurred_on"],
+            became_aware_on=validated["became_aware_on"],
+            harm_assessment=validated["harm_assessment"],
+            data_subjects_affected=payload.data_subjects_affected,
+            notified_commissioner_on=validated["notified_commissioner_on"],
+            notified_subjects_on=validated["notified_subjects_on"],
+            owner=payload.owner,
+            notes=payload.notes,
+        )
+        session.add(incident)
+        session.flush()  # assigns id for the audit entry
+        detail = f"recorded incident '{incident.title}'"
+        if validated["became_aware_on"] is not None:
+            detail += f" (aware {validated['became_aware_on'].isoformat()})"
+        _audit(session, "created", "incident", detail, incident.id)
+        session.commit()
+        session.refresh(incident)
+        return _incident_payload(incident)
+
+
+@app.patch("/api/incidents/{incident_id}")
+def update_incident(incident_id: int, payload: IncidentIn) -> dict:
+    """Full-replacement semantics (same as obligations): title required on every
+    write; omitted optional fields reset to null. Validation runs before the
+    404 existence check."""
+    _ensure_initialized()
+    validated = _validate_incident_input(payload)
+    with _session() as session:
+        incident = session.get(Incident, incident_id)
+        if incident is None:
+            raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
+        new_values = {
+            "title": payload.title.strip(),
+            "description": payload.description,
+            "occurred_on": validated["occurred_on"],
+            "became_aware_on": validated["became_aware_on"],
+            "harm_assessment": validated["harm_assessment"],
+            "data_subjects_affected": payload.data_subjects_affected,
+            "notified_commissioner_on": validated["notified_commissioner_on"],
+            "notified_subjects_on": validated["notified_subjects_on"],
+            "owner": payload.owner,
+            "notes": payload.notes,
+        }
+        changes = [frag for field, new in new_values.items()
+                   if (frag := _fmt_change(field, getattr(incident, field), new)) is not None]
+        for field, new in new_values.items():
+            setattr(incident, field, new)
+        if changes:
+            _audit(session, "updated", "incident", "; ".join(changes), incident.id)
+        session.commit()
+        session.refresh(incident)
+        return _incident_payload(incident)
+
+
+@app.delete("/api/incidents/{incident_id}", status_code=204)
+def delete_incident(incident_id: int) -> None:
+    _ensure_initialized()
+    with _session() as session:
+        incident = session.get(Incident, incident_id)
+        if incident is None:
+            raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
+        title = incident.title
+        session.delete(incident)
+        _audit(session, "deleted", "incident", f"deleted incident '{title}'", incident_id)
         session.commit()
 
 

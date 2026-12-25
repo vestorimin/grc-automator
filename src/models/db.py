@@ -284,6 +284,35 @@ class Obligation(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, onupdate=utcnow_naive)
 
 
+class Incident(Base):
+    """A human-recorded personal-data-breach incident (v0.20.0).
+
+    Spec docs/specs/breach-notification.md §2. Every date is a recorded act —
+    the tool never guesses when anything happened, and guideline-derived
+    deadlines (72h/7d, JPDP DBN v1.0) are computed at read time by the engine,
+    never stored. `harm_assessment` is tri-state: significant_harm |
+    no_significant_harm | NULL = undecided (literal NULL, never defaulted). No
+    status column: recorded notification acts are the state; per-channel state
+    is derived at read time.
+    """
+
+    __tablename__ = "incidents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    occurred_on: Mapped[date | None] = mapped_column(Date)  # recorded act; often approximate
+    became_aware_on: Mapped[date | None] = mapped_column(Date)  # computation anchor (§6.2 examples)
+    harm_assessment: Mapped[str | None] = mapped_column(String(20))  # significant_harm|no_significant_harm|NULL=undecided
+    data_subjects_affected: Mapped[int | None] = mapped_column(Integer)  # recorded count only
+    notified_commissioner_on: Mapped[date | None] = mapped_column(Date)  # recorded act
+    notified_subjects_on: Mapped[date | None] = mapped_column(Date)  # recorded act
+    owner: Mapped[str | None] = mapped_column(String(200))
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, onupdate=utcnow_naive)
+
+
 class AuditLog(Base):
     """Append-only change history for GRC state changes made via the web API.
 
@@ -291,8 +320,9 @@ class AuditLog(Base):
     change it describes (spec docs/specs/audit-trail.md). Action vocabulary:
     created, updated, deleted, attached. Entity-type vocabulary: assessment,
     control_state, risk, corrective_action, vendor, vendor_response,
-    probe_target. No actor attribution — the app has no auth; entries record
-    what changed and when (server UTC), never a fabricated user/IP.
+    probe_target, obligation, incident. No actor attribution — the app has no
+    auth; entries record what changed and when (server UTC), never a fabricated
+    user/IP.
     """
 
     __tablename__ = "audit_log"

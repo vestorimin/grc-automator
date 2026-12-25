@@ -45,6 +45,10 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             <span class="tab-label">Calendar</span>
           </button>
+          <button data-tab="incidents" class="tab" title="PDPA breach incidents and notification tracking" role="tab" aria-selected="false">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span class="tab-label">Incidents</span>
+          </button>
           <button data-tab="tpsa" class="tab" title="Third-party security assessments" role="tab" aria-selected="false">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 8"/></svg>
             <span class="tab-label">TPSA</span>
@@ -588,6 +592,58 @@
           <div class="btn-row">
             <button type="submit" class="btn primary" id="calendar-submit">Add obligation</button>
             <button type="button" class="btn" id="calendar-cancel-edit" hidden>Cancel edit</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ========================= BREACH NOTIFICATION ====================== -->
+    <section id="tab-incidents" class="tab-panel">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Breach notification</h2>
+          <span class="hint">PDPA s12B incidents you record &mdash; notification windows are computed from recorded dates at read time, never stored</span>
+        </div>
+        <!-- Summary strip: total / overdue / pending / harm undecided. Filled by
+             loadIncidents(); every count is derived from recorded acts (spec §7). -->
+        <div class="kpi-row small" id="incident-kpis"></div>
+        <table class="table" id="incident-table">
+          <thead><tr><th>Title</th><th>Harm</th><th>Commissioner</th><th>Subjects</th><th>Aware</th><th>Owner</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <!-- Notes block: the engine's honesty notes rendered verbatim (statutory vs
+             guideline distinction, empty-state meaning). Never hand-written here. -->
+        <ul class="hint" id="incident-notes"></ul>
+      </div>
+
+      <div class="panel">
+        <h2 id="incident-form-title">Record an incident</h2>
+        <p class="hint">Title is required; every other field records a real act or decision &mdash; the tool never guesses dates or harm significance. An empty harm assessment means undecided, not "no significant harm". Notification filing itself is manual (JPDP portal form / Annex B email / hard copy); record the date you actually notified.</p>
+        <form id="incident-form" class="form-grid">
+          <input type="text" id="inc-title" placeholder="Incident title (e.g. misconfigured cloud bucket exposed records)" required maxlength="300">
+          <input type="text" id="inc-desc" placeholder="Description (optional)">
+          <label>Occurred on
+            <input type="date" id="inc-occurred"></label>
+          <label>Became aware on
+            <input type="date" id="inc-aware"></label>
+          <label>Harm assessment
+            <select id="inc-harm">
+              <option value="" selected>Undecided</option>
+              <option value="significant_harm">Significant harm</option>
+              <option value="no_significant_harm">No significant harm</option>
+            </select></label>
+          <label>Data subjects affected
+            <input type="number" id="inc-count" min="0" step="1"></label>
+          <label>Commissioner notified on
+            <input type="date" id="inc-notified-comm"></label>
+          <label>Subjects notified on
+            <input type="date" id="inc-notified-subjects"></label>
+          <input type="text" id="inc-owner" placeholder="Owner (optional)" maxlength="200">
+          <input type="text" id="inc-notes" placeholder="Notes (optional)">
+          <p class="hint" id="incident-form-hint" hidden>Editing an existing incident &mdash; saving replaces every field (full replacement).</p>
+          <div class="btn-row">
+            <button type="submit" class="btn primary" id="incident-submit">Add incident</button>
+            <button type="button" class="btn" id="incident-cancel-edit" hidden>Cancel edit</button>
           </div>
         </form>
       </div>

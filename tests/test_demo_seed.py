@@ -11,16 +11,16 @@ linkage; a failed seed never leaves partial data behind.
 """
 
 import json
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from click.testing import CliRunner
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from src.cli import cli
-from src.models.db import (Assessment, ControlState, Obligation, RiskEntry,
-                           TpsaResponse, Vendor, get_session, init_db)
+from src.cli import DEMO_NOTE, DEMO_ORG_DEFAULT, cli
+from src.models.db import (Assessment, ControlState, Incident, Obligation,
+                           RiskEntry, TpsaResponse, Vendor, get_session, init_db)
 from src.utils.framework_loader import load_framework
 
 
@@ -193,6 +193,127 @@ def test_demo_seed_obligation_guard_fires_on_titles(tmp_path, monkeypatch):
 
     # The refused run wrote nothing: still exactly the one pre-existing obligation.
     assert len(_rows(Obligation, db_path)) == 1
+
+
+# ---------------------------------------------------------------------------
+# v0.20.0: PDPA breach-notification incidents (spec docs/specs/breach-notification.md §8)
+# ---------------------------------------------------------------------------
+
+TODAY = datetime.now(timezone.utc).date()  # derived states are computed against UTC today
+
+
+def test_demo_seed_incidents(tmp_path, monkeypatch):
+    """Three fictional incidents seed; recorded acts and NULLs stay literal."""
+    db_path = tmp_path / "demo.db"
+    seeded = _invoke(monkeypatch, db_path, ["demo-seed", "--json"])
+    assert seeded.exit_code == 0, seeded.output or seeded.exception
+    assert json.loads(seeded.output)["incidents"] == 3
+
+    incidents = {i.title: i for i in _rows(Incident, db_path)}
+    assert set(incidents) == {"Customer records exposed via misconfigured cloud bucket",
+                              "Unencrypted laptop with staff records lost in transit",
+                              "Suspected phishing compromise - under investigation"}
+    for incident in incidents.values():
+        assert DEMO_NOTE in incident.notes  # fictional label persisted, not just printed
+
+    complete = incidents["Customer records exposed via misconfigured cloud bucket"]
+    assert complete.harm_assessment == "significant_harm"
+    assert complete.data_subjects_affected == 1200  # recorded count; fires the scale flag
+    assert complete.notified_commissioner_on == date(2025, 10, 4)
+    assert complete.notified_subjects_on == date(2025, 10, 8)
+    assert complete.owner is None  # owner deliberately unset - optional field stays visible
+
+    overdue = incidents["Unencrypted laptop with staff records lost in transit"]
+    assert overdue.harm_assessment is None  # undecided stays NULL, never defaulted
+    assert overdue.notified_commissioner_on is None and overdue.notified_subjects_on is None
+    assert overdue.data_subjects_affected is None  # count unknown; never estimated
+    assert overdue.owner == DEMO_ORG_DEFAULT
+
+    unanchored = incidents["Suspected phishing compromise - under investigation"]
+    assert unanchored.occurred_on is None and unanchored.became_aware_on is None
+    assert unanchored.harm_assessment is None and unanchored.data_subjects_affected is None
+
+
+def test_demo_seed_incident_states_via_engine(tmp_path, monkeypatch):
+    """Seeded incidents produce exact derived states: one overdue, zero pending."""
+    db_path = tmp_path / "demo.db"
+    seeded = _invoke(monkeypatch, db_path, ["demo-seed", "--json"])
+    assert seeded.exit_code == 0, seeded.output or seeded.exception
+
+    result = _invoke(monkeypatch, db_path, ["incidents", "--json"])
+    assert result.exit_code == 0, result.output or result.exception
+    doc = json.loads(result.output)
+
+    # Non-empty list: the six honesty notes stand alone; no empty-list seventh note.
+    assert len(doc["notes"]) == 6
+    assert doc["summary"] == {"total": 3, "overdue_notifications": 1,
+                              "pending_notifications": 0, "harm_undecided": 2}
+
+    # Urgency order: the overdue row first, then neutral rows by id.
+    titles = [r["title"] for r in doc["rows"]]
+    assert titles[0] == "Unencrypted laptop with staff records lost in transit"
+    assert titles[-1] == "Suspected phishing compromise - under investigation"
+
+    by_title = {r["title"]: r for r in doc["rows"]}
+    complete = by_title["Customer records exposed via misconfigured cloud bucket"]
+    assert complete["commissioner"]["state"] == "notified"
+    assert complete["subjects"]["state"] == "notified"  # recorded act wins over any state
+    assert complete["significant_scale"] is True
+    assert "1,000" in complete["significant_scale_note"]
+
+    overdue_row = by_title["Unencrypted laptop with staff records lost in transit"]
+    # Awareness 2026-01-15 + 3-day guideline window -> due 2026-01-18; fixed past date,
+    # so the row is permanently overdue whenever the demo runs.
+    assert overdue_row["commissioner"]["state"] == "overdue"
+    assert overdue_row["commissioner"]["due_date"] == "2026-01-18"
+    assert overdue_row["commissioner"]["days_overdue"] == (TODAY - date(2026, 1, 18)).days
+    assert overdue_row["subjects"]["state"] == "undecided"  # assessment not made
+
+    unanchored = by_title["Suspected phishing compromise - under investigation"]
+    assert unanchored["commissioner"]["state"] == "unanchored"
+    assert unanchored["subjects"]["state"] == "undecided"
+
+
+def test_demo_seed_incident_guard_fires_on_titles(tmp_path, monkeypatch):
+    """The incident guard is title-based and aborts before any write.
+
+    A fresh DB holds one pre-existing incident carrying a demo title: the
+    assessment/vendor/obligation guards pass (nothing else seeded), so the
+    incident-title guard is what fires — independently of the other guards.
+    """
+    db_path = tmp_path / "demo.db"
+    monkeypatch.setenv("GRC_DB_PATH", str(db_path))
+    engine = init_db()
+    session = get_session(engine)
+    try:
+        session.add(Incident(title="Suspected phishing compromise - under investigation"))
+        session.commit()
+    finally:
+        session.close()
+
+    result = _invoke(monkeypatch, db_path, ["demo-seed"])
+    assert result.exit_code == 1
+    assert "Suspected phishing compromise" in result.output and "already exists" in result.output
+
+    # The refused run wrote nothing: still exactly the one pre-existing incident.
+    assert len(_rows(Incident, db_path)) == 1
+
+
+def test_demo_seed_incidents_human_output(tmp_path, monkeypatch):
+    db_path = tmp_path / "demo.db"
+    result = _invoke(monkeypatch, db_path, ["demo-seed"])
+    assert result.exit_code == 0, result.output or result.exception
+    assert "Breach incidents: 3 recorded (PDPA s12B)" in result.output
+
+
+def test_demo_seed_incident_titles_fixed_under_custom_org(tmp_path, monkeypatch):
+    """Incident titles are fixed fiction - they do not vary with --org-name."""
+    db_path = tmp_path / "company_a.db"
+    result = _invoke(monkeypatch, db_path, ["demo-seed", "--org-name", "Company A", "--json"])
+    assert result.exit_code == 0, result.output or result.exception
+    assert json.loads(result.output)["incidents"] == 3
+    titles = {i.title for i in _rows(Incident, db_path)}
+    assert len(titles) == 3  # same fictional incidents under any org name
 
 
 # ---------------------------------------------------------------------------

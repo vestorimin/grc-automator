@@ -35,6 +35,7 @@ Senior GRC professionals juggle multiple frameworks (ISO 27001, NIST CSF, BNM RM
 | `risk_register` | Assessment-linked register: cl. 6.1.3 treatment decisions (mitigate/transfer/avoid/accept) + provisional gap-derived candidates — never fabricated scores |
 | `corrective_actions` | Cl. 10.2 tracking for register risks — owner/due-date/status per action, overdue computed at read time, CSV/PDF/DOCX exports of the working-draft tracker; mitigate decisions prompt follow-up work (suggestion-only) |
 | `calendar` | Compliance calendar of human-recorded recurring obligations (policy reviews, access reviews, vendor reassessments) — next-due dates derived at read time from a recorded anchor + cadence, never stored or guessed; no statutory-deadline data, nothing ever shown as overdue without evidence |
+| `incidents` | PDPA breach-notification register (Act 709 s12B) — human-recorded breaches and notification acts only; per-channel states (Commissioner / data subjects) derived at read time from recorded awareness dates, guideline windows labelled guideline-derived, undecided harm never defaulted to "no harm" |
 | `tpsa` | Third-party security assessment workflow with vendor scoring |
 | `ai_assistant` | Local LLM integration for policy drafting, control explanations, Q&A |
 | `web` | Dashboard + JSON API: assessments, gap/maturity visualizations, risk register, TPSA, AI chat |
@@ -42,7 +43,7 @@ Senior GRC professionals juggle multiple frameworks (ISO 27001, NIST CSF, BNM RM
 | `evidence_pack` | Audit-prep ZIP snapshot of the whole workspace (assessments, register, actions, TPSA, probes, audit log) — manifest counts computed from the data itself, honesty notes included |
 | `audit_log` | Append-only change history for every dashboard state change — server UTC timestamps, real diffs only, no actor attribution; Change log tab + `GET /api/audit` |
 | `servicenow` | Demo Table API sync: push risks/actions to ServiceNow, pull remote changes back; conflicts logged, never auto-resolved; built-in mock keeps the demo fully offline |
-| `demo-seed` | One-command demo workspace: fictional ISO + RMiT + PDPA assessments, risk register with treatment decisions, scored TPSA vendor, compliance-calendar obligations — labelled fictional, never duplicates an existing run |
+| `demo-seed` | One-command demo workspace: fictional ISO + RMiT + PDPA assessments, risk register with treatment decisions, scored TPSA vendor, compliance-calendar obligations, fictional breach-notification incidents — labelled fictional, never duplicates an existing run |
 
 ## Quick Start
 
@@ -76,6 +77,9 @@ python -m src.cli action-export --format pdf
 
 # List recorded recurring obligations with read-time next-due dates (--window DAYS to widen the table)
 python -m src.cli calendar
+
+# List recorded breach incidents with derived notification deadlines (urgency order)
+python -m src.cli incidents
 
 # Suggest cross-framework mappings for one control
 python -m src.cli map A.8.5

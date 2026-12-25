@@ -196,6 +196,9 @@ function ensureTabData(name) {
   // Calendar is likewise re-fetched every time: obligations are user-recorded and
   // their next-due figures depend on today's date, so a cached view goes stale.
   if (name === "calendar") return loadCalendar();
+  // Incidents too (spec: docs/specs/breach-notification.md §7): overdue/pending
+  // states are derived against today's date, so a cached view would misrepresent urgency.
+  if (name === "incidents") return loadIncidents();
 }
 
 // Deep links: opening /#risk lands directly on that tab; /#assessment/3 opens
@@ -2708,6 +2711,228 @@ async function loadCalendar() {
         toast("Obligation deleted");
         if (editingObligationId === o.id) setObligationFormMode(null);
         await loadCalendar();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+    btnRow.appendChild(editBtn);
+    btnRow.appendChild(delBtn);
+    buttonsTd.appendChild(btnRow);
+    tr.appendChild(buttonsTd);
+    tbody.appendChild(tr);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Incidents tab (spec: docs/specs/breach-notification.md §7)
+// ---------------------------------------------------------------------------
+
+let editingIncidentId = null;
+
+const HARM_LABELS = { significant_harm: "Significant harm", no_significant_harm: "No significant harm" };
+
+function setIncidentFormMode(incident) {
+  editingIncidentId = incident ? incident.id : null;
+  if (incident) {
+    // Prefill for full-replacement PATCH (§5): every field travels in the body,
+    // so editing never silently clears a field the form happens to leave blank.
+    $("#inc-title").value = incident.title;
+    $("#inc-desc").value = incident.description || "";
+    $("#inc-occurred").value = incident.occurred_on || "";
+    $("#inc-aware").value = incident.became_aware_on || "";
+    $("#inc-harm").value = incident.harm_assessment || "";
+    $("#inc-count").value = incident.data_subjects_affected != null ? incident.data_subjects_affected : "";
+    $("#inc-notified-comm").value = incident.notified_commissioner_on || "";
+    $("#inc-notified-subjects").value = incident.notified_subjects_on || "";
+    $("#inc-owner").value = incident.owner || "";
+    $("#inc-notes").value = incident.notes || "";
+    $("#incident-submit").textContent = "Save changes";
+    $("#incident-cancel-edit").hidden = false;
+    $("#incident-form-hint").hidden = false;
+  } else {
+    $("#incident-form").reset();
+    $("#incident-submit").textContent = "Add incident";
+    $("#incident-cancel-edit").hidden = true;
+    $("#incident-form-hint").hidden = true;
+  }
+}
+
+$("#incident-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const body = {
+    title: $("#inc-title").value,
+    description: $("#inc-desc").value || null,
+    occurred_on: $("#inc-occurred").value || null,
+    became_aware_on: $("#inc-aware").value || null,
+    // Empty select value "" means undecided → null (spec §3.2); never coerced.
+    harm_assessment: $("#inc-harm").value || null,
+    data_subjects_affected: $("#inc-count").value === "" ? null : Number($("#inc-count").value),
+    notified_commissioner_on: $("#inc-notified-comm").value || null,
+    notified_subjects_on: $("#inc-notified-subjects").value || null,
+    owner: $("#inc-owner").value || null,
+    notes: $("#inc-notes").value || null,
+  };
+  withBusy(submitButton(event), async () => {
+    try {
+      if (editingIncidentId != null) {
+        await api(`/api/incidents/${editingIncidentId}`, { method: "PATCH", body });
+        toast("Incident updated");
+      } else {
+        await api("/api/incidents", { method: "POST", body });
+        toast("Incident recorded");
+      }
+      setIncidentFormMode(null);
+      await loadIncidents();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+});
+
+$("#incident-cancel-edit").addEventListener("click", () => setIncidentFormMode(null));
+
+function renderIncidentKpis(summary) {
+  const row = $("#incident-kpis");
+  row.innerHTML = "";
+  const items = [
+    { label: "Incidents recorded", value: summary.total, cls: "" },
+    { label: "Overdue notifications", value: summary.overdue_notifications, cls: summary.overdue_notifications > 0 ? "red" : "" },
+    { label: "Pending notifications", value: summary.pending_notifications, cls: summary.pending_notifications > 0 ? "amber" : "" },
+    { label: "Harm undecided", value: summary.harm_undecided, cls: "" },
+  ];
+  for (const item of items) {
+    const div = document.createElement("div");
+    div.className = `kpi ${item.cls}`;
+    div.innerHTML = `<div class="value"></div><div class="label"></div>`;
+    $(".value", div).textContent = String(item.value);
+    $(".label", div).textContent = item.label;
+    row.appendChild(div);
+  }
+}
+
+// Channel chip text — mirrors the CLI renderer (_incident_channel_text in
+// src/cli.py) so both surfaces state the same facts. States come from the engine
+// at read time, never stored; a recorded notification act wins and shows its date.
+function incidentChannelText(row, channelKey) {
+  const channel = row[channelKey];
+  switch (channel.state) {
+    case "notified": {
+      const recorded = channelKey === "commissioner"
+        ? row.notified_commissioner_on : row.notified_subjects_on;
+      return `notified ${recorded}`;
+    }
+    case "overdue": return `OVERDUE by ${channel.days_overdue}d`;
+    case "pending":
+      return channel.days_left === 0 ? "due today" : `due in ${channel.days_left}d`;
+    case "unanchored": return "unanchored (record awareness)";
+    case "undecided": return "assessment not made";
+    case "not_required": return "not required (per assessment)";
+    default: return "awaiting commissioner"; // significant harm, initial notification outstanding
+  }
+}
+
+async function loadIncidents() {
+  let doc;
+  try {
+    doc = await api("/api/incidents");
+  } catch (err) {
+    toast(err.message, "error");
+    return;
+  }
+  renderIncidentKpis(doc.summary);
+
+  // Notes block: engine honesty notes rendered verbatim — statutory-vs-guideline
+  // distinction and empty-state meaning. Never hand-written in the frontend.
+  const notesList = $("#incident-notes");
+  notesList.innerHTML = "";
+  for (const note of doc.notes) {
+    const li = document.createElement("li");
+    li.textContent = note;
+    notesList.appendChild(li);
+  }
+
+  const tbody = $("#incident-table tbody");
+  tbody.innerHTML = "";
+  if (!doc.rows.length) {
+    // §6 note 5: empty means "nothing recorded" — never "no breaches occurred".
+    const tr = document.createElement("tr");
+    const td = cell("No incidents recorded — add one below.");
+    td.colSpan = 7;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    return;
+  }
+  // Rows arrive sorted by urgency (engine §3.4): overdue first, then pending by
+  // soonest deadline, then unanchored/undecided. Render in that order.
+  for (const i of doc.rows) {
+    const tr = document.createElement("tr");
+    if (i.commissioner.state === "overdue" || i.subjects.state === "overdue") {
+      tr.classList.add("overdue-row");
+    }
+
+    const titleTd = document.createElement("td");
+    titleTd.textContent = i.title;
+    if (i.description) {
+      const note = document.createElement("div");
+      note.className = "hint";
+      note.textContent = i.description;
+      titleTd.appendChild(note);
+    }
+    // Recorded affected-subject count + significant-scale marker (guideline §5.3,
+    // fires only from a recorded count — never inferred).
+    if (i.data_subjects_affected != null) {
+      const countNote = document.createElement("div");
+      countNote.className = "hint";
+      countNote.textContent = `${i.data_subjects_affected.toLocaleString()} data subjects affected` +
+        (i.significant_scale ? " — significant scale (guideline §5.3)" : "");
+      if (i.significant_scale) countNote.title = i.significant_scale_note || "";
+      titleTd.appendChild(countNote);
+    }
+    tr.appendChild(titleTd);
+
+    // Harm badge: undecided renders a neutral "Undecided" badge — never blank (§7).
+    const harmTd = document.createElement("td");
+    if (i.harm_assessment === "significant_harm") {
+      harmTd.appendChild(badge(HARM_LABELS.significant_harm, "harm-significant"));
+    } else if (i.harm_assessment === "no_significant_harm") {
+      harmTd.appendChild(badge(HARM_LABELS.no_significant_harm, "harm-none"));
+    } else {
+      harmTd.appendChild(badge("Undecided", "none"));
+    }
+    tr.appendChild(harmTd);
+
+    const commTd = document.createElement("td");
+    commTd.appendChild(badge(incidentChannelText(i, "commissioner"), "none"));
+    tr.appendChild(commTd);
+
+    const subjTd = document.createElement("td");
+    subjTd.appendChild(badge(incidentChannelText(i, "subjects"), "none"));
+    tr.appendChild(subjTd);
+
+    // Aware date is the computation anchor; blank means nothing recorded yet.
+    tr.appendChild(cell(i.became_aware_on || "—"));
+    tr.appendChild(cell(i.owner || "—"));
+
+    const buttonsTd = document.createElement("td");
+    const btnRow = document.createElement("div");
+    btnRow.className = "btn-row";
+    const editBtn = document.createElement("button");
+    editBtn.className = "btn small";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", () => {
+      setIncidentFormMode(i);
+      $("#incident-form").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    const delBtn = document.createElement("button");
+    delBtn.className = "btn small danger";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", async () => {
+      if (!confirm(`Delete incident "${i.title}"?`)) return;
+      try {
+        await api(`/api/incidents/${i.id}`, { method: "DELETE" });
+        toast("Incident deleted");
+        if (editingIncidentId === i.id) setIncidentFormMode(null);
+        await loadIncidents();
       } catch (err) {
         toast(err.message, "error");
       }

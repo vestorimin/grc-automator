@@ -14,13 +14,14 @@ from .ai.client import BasaltClient
 from .ai.grc_assistant import GrcAssistant
 from .engines import evidence_pack, gap_analyzer, mapper
 from .engines import probes
-from .engines import action_report, calendar as calendar_engine, corrective_actions, risk_export, risk_register, risk_report, risk_scorer, soa, soa_report
+from .engines import action_report, calendar as calendar_engine, corrective_actions, incidents as incidents_engine, risk_export, risk_register, risk_report, risk_scorer, soa, soa_report
 from .engines import tpsa as tpsa_engine
 from .models.db import (
     Assessment,
     AuditLog,
     ControlState,
     CorrectiveAction,
+    Incident,
     Obligation,
     ProbeResult,
     ProbeRun,
@@ -421,6 +422,124 @@ def calendar_command(as_json: bool, window: int) -> None:
         )
 
 
+def _incident_channel_text(row: dict, channel_key: str) -> str:
+    """Short CLI rendering of one notification channel's derived state (spec §4).
+
+    Recorded acts win and show their date; overdue carries the OVERDUE token
+    (text only - no colour in the CLI); pending shows days-left against the
+    guideline-derived deadline.
+    """
+    channel = row[channel_key]
+    state = channel["state"]
+    if state == "notified":
+        recorded = (
+            row["notified_commissioner_on"] if channel_key == "commissioner"
+            else row["notified_subjects_on"]
+        )
+        return f"notified {recorded}"
+    if state == "overdue":
+        return f"OVERDUE by {channel['days_overdue']}d"
+    if state == "pending":
+        days = channel["days_left"]
+        return "due today" if days == 0 else f"due in {days}d"
+    if state == "unanchored":
+        return "unanchored (record awareness)"
+    if state == "undecided":
+        return "assessment not made"
+    if state == "not_required":
+        return "not required (per assessment)"
+    return "awaiting commissioner"  # significant harm, initial notification outstanding
+
+
+def _incident_harm_text(harm: str | None) -> str:
+    """Harm assessment label; NULL renders 'Undecided', never a default."""
+    if harm == "significant_harm":
+        return "Significant harm"
+    if harm == "no_significant_harm":
+        return "No significant harm"
+    return "Undecided"
+
+
+@cli.command("incidents")
+@click.option("--json", "as_json", is_flag=True, help="Print the incident document as JSON.")
+def incidents_command(as_json: bool) -> None:
+    """List recorded breach incidents with guideline-derived notification deadlines.
+
+    Incidents are human-recorded acts (dates, harm assessment, notifications);
+    the tool computes per-channel states and deadlines at read time from the
+    PDPA s12B duties and JPDP DBN Guideline v1.0 windows - the statute itself
+    sets no numeric deadlines (spec: docs/specs/breach-notification.md §6).
+    """
+    engine = init_db()  # idempotent create_all — also runs pending column migrations
+    session = get_session(engine)
+    try:
+        incidents = session.query(Incident).order_by(Incident.id.asc()).all()
+        payloads = [
+            {
+                "id": i.id,
+                "title": i.title,
+                "description": i.description,
+                "occurred_on": i.occurred_on.isoformat() if i.occurred_on else None,
+                "became_aware_on": i.became_aware_on.isoformat() if i.became_aware_on else None,
+                "harm_assessment": i.harm_assessment,
+                "data_subjects_affected": i.data_subjects_affected,
+                "notified_commissioner_on": (
+                    i.notified_commissioner_on.isoformat() if i.notified_commissioner_on else None
+                ),
+                "notified_subjects_on": (
+                    i.notified_subjects_on.isoformat() if i.notified_subjects_on else None
+                ),
+                "owner": i.owner,
+                "notes": i.notes,
+            }
+            for i in incidents
+        ]
+    finally:
+        session.close()
+
+    today = datetime.now(timezone.utc).date()
+    document = incidents_engine.incident_document(payloads, today)
+
+    if as_json:
+        click.echo(json.dumps(document, indent=2))
+        return
+
+    summary = document["summary"]
+    console.print(
+        f"Breach notification duties (PDPA s12B): {summary['total']} incident(s) recorded · "
+        f"overdue: {summary['overdue_notifications']} · pending: {summary['pending_notifications']} · "
+        f"harm undecided: {summary['harm_undecided']}"
+    )
+    if not payloads:
+        console.print("No incidents recorded.")
+        console.print(
+            "An empty list is not a statement that no breaches have occurred - "
+            "record incidents as they happen."
+        )
+        return
+    table = Table(title="Breach incidents (urgency order)")
+    table.add_column("Title", overflow="fold")
+    table.add_column("Harm")
+    table.add_column("Commissioner", overflow="fold")
+    table.add_column("Subjects", overflow="fold")
+    table.add_column("Aware")
+    for row in document["rows"]:
+        aware = row["became_aware_on"] or "—"
+        scale = " (significant scale)" if row["significant_scale"] else ""
+        table.add_row(
+            row["title"] + scale,
+            _incident_harm_text(row["harm_assessment"]),
+            _incident_channel_text(row, "commissioner"),
+            _incident_channel_text(row, "subjects"),
+            aware,
+        )
+    console.print(table)
+    console.print(
+        "[dim]Deadlines are guideline-derived (JPDP DBN Guideline v1.0 §6.1/§9.1); "
+        "the statute itself sets no numeric deadlines.[/dim]"
+    )
+
+
 @cli.command("risk-candidates")
 @click.argument("assessment_id", type=int, metavar="ASSESSMENT_ID")
 @click.option("--json", "as_json", is_flag=True, help="Print the candidate payload as JSON.")
@@ -619,6 +738,66 @@ def _demo_obligation_rows() -> list[dict]:
     ]
 
 
+def _demo_incident_rows() -> list[dict]:
+    """Fictional breach-notification incidents for the PDPA module (spec §8).
+
+    Fixed past dates so the derived states are deterministic: #1 is the complete
+    case (both channels notified, significant scale via a recorded count), #2 is
+    intentionally overdue whenever it is run (overdue Commissioner window +
+    undecided harm), #3 demonstrates the unanchored state (nothing recorded to
+    compute from). Every row carries DEMO_NOTE in notes.
+    """
+    return [
+        {
+            "title": "Customer records exposed via misconfigured cloud bucket",
+            "description": (
+                "A cloud storage bucket was left publicly readable for several hours; "
+                "customer account records were accessible without authentication. "
+                "Detected via a vendor security alert."
+            ),
+            "occurred_on": "2025-10-02",
+            "became_aware_on": "2025-10-03",
+            "harm_assessment": "significant_harm",
+            "data_subjects_affected": 1200,  # recorded count; fires the significant-scale flag
+            "notified_commissioner_on": "2025-10-04",
+            "notified_subjects_on": "2025-10-08",
+            "owner": None,
+            "notes": DEMO_NOTE,
+        },
+        {
+            "title": "Unencrypted laptop with staff records lost in transit",
+            "description": (
+                "A staff laptop containing HR records was lost in courier transit; the "
+                "carrier confirmed the loss. Harm assessment not yet made."
+            ),
+            "occurred_on": "2026-01-14",
+            "became_aware_on": "2026-01-15",
+            "harm_assessment": None,  # undecided on purpose - the register must surface this
+            "data_subjects_affected": None,  # count unknown; never estimated
+            "notified_commissioner_on": None,
+            "notified_subjects_on": None,
+            "owner": DEMO_ORG_DEFAULT,
+            "notes": DEMO_NOTE,
+        },
+        {
+            "title": "Suspected phishing compromise - under investigation",
+            "description": (
+                "Anomalous sign-in activity reported by a staff member; compromise "
+                "suspected but not confirmed. Investigation ongoing - awareness date "
+                "not yet recorded."
+            ),
+            "occurred_on": None,  # all dates NULL: the unanchored state
+            "became_aware_on": None,
+            "harm_assessment": None,
+            "data_subjects_affected": None,
+            "notified_commissioner_on": None,
+            "notified_subjects_on": None,
+            "owner": None,
+            "notes": DEMO_NOTE,
+        },
+    ]
+
+
 @cli.command("demo-seed")
 @click.option("--json", "as_json", is_flag=True, help="Print the seeded payload as JSON.")
 @click.option(
@@ -633,9 +812,9 @@ def demo_seed_command(as_json: bool, org_name: str) -> None:
     Creates an ISO/IEC 27001 assessment, a BNM RMiT assessment and a PDPA
     (Act 709) assessment with declared control states, a risk register
     demonstrating the treatment vocabulary (including one undecided entry),
-    three compliance-calendar obligations, and a scored TPSA vendor. All
-    content is fictional demo data - labelled as such in the database and in
-    this output.
+    three compliance-calendar obligations, three fictional breach-notification
+    incidents, and a scored TPSA vendor. All content is fictional demo data -
+    labelled as such in the database and in this output.
 
     ``--org-name`` sets the organisation the assessments belong to (default
     "Demo Bank Berhad"); the same fictional workspace can therefore be shown
@@ -684,6 +863,16 @@ def demo_seed_command(as_json: bool, org_name: str) -> None:
         except ValueError as exc:
             raise click.ClickException(f"demo obligation '{row['title']}': {exc}") from exc
 
+    demo_incidents = _demo_incident_rows()
+    for row in demo_incidents:
+        try:
+            incidents_engine.validate_harm_assessment(row["harm_assessment"])
+            for field in ("occurred_on", "became_aware_on",
+                          "notified_commissioner_on", "notified_subjects_on"):
+                incidents_engine.parse_date(row[field], field)
+        except ValueError as exc:
+            raise click.ClickException(f"demo incident '{row['title']}': {exc}") from exc
+
     engine = init_db()  # idempotent create_all — also runs pending column migrations
     session = get_session(engine)
     try:
@@ -702,6 +891,12 @@ def demo_seed_command(as_json: bool, org_name: str) -> None:
             if session.query(Obligation).filter(Obligation.title == row["title"]).first() is not None:
                 raise click.ClickException(
                     f"obligation '{row['title']}' already exists - demo data looks seeded; "
+                    "remove it first or point at a fresh database (GRC_DB_PATH)"
+                )
+        for row in demo_incidents:
+            if session.query(Incident).filter(Incident.title == row["title"]).first() is not None:
+                raise click.ClickException(
+                    f"incident '{row['title']}' already exists - demo data looks seeded; "
                     "remove it first or point at a fresh database (GRC_DB_PATH)"
                 )
 
@@ -758,6 +953,23 @@ def demo_seed_command(as_json: bool, org_name: str) -> None:
                 owner=row["owner"],
                 notes=row["notes"],
             ))
+        for row in demo_incidents:
+            session.add(Incident(
+                title=row["title"],
+                description=row["description"],
+                occurred_on=incidents_engine.parse_date(row["occurred_on"], "occurred_on"),
+                became_aware_on=incidents_engine.parse_date(row["became_aware_on"], "became_aware_on"),
+                harm_assessment=incidents_engine.validate_harm_assessment(row["harm_assessment"]),
+                data_subjects_affected=row["data_subjects_affected"],
+                notified_commissioner_on=incidents_engine.parse_date(
+                    row["notified_commissioner_on"], "notified_commissioner_on"
+                ),
+                notified_subjects_on=incidents_engine.parse_date(
+                    row["notified_subjects_on"], "notified_subjects_on"
+                ),
+                owner=row["owner"],
+                notes=row["notes"],
+            ))
         session.commit()
         ids = {"iso": iso.id, "rmit": rmit.id, "pdpa": pdpa.id, "vendor": vendor.id}
     finally:
@@ -776,6 +988,7 @@ def demo_seed_command(as_json: bool, org_name: str) -> None:
         "pdpa_declarations": len(pdpa_states),
         "risk_entries": len(risk_rows),
         "obligations": len(demo_obligations),
+        "incidents": len(demo_incidents),
         "vendor_responses": len(answers),
         "tpsa_overall_score": tpsa_result["overall_score"],
         "tpsa_rating": rating_label,
@@ -800,6 +1013,10 @@ def demo_seed_command(as_json: bool, org_name: str) -> None:
     console.print(
         f"  Compliance calendar: {len(demo_obligations)} obligations - "
         "see 'grc calendar' or the Calendar tab"
+    )
+    console.print(
+        f"  Breach incidents: {len(demo_incidents)} recorded (PDPA s12B) - "
+        "see 'grc incidents' or the Incidents tab"
     )
     console.print(
         f"  TPSA vendor #{ids['vendor']}: {DEMO_VENDOR_NAME} ({len(answers)} responses) - "

@@ -37,12 +37,13 @@ Fresh table → `create_all` handles it on every startup; **no `_migrate()` ALTE
 `attached` is reserved for evidence attachment (an append to a declared control's evidence —
 not a status change, so it gets its own honest verb).
 
-**Entity-type vocabulary (exactly eight):** `assessment`, `control_state`, `risk`,
-`corrective_action`, `vendor`, `vendor_response`, `probe_target`, `obligation`.
+**Entity-type vocabulary (exactly nine):** `assessment`, `control_state`, `risk`,
+`corrective_action`, `vendor`, `vendor_response`, `probe_target`, `obligation`,
+`incident` (added v0.20.0).
 
 ## 3. Instrumentation
 
-### 3.1 Endpoints logged (20)
+### 3.1 Endpoints logged (23)
 
 | Endpoint | Action | entity_type | Detail rule |
 |---|---|---|---|
@@ -66,6 +67,9 @@ not a status change, so it gets its own honest verb).
 | `POST /api/calendar/obligations` | created | obligation | `recorded obligation '{title}' ({cadence} from {anchor})` |
 | `PATCH /api/calendar/obligations/{id}` | updated | obligation | diff of changed fields (title, description, framework, cadence, anchor_date, owner, notes) |
 | `DELETE /api/calendar/obligations/{id}` | deleted | obligation | `deleted obligation '{title}'` — captured before delete |
+| `POST /api/incidents` | created | incident | `recorded incident '{title}'` (+ ` (aware {date})` when an awareness date is recorded) |
+| `PATCH /api/incidents/{id}` | updated | incident | diff of changed fields (title, description, dates, harm assessment, count, owner, notes); **no entry when nothing changed** |
+| `DELETE /api/incidents/{id}` | deleted | incident | `deleted incident '{title}'` — captured before delete |
 
 Plus one special endpoint:
 

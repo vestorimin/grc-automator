@@ -278,6 +278,9 @@ main { padding: 22px 26px 48px; max-width: 1180px; width: 100%; margin: 0 auto; 
 }
 .kpi-row.small { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 
+/* Incidents KPI strip (spec: docs/specs/breach-notification.md §7) — same small
+   card style as the calendar summary. */
+
 .kpi {
   background: var(--panel);
   border: 1px solid var(--border);
@@ -348,6 +351,10 @@ canvas { max-height: 340px; }
    same palette as the "partial"/"pending" badges — a soft attention cue, not an alert. */
 .table tbody tr.due-soon td { background: rgba(240, 167, 46, 0.07); }
 
+/* Incident rows with an overdue notification (spec: docs/specs/breach-notification.md §7).
+   Red tint — the only attention state on this tab; derived at read time by the engine. */
+.table tbody tr.overdue-row td { background: rgba(229, 72, 77, 0.08); }
+
 /* ---------- badges ---------- */
 
 .badge {
@@ -362,6 +369,12 @@ canvas { max-height: 340px; }
 .badge.partial { background: rgba(240, 167, 46, 0.15); color: var(--amber); }
 .badge.planned { background: rgba(79, 142, 247, 0.15); color: var(--blue); }
 .badge.not_implemented { background: rgba(229, 72, 77, 0.15); color: var(--red); }
+/* Harm-assessment badges (breach-notification §7). Significant harm = red tint;
+   no significant harm = neutral grey; undecided renders the default neutral
+   badge — never blank. */
+.badge.harm-significant { background: rgba(229, 72, 77, 0.15); color: var(--red); }
+.badge.harm-none { background: rgba(107, 118, 144, 0.18); color: var(--muted); }
+
 .badge.not_applicable { background: rgba(107, 118, 144, 0.18); color: var(--gray); }
 
 /* SoA applicability decisions (distinct from declared-status vocabulary). */
