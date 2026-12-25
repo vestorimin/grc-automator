@@ -199,6 +199,9 @@ function ensureTabData(name) {
   // Incidents too (spec: docs/specs/breach-notification.md §7): overdue/pending
   // states are derived against today's date, so a cached view would misrepresent urgency.
   if (name === "incidents") return loadIncidents();
+  // Policies likewise (spec: docs/specs/policy-hub.md §7): review state is derived
+  // against today's date with a single step forward, so a cached view goes stale.
+  if (name === "policies") return loadPolicies();
 }
 
 // Deep links: opening /#risk lands directly on that tab; /#assessment/3 opens
@@ -2933,6 +2936,216 @@ async function loadIncidents() {
         toast("Incident deleted");
         if (editingIncidentId === i.id) setIncidentFormMode(null);
         await loadIncidents();
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+    btnRow.appendChild(editBtn);
+    btnRow.appendChild(delBtn);
+    buttonsTd.appendChild(btnRow);
+    tr.appendChild(buttonsTd);
+    tbody.appendChild(tr);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Policy hub tab (spec: docs/specs/policy-hub.md §7)
+// ---------------------------------------------------------------------------
+
+let editingPolicyId = null;
+
+function setPolicyFormMode(policy) {
+  editingPolicyId = policy ? policy.id : null;
+  if (policy) {
+    // Prefill for full-replacement PATCH (§5): every field travels in the body,
+    // so editing never silently clears a field the form happens to leave blank.
+    $("#pol-title").value = policy.title;
+    $("#pol-desc").value = policy.description || "";
+    $("#pol-status").value = policy.status || "";  // NULL status -> "Not recorded"
+    $("#pol-owner").value = policy.owner || "";
+    $("#pol-control-ref").value = policy.control_ref || "";
+    $("#pol-approved").value = policy.approved_on || "";
+    $("#pol-reviewed").value = policy.last_reviewed_on || "";
+    $("#pol-cadence").value = policy.review_cadence || "";
+    $("#pol-notes").value = policy.notes || "";
+    $("#policy-submit").textContent = "Save changes";
+    $("#policy-cancel-edit").hidden = false;
+    $("#policy-form-hint").hidden = false;
+  } else {
+    $("#policy-form").reset();
+    $("#policy-submit").textContent = "Add policy";
+    $("#policy-cancel-edit").hidden = true;
+    $("#policy-form-hint").hidden = true;
+  }
+}
+
+$("#policy-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const body = {
+    title: $("#pol-title").value,
+    description: $("#pol-desc").value || null,
+    // Empty select value "" means unrecorded -> null (§6 note 2); never coerced to draft.
+    status: $("#pol-status").value || null,
+    owner: $("#pol-owner").value || null,
+    control_ref: $("#pol-control-ref").value || null,
+    approved_on: $("#pol-approved").value || null,
+    last_reviewed_on: $("#pol-reviewed").value || null,
+    review_cadence: $("#pol-cadence").value || null,
+    notes: $("#pol-notes").value || null,
+  };
+  withBusy(submitButton(event), async () => {
+    try {
+      if (editingPolicyId != null) {
+        await api(`/api/policies/${editingPolicyId}`, { method: "PATCH", body });
+        toast("Policy updated");
+      } else {
+        await api("/api/policies", { method: "POST", body });
+        toast("Policy recorded");
+      }
+      setPolicyFormMode(null);
+      await loadPolicies();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+});
+
+$("#policy-cancel-edit").addEventListener("click", () => setPolicyFormMode(null));
+
+function renderPolicyKpis(summary) {
+  const row = $("#policy-kpis");
+  row.innerHTML = "";
+  const items = [
+    { label: "Policies recorded", value: summary.total, cls: "" },
+    { label: "Approved", value: summary.by_status.approved, cls: "" },
+    { label: "Review overdue", value: summary.review_overdue, cls: summary.review_overdue > 0 ? "red" : "" },
+    { label: "Status unrecorded", value: summary.by_status.unrecorded, cls: "" },
+  ];
+  for (const item of items) {
+    const div = document.createElement("div");
+    div.className = `kpi ${item.cls}`;
+    div.innerHTML = `<div class="value"></div><div class="label"></div>`;
+    $(".value", div).textContent = String(item.value);
+    $(".label", div).textContent = item.label;
+    row.appendChild(div);
+  }
+}
+
+// Status badge — mirrors the CLI renderer (_policy_status_text in src/cli.py):
+// NULL renders "Unrecorded" with a dashed border, never as "Draft" (§6 note 2).
+const POLICY_STATUS_CLASSES = { draft: "", approved: "approved", retired: "retired" };
+
+function policyStatusBadge(status) {
+  if (status == null) return badge("Unrecorded", "unrecorded");
+  const label = status.charAt(0).toUpperCase() + status.slice(1);
+  return badge(label, POLICY_STATUS_CLASSES[status] ?? "");
+}
+
+// Review-state badge — mirrors the CLI's _policy_review_text; wording per spec §7.
+// Computed at read time (single step forward from the recorded review), so the
+// badge carries a tooltip marking it as derived, never stored.
+const REVIEW_COMPUTED_TIP = "Computed at read time from recorded review history and cadence — one step forward.";
+
+function policyReviewBadge(row) {
+  if (row.review_overdue) {
+    const b = badge(`Review overdue - ${row.days_overdue} days`, "overdue");
+    b.title = REVIEW_COMPUTED_TIP;
+    return b;
+  }
+  if (row.next_review_due != null) {
+    const b = badge(`Due ${row.next_review_due}`, "");
+    b.title = REVIEW_COMPUTED_TIP;
+    return b;
+  }
+  // Not derivable: status/review-date/cadence not all recorded — an honest absence.
+  return cell("—");
+}
+
+async function loadPolicies() {
+  let doc;
+  try {
+    doc = await api("/api/policies");
+  } catch (err) {
+    toast(err.message, "error");
+    return;
+  }
+  renderPolicyKpis(doc.summary);
+
+  // Engine disclaimer rendered verbatim — never hand-written in the frontend.
+  $("#policy-disclaimer").textContent = doc.disclaimer || "";
+
+  const tbody = $("#policy-table tbody");
+  tbody.innerHTML = "";
+  if (!doc.rows.length) {
+    // §6 note 5: empty means "nothing recorded" — never "no policies exist".
+    const tr = document.createElement("tr");
+    const td = cell("No policies recorded — add one below.");
+    td.colSpan = 9;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    return;
+  }
+  // Rows arrive sorted overdue-first (engine §3.4): most days overdue first,
+  // then upcoming by due date, then non-derivable alphabetically. Render in order.
+  for (const p of doc.rows) {
+    const tr = document.createElement("tr");
+    if (p.review_overdue) tr.classList.add("overdue-row");
+
+    const titleTd = document.createElement("td");
+    titleTd.textContent = p.title;
+    if (p.description) {
+      const note = document.createElement("div");
+      note.className = "hint";
+      note.textContent = p.description;
+      titleTd.appendChild(note);
+    }
+    // Factual control pointer (e.g. A.5.1), recorded by a human — shown as-is,
+    // not validated against the catalog (§2).
+    if (p.control_ref) {
+      const refNote = document.createElement("div");
+      refNote.className = "hint";
+      refNote.textContent = `Control ref: ${p.control_ref}`;
+      titleTd.appendChild(refNote);
+    }
+    tr.appendChild(titleTd);
+
+    const statusTd = document.createElement("td");
+    statusTd.appendChild(policyStatusBadge(p.status));
+    tr.appendChild(statusTd);
+
+    tr.appendChild(cell(p.owner || "—"));
+    tr.appendChild(cell(p.approved_on || "—"));
+    tr.appendChild(cell(p.last_reviewed_on || "—"));
+    tr.appendChild(cell(p.review_cadence || "—"));
+    // Computed column: the date itself is a derivation, marked with the tooltip.
+    const dueTd = cell(p.next_review_due || "—");
+    if (p.next_review_due != null) dueTd.title = REVIEW_COMPUTED_TIP;
+    tr.appendChild(dueTd);
+
+    const reviewTd = document.createElement("td");
+    reviewTd.appendChild(policyReviewBadge(p));
+    tr.appendChild(reviewTd);
+
+    const buttonsTd = document.createElement("td");
+    const btnRow = document.createElement("div");
+    btnRow.className = "btn-row";
+    const editBtn = document.createElement("button");
+    editBtn.className = "btn small";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", () => {
+      setPolicyFormMode(p);
+      $("#policy-form").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    const delBtn = document.createElement("button");
+    delBtn.className = "btn small danger";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", async () => {
+      if (!confirm(`Delete policy "${p.title}"?`)) return;
+      try {
+        await api(`/api/policies/${p.id}`, { method: "DELETE" });
+        toast("Policy deleted");
+        if (editingPolicyId === p.id) setPolicyFormMode(null);
+        await loadPolicies();
       } catch (err) {
         toast(err.message, "error");
       }

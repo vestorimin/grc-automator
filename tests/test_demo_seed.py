@@ -20,7 +20,8 @@ from sqlalchemy.orm import sessionmaker
 
 from src.cli import DEMO_NOTE, DEMO_ORG_DEFAULT, cli
 from src.models.db import (Assessment, ControlState, Incident, Obligation,
-                           RiskEntry, TpsaResponse, Vendor, get_session, init_db)
+                           Policy, RiskEntry, TpsaResponse, Vendor,
+                           get_session, init_db)
 from src.utils.framework_loader import load_framework
 
 
@@ -314,6 +315,128 @@ def test_demo_seed_incident_titles_fixed_under_custom_org(tmp_path, monkeypatch)
     assert json.loads(result.output)["incidents"] == 3
     titles = {i.title for i in _rows(Incident, db_path)}
     assert len(titles) == 3  # same fictional incidents under any org name
+
+
+# ---------------------------------------------------------------------------
+# v0.22.0: policy-hub documents (spec docs/specs/policy-hub.md §8)
+# ---------------------------------------------------------------------------
+
+def test_demo_seed_policies(tmp_path, monkeypatch):
+    """Three fictional policies seed; recorded acts and NULLs stay literal."""
+    db_path = tmp_path / "demo.db"
+    seeded = _invoke(monkeypatch, db_path, ["demo-seed", "--json"])
+    assert seeded.exit_code == 0, seeded.output or seeded.exception
+    assert json.loads(seeded.output)["policies"] == 3
+
+    policies = {p.title: p for p in _rows(Policy, db_path)}
+    assert set(policies) == {"Information security policy",
+                             "Acceptable use policy",
+                             "Data classification standard"}
+    for policy in policies.values():
+        assert DEMO_NOTE in policy.notes  # fictional label persisted, not just printed
+
+    top = policies["Information security policy"]
+    assert top.status == "approved"
+    assert top.owner == "Security Team"
+    assert top.control_ref == "A.5.1"  # factual pointer, not catalog-validated
+    assert top.approved_on == date(2025, 3, 1)
+    assert top.last_reviewed_on == date(2025, 4, 20)
+    assert top.review_cadence == "annual"
+    # The same recorded act visible in two modules: this policy's review date
+    # equals the demo obligation's anchor date (no second act invented).
+    obligations = {o.title: o for o in _rows(Obligation, db_path)}
+    assert top.last_reviewed_on == obligations["Information security policy review"].anchor_date
+
+    acceptable = policies["Acceptable use policy"]
+    assert acceptable.status == "approved"
+    assert acceptable.owner == "Head of IT Operations"
+    assert acceptable.control_ref is None  # no mapping invented
+    assert acceptable.approved_on is None  # approval date not recorded - never estimated
+    assert acceptable.last_reviewed_on == date(2026, 6, 15)
+    assert acceptable.review_cadence == "annual"
+
+    draft = policies["Data classification standard"]
+    assert draft.status == "draft"
+    assert draft.owner is None  # owner not yet assigned - optional field stays visible
+    assert draft.approved_on is None and draft.last_reviewed_on is None
+    assert draft.review_cadence is None  # a draft has no review history to derive from
+
+    human = _invoke(monkeypatch, tmp_path / "human.db", ["demo-seed"])  # fresh DB, human output
+    assert human.exit_code == 0, human.output or human.exception
+    assert "Policy hub: 3 documents" in human.output
+
+
+def test_demo_seed_policy_states_via_engine(tmp_path, monkeypatch):
+    """Seeded policies produce exact derived states under a fixed UTC date."""
+    db_path = tmp_path / "demo.db"
+    seeded = _invoke(monkeypatch, db_path, ["demo-seed", "--json"])
+    assert seeded.exit_code == 0, seeded.output or seeded.exception
+
+    result = _invoke(monkeypatch, db_path, ["policies", "--json"])
+    assert result.exit_code == 0, result.output or result.exception
+    doc = json.loads(result.output)
+
+    # Recorded counts are deterministic: statuses are recorded acts.
+    assert doc["summary"]["total"] == 3
+    assert doc["summary"]["by_status"] == {"draft": 1, "approved": 2,
+                                           "retired": 0, "unrecorded": 0}
+
+    by_title = {r["title"]: r for r in doc["rows"]}
+
+    # Row 1: single step from the recorded review date (2025-04-20 + annual ->
+    # 2026-04-20). Permanently overdue for any run date after that due date -
+    # a missed review stays overdue, never silently stepped forward.
+    top = by_title["Information security policy"]
+    assert top["next_review_due"] == "2026-04-20"
+    assert top["review_overdue"] is True
+    assert top["days_overdue"] == (TODAY - date(2026, 4, 20)).days
+
+    # Row 3: the derivation gate blocks a draft with no recorded history.
+    draft = by_title["Data classification standard"]
+    assert draft["next_review_due"] is None
+    assert draft["review_overdue"] is False
+    assert draft["days_overdue"] is None
+
+    # Row 2's due date is deterministic (2026-06-15 + annual -> 2027-06-15); its
+    # overdue flag is deliberately NOT pinned - it flips honestly when that date
+    # passes (single-step semantics; the flip behaviour is pinned in
+    # test_policy_hub.py instead).
+    acceptable = by_title["Acceptable use policy"]
+    assert acceptable["next_review_due"] == "2027-06-15"
+
+    # Summary/rows consistency: the overdue count always matches the rows.
+    assert doc["summary"]["review_overdue"] == sum(
+        1 for r in doc["rows"] if r["review_overdue"])
+
+    # Order: row 1 first (overdue, or earliest due), draft last (non-derivable).
+    titles = [r["title"] for r in doc["rows"]]
+    assert titles[0] == "Information security policy"
+    assert titles[-1] == "Data classification standard"
+
+
+def test_demo_seed_policy_guard_fires_on_titles(tmp_path, monkeypatch):
+    """The policy guard is title-based and aborts before any write.
+
+    A fresh DB holds one pre-existing policy carrying a demo title: the
+    assessment/vendor/obligation/incident guards pass (nothing else seeded),
+    so the policy-title guard is what fires - independently of the others.
+    """
+    db_path = tmp_path / "demo.db"
+    monkeypatch.setenv("GRC_DB_PATH", str(db_path))
+    engine = init_db()
+    session = get_session(engine)
+    try:
+        session.add(Policy(title="Information security policy", status="approved"))
+        session.commit()
+    finally:
+        session.close()
+
+    result = _invoke(monkeypatch, db_path, ["demo-seed"])
+    assert result.exit_code == 1
+    assert "Information security policy" in result.output and "already exists" in result.output
+
+    # The refused run wrote nothing: still exactly the one pre-existing policy.
+    assert len(_rows(Policy, db_path)) == 1
 
 
 # ---------------------------------------------------------------------------

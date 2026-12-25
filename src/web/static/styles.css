@@ -351,8 +351,9 @@ canvas { max-height: 340px; }
    same palette as the "partial"/"pending" badges — a soft attention cue, not an alert. */
 .table tbody tr.due-soon td { background: rgba(240, 167, 46, 0.07); }
 
-/* Incident rows with an overdue notification (spec: docs/specs/breach-notification.md §7).
-   Red tint — the only attention state on this tab; derived at read time by the engine. */
+/* Rows with a derived overdue state — incident notifications (spec:
+   docs/specs/breach-notification.md §7) and policy reviews (spec:
+   docs/specs/policy-hub.md §3.3). Red tint; derived at read time, never stored. */
 .table tbody tr.overdue-row td { background: rgba(229, 72, 77, 0.08); }
 
 /* ---------- badges ---------- */
@@ -426,6 +427,13 @@ canvas { max-height: 340px; }
 .badge.cancelled { background: rgba(107, 118, 144, 0.18); color: var(--gray); }
 /* Overdue is computed at read time (active status + past due date), never stored. */
 .badge.overdue { background: rgba(229, 72, 77, 0.2); color: var(--red); }
+
+/* Policy-hub status badges (spec: docs/specs/policy-hub.md §7). Draft renders the
+   default neutral badge; approved green; retired grey. Unrecorded gets a dashed
+   border — a state nobody recorded, never rendered as if it were draft (§6 note 2). */
+.badge.approved { background: rgba(47, 191, 113, 0.15); color: var(--green); }
+.badge.retired { background: rgba(107, 118, 144, 0.18); color: var(--gray); }
+.badge.unrecorded { border: 1px dashed var(--gray); background: transparent; color: var(--muted); }
 
 .badge.cadence { background: rgba(79, 142, 247, 0.15); color: var(--blue); }
 

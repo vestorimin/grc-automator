@@ -73,17 +73,29 @@ def _days_in_month(year: int, month: int) -> int:
     return (date(year, month + 1, 1) - date(year, month, 1)).days
 
 
+def advance_once(anchor: date, cadence: str) -> date:
+    """One whole-cadence step forward from the anchor (no today comparison).
+
+    Additive public helper (v0.22.0, spec docs/specs/policy-hub.md §3.3): the
+    policy engine derives next-review-due with a *single* step so a missed
+    review stays honestly overdue. `next_due` below loops over this - same
+    month-clamp arithmetic in one place, no duplication.
+    """
+    return _add_months(anchor, MONTH_STEPS[validate_cadence(cadence)])
+
+
 def next_due(anchor: date, cadence: str, today: date) -> date:
     """Next due date >= today, stepping the anchor forward by whole cadence months.
 
     A future anchor is its own next due date (nothing is skipped - an obligation
     recorded for next month is upcoming, not overdue). The result is always
-    >= today, so obligations are never overdue (§3.3).
+    >= today, so obligations are never overdue (§3.3). Unknown cadences raise
+    ValueError even when the anchor needs no stepping.
     """
-    step = MONTH_STEPS[validate_cadence(cadence)]
+    validate_cadence(cadence)  # upfront: bad vocabulary fails even with zero steps
     candidate = anchor
     while candidate < today:
-        candidate = _add_months(candidate, step)
+        candidate = advance_once(candidate, cadence)
     return candidate
 
 

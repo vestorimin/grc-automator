@@ -2,7 +2,7 @@
 
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import click
@@ -14,7 +14,7 @@ from .ai.client import BasaltClient
 from .ai.grc_assistant import GrcAssistant
 from .engines import evidence_pack, gap_analyzer, mapper
 from .engines import probes
-from .engines import action_report, calendar as calendar_engine, compliance_report, corrective_actions, incidents as incidents_engine, risk_export, risk_register, risk_report, risk_scorer, soa, soa_report
+from .engines import action_report, calendar as calendar_engine, compliance_report, corrective_actions, incidents as incidents_engine, policies as policies_engine, risk_export, risk_register, risk_report, risk_scorer, soa, soa_report
 from .engines import tpsa as tpsa_engine
 from .models.db import (
     Assessment,
@@ -23,6 +23,7 @@ from .models.db import (
     CorrectiveAction,
     Incident,
     Obligation,
+    Policy,
     ProbeResult,
     ProbeRun,
     ProbeTarget,
@@ -540,6 +541,112 @@ def incidents_command(as_json: bool) -> None:
     )
 
 
+def _policy_status_text(status: str | None) -> str:
+    """Policy status label; NULL renders 'Unrecorded', never a default (§6 note 2)."""
+    return status.capitalize() if status else "Unrecorded"
+
+
+def _policy_review_text(row: dict) -> str:
+    """Short CLI rendering of the derived review state (spec §4); computed, never stored.
+
+    Overdue carries the OVERDUE token (text only - no colour in the CLI); a
+    missed review stays overdue until a human records a new one (§3.3). The
+    derivation gate (status/review-date/cadence not all recorded) renders
+    'not derivable' - an honest absence, never an estimated date.
+    """
+    if row["review_overdue"]:
+        return f"OVERDUE by {row['days_overdue']}d"
+    if row["next_review_due"] is None:
+        return "not derivable"
+    due = date.fromisoformat(row["next_review_due"])
+    days = (datetime.now(timezone.utc).date() - due).days  # <= 0 here (not overdue)
+    return "due today" if days == 0 else f"due in {-days}d"
+
+
+@cli.command("policies")
+@click.option("--json", "as_json", is_flag=True, help="Print the policy document as JSON.")
+def policies_command(as_json: bool) -> None:
+    """List recorded policy documents with derived review state.
+
+    Policies are human-recorded acts (status, approval, review history); the
+    tool computes next-review-due at read time with a single step forward from
+    the recorded review date - a missed review stays honestly overdue until a
+    new one is recorded (spec: docs/specs/policy-hub.md §3.3). The tool never
+    drafts or infers policy documents, and recording a policy here does not
+    assert control compliance.
+    """
+    engine = init_db()  # idempotent create_all — also runs pending column migrations
+    session = get_session(engine)
+    try:
+        policies = session.query(Policy).order_by(Policy.id.asc()).all()
+        payloads = [
+            {
+                "id": p.id,
+                "title": p.title,
+                "description": p.description,
+                "status": p.status,
+                "owner": p.owner,
+                "control_ref": p.control_ref,
+                "approved_on": p.approved_on.isoformat() if p.approved_on else None,
+                "last_reviewed_on": (
+                    p.last_reviewed_on.isoformat() if p.last_reviewed_on else None
+                ),
+                "review_cadence": p.review_cadence,
+                "notes": p.notes,
+            }
+            for p in policies
+        ]
+    finally:
+        session.close()
+
+    today = datetime.now(timezone.utc).date()
+    document = policies_engine.policy_document(payloads, today)
+
+    if as_json:
+        click.echo(json.dumps(document, indent=2))
+        return
+
+    summary = document["summary"]
+    by_status = summary["by_status"]
+    console.print(
+        f"Policies: {summary['total']} recorded · approved: {by_status['approved']} · "
+        f"draft: {by_status['draft']} · retired: {by_status['retired']} · "
+        f"unrecorded: {by_status['unrecorded']} · review overdue: {summary['review_overdue']}"
+    )
+    if not payloads:
+        console.print("No policies recorded.")
+        console.print(
+            "The tool records policy documents as they are approved and reviewed - "
+            "it never drafts or infers them."
+        )
+        return
+    table = Table(title="Policy register (overdue first)")
+    table.add_column("Title", overflow="fold")
+    table.add_column("Status")
+    table.add_column("Owner")
+    table.add_column("Approved")
+    table.add_column("Last reviewed")
+    table.add_column("Cadence")
+    table.add_column("Next review due (computed)")
+    table.add_column("Review state (computed)")
+    for row in document["rows"]:
+        table.add_row(
+            row["title"],
+            _policy_status_text(row["status"]),
+            row["owner"] or "—",
+            row["approved_on"] or "—",
+            row["last_reviewed_on"] or "—",
+            row["review_cadence"] or "—",
+            row["next_review_due"] or "—",
+            _policy_review_text(row),
+        )
+    console.print(table)
+    console.print(
+        "[dim]Next-review-due and review state are computed at read time from recorded "
+        "review history and cadence (one step forward - a missed review stays overdue).[/dim]"
+    )
+
+
 @cli.command("risk-candidates")
 @click.argument("assessment_id", type=int, metavar="ASSESSMENT_ID")
 @click.option("--json", "as_json", is_flag=True, help="Print the candidate payload as JSON.")
@@ -798,6 +905,63 @@ def _demo_incident_rows() -> list[dict]:
     ]
 
 
+def _demo_policy_rows() -> list[dict]:
+    """Fictional policy-hub documents (spec §8).
+
+    Fixed dates so derived review states are deterministic for any run date
+    after mid-2026: #1 is approved with an annual cadence whose single-step
+    next-review-due (2026-04-20) is already past -> honestly overdue; #2 is
+    approved and upcoming (due 2027-06-15); #3 is a draft with nothing recorded
+    -> the derivation gate blocks any review state. Row 1's review date
+    deliberately matches the demo obligation "Information security policy
+    review" anchor - the same recorded act visible in two modules. Every row
+    carries DEMO_NOTE in notes.
+    """
+    return [
+        {
+            "title": "Information security policy",
+            "description": (
+                "Top-level information security policy: scope, objectives, roles and the "
+                "commitment to maintain and review the ISMS."
+            ),
+            "status": "approved",
+            "owner": "Security Team",
+            "control_ref": "A.5.1",  # factual pointer to the policies control; not catalog-validated
+            "approved_on": "2025-03-01",
+            "last_reviewed_on": "2025-04-20",  # matches the demo obligation anchor (same recorded act)
+            "review_cadence": "annual",
+            "notes": DEMO_NOTE,
+        },
+        {
+            "title": "Acceptable use policy",
+            "description": (
+                "Rules for acceptable use of company systems, accounts and data by staff "
+                "and contractors."
+            ),
+            "status": "approved",
+            "owner": "Head of IT Operations",
+            "control_ref": None,  # no mapping invented
+            "approved_on": None,  # approval date not recorded - surfaced as such, never estimated
+            "last_reviewed_on": "2026-06-15",
+            "review_cadence": "annual",
+            "notes": DEMO_NOTE,
+        },
+        {
+            "title": "Data classification standard",
+            "description": (
+                "Draft standard defining data sensitivity tiers and handling rules per tier."
+            ),
+            "status": "draft",
+            "owner": None,  # owner not yet assigned - the optional field stays visible
+            "control_ref": None,
+            "approved_on": None,  # a draft legitimately has no approval date yet
+            "last_reviewed_on": None,
+            "review_cadence": None,
+            "notes": DEMO_NOTE,
+        },
+    ]
+
+
 @cli.command("demo-seed")
 @click.option("--json", "as_json", is_flag=True, help="Print the seeded payload as JSON.")
 @click.option(
@@ -812,9 +976,10 @@ def demo_seed_command(as_json: bool, org_name: str) -> None:
     Creates an ISO/IEC 27001 assessment, a BNM RMiT assessment and a PDPA
     (Act 709) assessment with declared control states, a risk register
     demonstrating the treatment vocabulary (including one undecided entry),
-    three compliance-calendar obligations, three fictional breach-notification
-    incidents, and a scored TPSA vendor. All content is fictional demo data -
-    labelled as such in the database and in this output.
+    three compliance-calendar obligations, three policy-hub documents, three
+    fictional breach-notification incidents, and a scored TPSA vendor. All
+    content is fictional demo data - labelled as such in the database and in
+    this output.
 
     ``--org-name`` sets the organisation the assessments belong to (default
     "Demo Bank Berhad"); the same fictional workspace can therefore be shown
@@ -873,6 +1038,16 @@ def demo_seed_command(as_json: bool, org_name: str) -> None:
         except ValueError as exc:
             raise click.ClickException(f"demo incident '{row['title']}': {exc}") from exc
 
+    demo_policies = _demo_policy_rows()
+    for row in demo_policies:
+        try:
+            policies_engine.validate_status(row["status"])
+            policies_engine.validate_cadence_optional(row["review_cadence"])
+            for field in ("approved_on", "last_reviewed_on"):
+                policies_engine.parse_optional_date(row[field], field)
+        except ValueError as exc:
+            raise click.ClickException(f"demo policy '{row['title']}': {exc}") from exc
+
     engine = init_db()  # idempotent create_all — also runs pending column migrations
     session = get_session(engine)
     try:
@@ -897,6 +1072,12 @@ def demo_seed_command(as_json: bool, org_name: str) -> None:
             if session.query(Incident).filter(Incident.title == row["title"]).first() is not None:
                 raise click.ClickException(
                     f"incident '{row['title']}' already exists - demo data looks seeded; "
+                    "remove it first or point at a fresh database (GRC_DB_PATH)"
+                )
+        for row in demo_policies:
+            if session.query(Policy).filter(Policy.title == row["title"]).first() is not None:
+                raise click.ClickException(
+                    f"policy '{row['title']}' already exists - demo data looks seeded; "
                     "remove it first or point at a fresh database (GRC_DB_PATH)"
                 )
 
@@ -970,6 +1151,20 @@ def demo_seed_command(as_json: bool, org_name: str) -> None:
                 owner=row["owner"],
                 notes=row["notes"],
             ))
+        for row in demo_policies:
+            session.add(Policy(
+                title=row["title"],
+                description=row["description"],
+                status=policies_engine.validate_status(row["status"]),
+                owner=row["owner"],
+                control_ref=row["control_ref"],
+                approved_on=policies_engine.parse_optional_date(row["approved_on"], "approved_on"),
+                last_reviewed_on=policies_engine.parse_optional_date(
+                    row["last_reviewed_on"], "last_reviewed_on"
+                ),
+                review_cadence=policies_engine.validate_cadence_optional(row["review_cadence"]),
+                notes=row["notes"],
+            ))
         session.commit()
         ids = {"iso": iso.id, "rmit": rmit.id, "pdpa": pdpa.id, "vendor": vendor.id}
     finally:
@@ -988,6 +1183,7 @@ def demo_seed_command(as_json: bool, org_name: str) -> None:
         "pdpa_declarations": len(pdpa_states),
         "risk_entries": len(risk_rows),
         "obligations": len(demo_obligations),
+        "policies": len(demo_policies),
         "incidents": len(demo_incidents),
         "vendor_responses": len(answers),
         "tpsa_overall_score": tpsa_result["overall_score"],
@@ -1013,6 +1209,9 @@ def demo_seed_command(as_json: bool, org_name: str) -> None:
     console.print(
         f"  Compliance calendar: {len(demo_obligations)} obligations - "
         "see 'grc calendar' or the Calendar tab"
+    )
+    console.print(
+        f"  Policy hub: {len(demo_policies)} documents - see 'grc policies' or the Policy Hub tab"
     )
     console.print(
         f"  Breach incidents: {len(demo_incidents)} recorded (PDPA s12B) - "

@@ -313,6 +313,35 @@ class Incident(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, onupdate=utcnow_naive)
 
 
+class Policy(Base):
+    """A human-recorded information-security policy document (v0.22.0).
+
+    Spec docs/specs/policy-hub.md §2. The hub records documents as they are
+    approved and reviewed; it never drafts or infers them. `status` is
+    four-state: draft | approved | retired | NULL = unrecorded (literal NULL,
+    never defaulted to draft). Review state is derived at read time by the
+    engine from recorded review history + cadence with a single step forward -
+    a missed review stays honestly overdue until a human records a new one
+    (§3.3). No linkage to assessment control states: assessments remain the
+    authoritative compliance record.
+    """
+
+    __tablename__ = "policies"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)  # scope/purpose summary
+    status: Mapped[str | None] = mapped_column(String(20))  # draft|approved|retired|NULL=unrecorded
+    owner: Mapped[str | None] = mapped_column(String(200))  # role name, recorded
+    control_ref: Mapped[str | None] = mapped_column(String(50))  # free-text pointer; not catalog-validated
+    approved_on: Mapped[date | None] = mapped_column(Date)  # recorded act; drafts may lack it
+    last_reviewed_on: Mapped[date | None] = mapped_column(Date)  # recorded act; review anchor
+    review_cadence: Mapped[str | None] = mapped_column(String(20))  # calendar vocabulary or NULL
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, onupdate=utcnow_naive)
+
+
 class AuditLog(Base):
     """Append-only change history for GRC state changes made via the web API.
 
@@ -320,9 +349,9 @@ class AuditLog(Base):
     change it describes (spec docs/specs/audit-trail.md). Action vocabulary:
     created, updated, deleted, attached. Entity-type vocabulary: assessment,
     control_state, risk, corrective_action, vendor, vendor_response,
-    probe_target, obligation, incident. No actor attribution — the app has no
-    auth; entries record what changed and when (server UTC), never a fabricated
-    user/IP.
+    probe_target, obligation, incident, policy. No actor attribution — the app
+    has no auth; entries record what changed and when (server UTC), never a
+    fabricated user/IP.
     """
 
     __tablename__ = "audit_log"

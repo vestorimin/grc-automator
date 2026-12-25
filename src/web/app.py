@@ -39,6 +39,7 @@ from ..engines import (
     calendar as calendar_engine,
     corrective_actions,
     incidents as incidents_engine,
+    policies as policies_engine,
     risk_export,
     risk_register,
     risk_report,
@@ -57,6 +58,7 @@ from ..models.db import (
     CorrectiveAction,
     Incident,
     Obligation,
+    Policy,
     ProbeResult,
     ProbeRun,
     ProbeTarget,
@@ -330,6 +332,30 @@ class IncidentIn(BaseModel):
     notified_commissioner_on: str | None = None
     notified_subjects_on: str | None = None
     owner: str | None = Field(default=None, max_length=200)
+    notes: str | None = None
+
+
+class PolicyIn(BaseModel):
+    """Policy-hub input (v0.22.0, spec docs/specs/policy-hub.md §5).
+
+    Reused for PATCH with full-replacement semantics (same as obligations/
+    incidents): title is required on every write; omitted optional fields
+    reset to null. Status accepts the engine vocabulary or null/blank (=
+    unrecorded, literal NULL - never defaulted to draft); control_ref is a
+    free-text factual pointer (e.g. 'A.5.1'), not catalog-validated. All dates
+    are recorded acts and may be null; status/cadence/dates are validated by
+    the engine before persist - bad values yield 400. Oversized title/owner/
+    control_ref hit Pydantic constraints → standard 422.
+    """
+
+    title: str = Field(max_length=300)
+    description: str | None = None
+    status: str | None = None  # draft|approved|retired|null/blank=unrecorded
+    owner: str | None = Field(default=None, max_length=200)
+    control_ref: str | None = Field(default=None, max_length=50)  # free text; not catalog-validated
+    approved_on: str | None = None  # ISO YYYY-MM-DD or null (drafts may lack it)
+    last_reviewed_on: str | None = None  # ISO YYYY-MM-DD or null — the review anchor
+    review_cadence: str | None = None  # calendar vocabulary or null/blank=not recorded
     notes: str | None = None
 
 
@@ -2219,6 +2245,131 @@ def delete_incident(incident_id: int) -> None:
         title = incident.title
         session.delete(incident)
         _audit(session, "deleted", "incident", f"deleted incident '{title}'", incident_id)
+        session.commit()
+
+
+def _policy_payload(policy: Policy) -> dict:
+    """Stored row → engine input dict (no derived fields; those are read-time)."""
+    return {
+        "id": policy.id,
+        "title": policy.title,
+        "description": policy.description,
+        "status": policy.status,
+        "owner": policy.owner,
+        "control_ref": policy.control_ref,
+        "approved_on": policy.approved_on.isoformat() if policy.approved_on else None,
+        "last_reviewed_on": (
+            policy.last_reviewed_on.isoformat() if policy.last_reviewed_on else None
+        ),
+        "review_cadence": policy.review_cadence,
+        "notes": policy.notes,
+    }
+
+
+def _validate_policy_input(payload: PolicyIn) -> dict:
+    """Engine-validate status/cadence/dates before any DB work (400 on bad values).
+
+    Runs before the existence check on PATCH (§API-audit precedent): a bad
+    payload is rejected even for an unknown id, consistent with obligations/
+    incidents. Blank/whitespace status normalises to None (unrecorded - never
+    defaulted to draft); blank dates/cadence to None.
+    """
+    if not payload.title.strip():
+        raise HTTPException(status_code=400, detail="Policy title is required")
+    try:
+        status = policies_engine.validate_status(payload.status)
+        cadence = policies_engine.validate_cadence_optional(payload.review_cadence)
+        approved = policies_engine.parse_optional_date(payload.approved_on, "approved_on")
+        reviewed = policies_engine.parse_optional_date(
+            payload.last_reviewed_on, "last_reviewed_on"
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"status": status, "review_cadence": cadence,
+            "approved_on": approved, "last_reviewed_on": reviewed}
+
+
+@app.get("/api/policies")
+def get_policies() -> dict:
+    """Full policy-hub document: summary + rows sorted overdue-first."""
+    _ensure_initialized()
+    today = datetime.now(timezone.utc).date()
+    with _session() as session:
+        policies = session.query(Policy).order_by(Policy.id.asc()).all()
+        payloads = [_policy_payload(p) for p in policies]
+    return policies_engine.policy_document(payloads, today)
+
+
+@app.post("/api/policies", status_code=201)
+def create_policy(payload: PolicyIn) -> dict:
+    _ensure_initialized()
+    validated = _validate_policy_input(payload)
+    with _session() as session:
+        policy = Policy(
+            title=payload.title.strip(),
+            description=payload.description,
+            status=validated["status"],
+            owner=payload.owner,
+            control_ref=payload.control_ref,
+            approved_on=validated["approved_on"],
+            last_reviewed_on=validated["last_reviewed_on"],
+            review_cadence=validated["review_cadence"],
+            notes=payload.notes,
+        )
+        session.add(policy)
+        session.flush()  # assigns id for the audit entry
+        detail = f"recorded policy '{policy.title}'"
+        if validated["status"] is not None:
+            detail += f" (status {validated['status']})"
+        _audit(session, "created", "policy", detail, policy.id)
+        session.commit()
+        session.refresh(policy)
+        return _policy_payload(policy)
+
+
+@app.patch("/api/policies/{policy_id}")
+def update_policy(policy_id: int, payload: PolicyIn) -> dict:
+    """Full-replacement semantics (same as obligations): title required on every
+    write; omitted optional fields reset to null. Validation runs before the
+    404 existence check."""
+    _ensure_initialized()
+    validated = _validate_policy_input(payload)
+    with _session() as session:
+        policy = session.get(Policy, policy_id)
+        if policy is None:
+            raise HTTPException(status_code=404, detail=f"Policy {policy_id} not found")
+        new_values = {
+            "title": payload.title.strip(),
+            "description": payload.description,
+            "status": validated["status"],
+            "owner": payload.owner,
+            "control_ref": payload.control_ref,
+            "approved_on": validated["approved_on"],
+            "last_reviewed_on": validated["last_reviewed_on"],
+            "review_cadence": validated["review_cadence"],
+            "notes": payload.notes,
+        }
+        changes = [frag for field, new in new_values.items()
+                   if (frag := _fmt_change(field, getattr(policy, field), new)) is not None]
+        for field, new in new_values.items():
+            setattr(policy, field, new)
+        if changes:
+            _audit(session, "updated", "policy", "; ".join(changes), policy.id)
+        session.commit()
+        session.refresh(policy)
+        return _policy_payload(policy)
+
+
+@app.delete("/api/policies/{policy_id}", status_code=204)
+def delete_policy(policy_id: int) -> None:
+    _ensure_initialized()
+    with _session() as session:
+        policy = session.get(Policy, policy_id)
+        if policy is None:
+            raise HTTPException(status_code=404, detail=f"Policy {policy_id} not found")
+        title = policy.title
+        session.delete(policy)
+        _audit(session, "deleted", "policy", f"deleted policy '{title}'", policy_id)
         session.commit()
 
 
