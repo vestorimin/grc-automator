@@ -83,6 +83,13 @@ show the note ("No observations yet for this target and probe — run the suite
 to record data points."), and destroy any stale chart instance. Otherwise: show
 the canvas, hide the note, draw as today.
 
+The early-return case (nothing selected yet) gets the same treatment rather
+than leaving a framed blank canvas: "No probe targets declared yet — declare
+one above, then run the suite to record data points." when no targets are
+declared, otherwise "No probes available for the selected target — pick another
+target." (Added during v0.24.0 caption verification — the demo workspace
+declares no targets, so the original fix alone left the blank canvas visible.)
+
 ## 7. Out of scope
 
 - No backend or API changes; chat grounding stays catalog-only/stateless.

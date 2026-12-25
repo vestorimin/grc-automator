@@ -4718,7 +4718,19 @@ function renderEvProbeOptions() {
 async function loadEvTrend() {
   const targetId = $("#ev-trend-target").value;
   const probeKey = $("#ev-trend-probe").value;
-  if (!targetId || !probeKey) return;
+  if (!targetId || !probeKey) {
+    // Nothing chartable yet — no targets declared, or the selected target's kind
+    // has no probes. Hide the canvas and show an honest note instead of a framed
+    // blank chart (docs/specs/dashboard-chart-polish.md §6).
+    if (charts["ev-trend-chart"]) { charts["ev-trend-chart"].destroy(); delete charts["ev-trend-chart"]; }
+    $("#ev-trend-chart").hidden = true;
+    const note = $("#ev-trend-empty");
+    note.textContent = state.evTargets.length
+      ? "No probes available for the selected target — pick another target."
+      : "No probe targets declared yet — declare one above, then run the suite to record data points.";
+    note.hidden = false;
+    return;
+  }
   let data;
   try {
     data = await api(
